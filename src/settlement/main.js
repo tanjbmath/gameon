@@ -89,19 +89,31 @@ const storageDomains={
 let leavingForFamily = false, allowUnsyncedExit = false, avatarPurchasePending=false;
 
 fillSymbols();
-function showSaveIssue(message, statusText) {
+let lastCloudSavedAt = null;
+function renderSaveStatus(status, savedAt = lastCloudSavedAt) {
   const label = el('save-label');
-  label.classList.add('issue');
-  label.title = message;
-  label.lastElementChild.textContent = statusText;
-  notice(message, 8500);
+  const icon = status === 'saved' || status === 'local' ? 'check'
+    : status === 'saving' || status === 'pending' ? 'spark' : 'close';
+  const copy = {
+    local: 'Local saved', pending: 'Unsynced', saving: 'Saving…',
+    saved: savedAt ? `Saved ${new Intl.DateTimeFormat(undefined,{hour:'numeric',minute:'2-digit'}).format(savedAt)}` : 'Cloud saved',
+    offline: 'Offline', conflict: 'Save conflict', issue: 'Save paused',
+  };
+  label.dataset.state = status;
+  label.classList.toggle('issue',status === 'offline' || status === 'conflict' || status === 'issue');
+  label.firstElementChild.innerHTML = symbol(icon);
+  label.lastElementChild.textContent = copy[status] ?? 'Save status';
+  label.title = status === 'local' ? 'Progress is saved on this device only'
+    : savedAt ? `Last confirmed cloud save: ${new Date(savedAt).toLocaleString()}`
+    : status === 'saved' ? 'Cloud save confirmed' : 'Cloud save status';
 }
-
-function showCloudSave(name) {
-  const label = el('save-label');
-  label.classList.remove('issue');
-  label.title = `Cloud save for ${name}`;
-  label.lastElementChild.textContent = 'Cloud save';
+function showSaveIssue(message, statusText) {
+  if (statusText === 'Temporary session') renderSaveStatus('issue');
+  el('save-label').title = message;
+  notice(message,8500);
+}
+function showCloudSave(name,hasCloudSave) {
+  renderSaveStatus(!navigator.onLine ? 'offline' : hasCloudSave ? 'saved' : 'pending',lastCloudSavedAt);
 }
 
 async function loadStorage() {
@@ -115,8 +127,12 @@ async function loadStorage() {
     import('../family/checkpoints.js'),
   ]);
   const villageSource = await openVillage(params.get('slot'),params.get('profile'));
-  const cloud = profileStorage(villageSource,message => showSaveIssue(message,'Save paused'),() => showCloudSave(cloud.name));
-  showCloudSave(cloud.name);
+  lastCloudSavedAt = villageSource.savedAt;
+  const cloud = profileStorage(villageSource,message => showSaveIssue(message,'Save paused'),(status,savedAt) => {
+    if (savedAt) lastCloudSavedAt = savedAt;
+    renderSaveStatus(status,savedAt ?? lastCloudSavedAt);
+  });
+  showCloudSave(cloud.name,villageSource.encoded !== null);
   el('family-link').title = `Family lodge · ${cloud.name}`;
   observeParent(user => {
     if (user?.uid !== villageSource.uid) location.replace('./family.html');
@@ -279,8 +295,12 @@ function chime(notes) {
 
 function save() {
   if (pendingSave) return pendingSave;
-  pendingSave = storage.transact(village.snapshot).catch(() => notice('Alderbrook could not be saved. Keep this tab open to try again.'))
-    .finally(() => { pendingSave = null; });
+  pendingSave = storage.transact(village.snapshot).then(() => {
+    if (!storage.flush) renderSaveStatus('local');
+  }).catch(() => {
+    renderSaveStatus('issue');
+    notice('Alderbrook could not be saved. Keep this tab open to try again.');
+  }).finally(() => { pendingSave = null; });
   return pendingSave;
 }
 
@@ -1893,6 +1913,7 @@ async function start() {
       location.assign('./family.html');
     });
     window.addEventListener('online',() => { void syncProfile(); });
+    window.addEventListener('offline',() => renderSaveStatus('offline',lastCloudSavedAt));
   }
   bind('sound',() => {
     if (!window.AudioContext) return;
