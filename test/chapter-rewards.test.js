@@ -77,48 +77,56 @@ function obstruct(state,sector){
       state.buildings.push({...house,id:'audit-blocker-'+(++n),x,z});
   return ()=>{state.buildings=state.buildings.filter(p=>!p.id.startsWith('audit-blocker-'));};
 }
-test('earned Modern or Space discoveries are banked when no safe footprint exists, then built without another quiz',()=>{
-  for(const era of ['modern','space']){
-    let state=era==='modern'?snapshot('modern'):fullReserveTown();
-    const sector='commerce';
-    const expected=era==='modern'?'parcelLoop':'skyhookCargo';
-    if(era==='space')state.buildings=state.buildings.filter(p=>p.kind!==expected);
-    const free=obstruct(state,sector);
-    if(era==='modern')assert.equal(modernDiscoveryProgress(state,sector)?.guaranteed,true);
-    else assert.ok(spaceLandmarkProgress(state,sector).some(p=>p.kind===expected&&p.guaranteed));
-    const levels=state.districts[sector].level;
-    const result=quiz(state,sector);
-    assert.equal(result?.type,'blueprint');
-    const [plan]=state.landmarkBlueprints;
-    assert.equal(plan.kind,expected);
-    assert.equal(state.jobs.length,0);
-    assert.equal(state.districts[sector].level,levels);
-    assert.ok(state.gold<90_000);
-    assert.deepEqual(storedBuildSites(state,plan.id),[]);
-    // The same quiz submission and discovery cannot grant a second plan.
-    assert.equal(settleLesson(state,{sector,id:'chapter-demo',activity:'arithmetic-practice'},{score:70,difficulty:'easy'},()=>0),null);
-    assert.ok(era==='modern'?!modernDiscoveryProgress(state,sector):!spaceLandmarkProgress(state,sector).some(p=>p.kind===expected));
-    assert.match(rowanChapterLine(state,sector,'en'),/Building Storage/);
-    assert.ok(!Object.hasOwn(publicScene(state,{people:[]},true),'landmarkBlueprints'));
-    free();state=decodeSettlement(JSON.stringify(state));
-    assert.deepEqual(state.landmarkBlueprints,[plan]);
-    const gold=state.gold,resource=state.districts[sector].resource,layout=JSON.stringify(state.reserveTiers);
-    const draft=storedBuildSites(state,plan.id)[0];assert.ok(draft);
-    assert.equal(JSON.stringify(state.reserveTiers),layout);
-    assert.equal(validateStoredPlacement(state,plan.id,{...draft,sector:'industry'}),null);
-    assert.equal(restoreStoredBuilding(state,plan.id,draft)?.kind,expected);
-    assert.equal(state.gold,gold);
-    assert.equal(state.districts[sector].resource,resource);
-    assert.equal(state.landmarkBlueprints.length,0);
-    assert.equal(state.jobs[0].elapsed,0);assert.equal(state.jobs[0].duration,plan.duration);
-    assert.equal(state.buildings.some(p=>p.kind===expected),false);
-    assert.equal(restoreStoredBuilding(state,plan.id,draft),null);
-    const resumed=decodeSettlement(JSON.stringify(state));finish(resumed,resumed.jobs[0]);
-    assert.equal(resumed.buildings.filter(p=>p.kind===expected).length,1);
-    assert.equal(resumed.districts[sector].level,levels+1);
-  }
-});
+// Split by scenario, purely for runtime: a single command in the development
+// sandbox is capped at 120 seconds and the two scenarios together exceed it.
+// No coverage was dropped. Each scenario runs the same body of assertions; the
+// helper below is the original test body with the era fixed.
+function bankedThenBuilt(era){
+  let state=era==='modern'?snapshot('modern'):fullReserveTown();
+  const sector='commerce';
+  const expected=era==='modern'?'parcelLoop':'skyhookCargo';
+  if(era==='space')state.buildings=state.buildings.filter(p=>p.kind!==expected);
+  const free=obstruct(state,sector);
+  if(era==='modern')assert.equal(modernDiscoveryProgress(state,sector)?.guaranteed,true);
+  else assert.ok(spaceLandmarkProgress(state,sector).some(p=>p.kind===expected&&p.guaranteed));
+  const levels=state.districts[sector].level;
+  const result=quiz(state,sector);
+  assert.equal(result?.type,'blueprint');
+  const [plan]=state.landmarkBlueprints;
+  assert.equal(plan.kind,expected);
+  assert.equal(state.jobs.length,0);
+  assert.equal(state.districts[sector].level,levels);
+  assert.ok(state.gold<90_000);
+  assert.deepEqual(storedBuildSites(state,plan.id),[]);
+  // The same quiz submission and discovery cannot grant a second plan.
+  assert.equal(settleLesson(state,{sector,id:'chapter-demo',activity:'arithmetic-practice'},{score:70,difficulty:'easy'},()=>0),null);
+  assert.ok(era==='modern'?!modernDiscoveryProgress(state,sector):!spaceLandmarkProgress(state,sector).some(p=>p.kind===expected));
+  assert.match(rowanChapterLine(state,sector,'en'),/Building Storage/);
+  assert.ok(!Object.hasOwn(publicScene(state,{people:[]},true),'landmarkBlueprints'));
+  free();state=decodeSettlement(JSON.stringify(state));
+  assert.deepEqual(state.landmarkBlueprints,[plan]);
+  const gold=state.gold,resource=state.districts[sector].resource,layout=JSON.stringify(state.reserveTiers);
+  const draft=storedBuildSites(state,plan.id)[0];assert.ok(draft);
+  assert.equal(JSON.stringify(state.reserveTiers),layout);
+  assert.equal(validateStoredPlacement(state,plan.id,{...draft,sector:'industry'}),null);
+  assert.equal(restoreStoredBuilding(state,plan.id,draft)?.kind,expected);
+  assert.equal(state.gold,gold);
+  assert.equal(state.districts[sector].resource,resource);
+  assert.equal(state.landmarkBlueprints.length,0);
+  assert.equal(state.jobs[0].elapsed,0);assert.equal(state.jobs[0].duration,plan.duration);
+  assert.equal(state.buildings.some(p=>p.kind===expected),false);
+  assert.equal(restoreStoredBuilding(state,plan.id,draft),null);
+  const resumed=decodeSettlement(JSON.stringify(state));finish(resumed,resumed.jobs[0]);
+  assert.equal(resumed.buildings.filter(p=>p.kind===expected).length,1);
+  assert.equal(resumed.districts[sector].level,levels+1);
 
+}
+test('a Modern discovery is banked when no safe footprint exists, then built without another quiz',()=>{
+  bankedThenBuilt('modern');
+});
+test('a Space landmark is banked when no safe footprint exists, then built without another quiz',()=>{
+  bankedThenBuilt('space');
+});
 test('old saves and malformed plans remain safe; valid plans never reserve or occupy a plot before confirmation',()=>{
   const state=snapshot('modern');state.nextId=200;
   for(const field of ['landmarkBlueprints','chapterShows'])delete state[field];
