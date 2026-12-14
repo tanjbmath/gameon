@@ -12,6 +12,16 @@ import {fullReserveTown} from '../preview/reserves/full-town.js';
 // building's height comes out of the building's GLB and the size the table fits
 // it to. The paths come out of crossingFor. Nothing here is a remembered
 // constant, so re-exporting a model or re-tuning a footprint moves the answer.
+//
+// KNOWN GAP, do not trust this test further than it goes. It measures the
+// building's own geometry. It does not measure the district machinery installed
+// on top of a building at render time, and that machinery is what sets the real
+// number: the Flint Forge's GLB tops out near four, but with its Space-era
+// station installed the rendered roof is at 10.75, which is the height that
+// made a clearance of ten fly the hull through it. So this test catches a
+// clearance set below the buildings, and it catches the sinking regression, but
+// it would not on its own have caught that forge clip. Closing the gap needs a
+// headless build of the real scene here rather than a GLB read.
 
 const dirs=['settlement','upgrades','industrial','forest','medieval','fernbank','family'];
 function glbPath(model){
