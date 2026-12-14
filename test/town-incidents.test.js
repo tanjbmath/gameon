@@ -8,6 +8,7 @@ import {activeDucklingVisit} from '../src/settlement/duckling-visit.js';
 import {activeTownMoment} from '../src/settlement/town-moments.js';
 import {activeModernTownEvent} from '../src/settlement/modern-town-events.js';
 import {activeTownShow} from '../src/settlement/town-shows.js';
+import {elevation} from '../src/settlement/landscape.js';
 
 // Incidents now wait for a town's first completed district project. Education is
 // bumped because no incident belongs to it, so the rule change moves no chance
@@ -228,4 +229,57 @@ test('a live town never carries more than two event families at once', () => {
     assert.ok(families <= maxConcurrentEvents, `t=${state.time}: ${families} families`);
   }
   assert.ok(busiest >= 2, 'an incident should share a moment with a scheduled event at least once');
+});
+
+
+test('the bee swarm sits on the green it names, and stays inside the game camera frame', () => {
+  // An incident scene is positioned from its site building plus a per-kind
+  // offset. The offset for bees is [0,0], so the swarm must land exactly on the
+  // green; and because the green is south of the town centre, a thing that sits
+  // on it can still be pushed off the top of the frame by its own height. Both
+  // are checked here rather than looked at in a screenshot.
+  const state = grown();
+  state.incidents = {nextAt:0,lastKind:null,active:{kind:'bees',startedAt:state.time,cost:{}}};
+  const incident = activeTownIncident(state);
+  const green = state.buildings.find(pose=>pose.id==='green');
+  assert.equal(incident.site.id,'green','the swarm attaches to the green');
+  assert.equal(incident.site.x,green.x);
+  assert.equal(incident.site.z,green.z);
+
+  // The settlement view's own orthographic camera: yaw .18, pitch .77, distance
+  // 68, and a vertical span of 26 on desktop or 23 compact.
+  const yaw=.18, pitch=.77, distance=68;
+  const direction=[Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)];
+  const camera=direction.map(value=>value*distance);
+  const backward=direction.map(value=>-value);
+  const right=[-backward[2],0,backward[0]];
+  const length=Math.hypot(...right);
+  const xAxis=right.map(value=>value/length);
+  const yAxis=[backward[1]*xAxis[2]-backward[2]*xAxis[1],
+    backward[2]*xAxis[0]-backward[0]*xAxis[2],
+    backward[0]*xAxis[1]-backward[1]*xAxis[0]];
+  const groundY=elevation(green.x,green.z);
+  // The swarm's own extent: the hovering cloud plus the two skeps beside it.
+  const local={min:[-.9,0,-.9],max:[1.8,1.7,.9]};
+  for (const [label,width,height,span,compact,least,most] of [
+    ['desktop',1280,820,26,false,60,150],['phone',390,844,23,true,20,60]]) {
+    const ratio=width/height, size=Math.max(span,(compact?41:38)/ratio*span/26);
+    const top=size/2, bottom=-top, rightEdge=size*ratio/2, leftEdge=-rightEdge;
+    let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+    for (const x of [local.min[0],local.max[0]]) for (const y of [local.min[1],local.max[1]])
+      for (const z of [local.min[2],local.max[2]]) {
+        const point=[green.x+x,groundY+y,green.z+z];
+        const view=point.map((value,axis)=>value-camera[axis]);
+        const screenX=view[0]*xAxis[0]+view[1]*xAxis[1]+view[2]*xAxis[2];
+        const screenY=view[0]*yAxis[0]+view[1]*yAxis[1]+view[2]*yAxis[2];
+        const pixelX=(screenX-leftEdge)/(rightEdge-leftEdge)*width;
+        const pixelY=(top-screenY)/(top-bottom)*height;
+        minX=Math.min(minX,pixelX); maxX=Math.max(maxX,pixelX);
+        minY=Math.min(minY,pixelY); maxY=Math.max(maxY,pixelY);
+      }
+    const box=`${label} ${(maxX-minX).toFixed(0)}x${(maxY-minY).toFixed(0)} px at x ${minX.toFixed(0)}..${maxX.toFixed(0)} y ${minY.toFixed(0)}..${maxY.toFixed(0)}`;
+    assert.ok(minX>=0&&maxX<=width&&minY>=0&&maxY<=height,'off the frame: '+box);
+    assert.ok(maxX-minX>=least,'too small to find: '+box);
+    assert.ok(maxY-minY<=most,'larger than the swarm can be: '+box);
+  }
 });

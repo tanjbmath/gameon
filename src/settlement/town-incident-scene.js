@@ -15,6 +15,9 @@ const props = {
   fire: [['bucket',.64,-.7,.36,0],['bucket',.56,.85,-.18,.16]],
   accident: [['crate',.8,0,0,.9],['crate',.66,-.96,.35,-.66],
     ['crate',.65,.83,.26,.48],['sack',.65,.47,-.77,.56]],
+  // The skep the keeper is working the swarm into, set beside the cloud so the
+  // two read together from the game camera.
+  bees: [['bucket',.52,1.15,.2,0],['bucket',.44,1.55,-.35,.4]],
 };
 
 function makeFlames(group) {
@@ -86,6 +89,7 @@ export function createTownIncidentScene(scene, object, makeWorker, dressWorker, 
   scene.add(group);
   const placements = {
     outbreak:[.45,3.15], drought:[.4,3.2], fire:[1.35,2.9], storm:[0,0], accident:[.7,2.65],
+    bees:[0,0],
   };
   const items = Object.fromEntries(Object.entries(props).map(([kind,placements]) => {
     const holder = new THREE.Group();
@@ -113,6 +117,27 @@ export function createTownIncidentScene(scene, object, makeWorker, dressWorker, 
     stormCloud.add(puff);
   }
   group.add(stormCloud);
+  // A swarm is the one incident whose subject is a moving cloud. Three rounds of
+  // this: brown specks read as gravel, then amber read as a fireball, because
+  // amber on grass separates on hue and not on value. Bees are dark. A dark mass
+  // gives value contrast against grass and against the road, which is the read
+  // that survives being seen at a hundred pixels. Many small bodies rather than a
+  // few big ones, so the edge is textured instead of lobed, with a handful of warm
+  // specks inside it for life. It sits in the scene's lighting like everything
+  // else in this town: no unlit flat colour, nothing emissive enough to glow.
+  const swarmCount = 56;
+  const swarmSparkCount = 6;
+  const swarmBody = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,1),
+    new THREE.MeshStandardMaterial({color:'#2b2119',roughness:.95}),swarmCount);
+  swarmBody.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  swarmBody.frustumCulled = false;
+  group.add(swarmBody);
+  const swarmSparks = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,1),
+    new THREE.MeshStandardMaterial({color:'#c98a2e',roughness:.7,emissive:'#4a2a08',emissiveIntensity:.4}),swarmSparkCount);
+  swarmSparks.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  swarmSparks.frustumCulled = false;
+  group.add(swarmSparks);
+  const swarmDummy = new THREE.Object3D();
   const puddles = new THREE.Group();
   const puddleGeometry = new THREE.CircleGeometry(1,14);
   const puddleMaterial = new THREE.MeshBasicMaterial({color:'#719dc0',transparent:true,opacity:.45,depthWrite:false});
@@ -246,6 +271,39 @@ export function createTownIncidentScene(scene, object, makeWorker, dressWorker, 
     }
     if (burning) embers.instanceMatrix.needsUpdate = true;
     const fade = recovering ? Math.max(.08,(1-elapsed/spec.duration)/.35) : 1;
+    swarmBody.visible = kind==='bees';
+    swarmSparks.visible = kind==='bees';
+    if (swarmBody.visible) {
+      // Settle is 0 while the swarm is loose and 1 once it is in the skep, so the
+      // cloud tightens and drops rather than blinking out.
+      const settle = recovering ? Math.min(1,Math.max(0,(elapsed-spec.duration*incidentTiming.recoveryStart))/(spec.duration*(1-incidentTiming.recoveryStart))) : 0;
+      const pull = 1-.62*settle;
+      for (let i=0;i<swarmCount;i++) {
+        const spread = Math.sqrt((i+.5)/swarmCount)*1.38*pull;
+        const angle = i*2.39996+motion*(.55+.9*(i%5)/5);
+        swarmDummy.position.set(1.15*(1-settle)+Math.cos(angle)*spread,
+          1.85-.85*settle+.6*Math.sin(i*1.7+motion*1.05),
+          .12*Math.sin(angle)*spread);
+        const size = (.17+.05*Math.sin(i*2.3))*(1-.15*settle);
+        swarmDummy.scale.setScalar(size);
+        swarmDummy.rotation.set(i*.7+motion*.8,i*1.1-motion*.6,i*.3);
+        swarmDummy.updateMatrix();
+        swarmBody.setMatrixAt(i,swarmDummy.matrix);
+      }
+      swarmBody.instanceMatrix.needsUpdate = true;
+      for (let i=0;i<swarmSparkCount;i++) {
+        const spread = (.55+.5*(i%3)/2)*pull;
+        const angle = i*2.39996*1.7+motion*(1.9+i*.22);
+        swarmDummy.position.set(1.15*(1-settle)+Math.cos(angle)*spread,
+          1.9-.85*settle+.3*Math.sin(i*2.1+motion*1.4),
+          .12*Math.sin(angle)*spread);
+        swarmDummy.scale.setScalar(.1);
+        swarmDummy.rotation.set(0,angle,0);
+        swarmDummy.updateMatrix();
+        swarmSparks.setMatrixAt(i,swarmDummy.matrix);
+      }
+      swarmSparks.instanceMatrix.needsUpdate = true;
+    }
     stormCloud.visible = kind==='storm';
     stormCloud.position.set(-.6+Math.sin(motion*.51)*.65,5.25,0);
     stormCloud.scale.setScalar(.72+fade*.28);

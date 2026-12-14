@@ -44,6 +44,12 @@ export const townIncidents = {
     title: 'Fernbank storm', message: 'A heavy shower is passing over the nursery. Workers are securing supplies.',
     recovery: 'The rain is easing. Rangers help Fernbank prepare for severe weather.',
   },
+  bees: {
+    site: 'green', sector: 'entertainment', duration: 46, icon: 'care', chance: .05, severity:.85,
+    support: ['apothecary','rangersLodge'], cost: {gold:14,resource:12},
+    title: 'Bee swarm', message: 'A swarm has settled on the green. A keeper is coaxing it into a skep.',
+    recovery: 'The swarm is going into the skep. Herb gardens and rangers give bees somewhere better to settle.',
+  },
   accident: {
     site: 'coppercross-market', sector: 'commerce', duration: 40, icon: 'storage', chance: .06, severity:.75,
     support: ['tradersHall','weighHouse','exchange'], cost: {gold:18,resource:0},

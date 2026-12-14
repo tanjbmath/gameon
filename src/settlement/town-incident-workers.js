@@ -1,11 +1,17 @@
 import { entrance, makeNavigation } from './layout.js';
 
-const actions = {
+export const incidentActions = {
   fire: { alarm:true, tool:'bucket', work:'water', cleanup:'pick' },
   storm: { alarm:true, tool:'sack', work:'drop', cleanup:'pick' },
   accident: { alarm:true, tool:'crate', work:'drop', cleanup:'pick' },
   drought: { alarm:false, tool:'bucket', work:'water', cleanup:'water' },
   outbreak: { alarm:false, tool:'mug', work:'pour', cleanup:'drop' },
+  // A swarm needs no alarm and no bucket: the keeper carries the skep over and
+  // settles it, then the second pair clears the loose cluster.
+  // Alarm is on for the swarm: the warning badge only exists for alarm
+  // incidents, and at 25 px that badge is most of what tells a player something
+  // is happening at the green at all.
+  bees: { alarm:true, tool:'sack', work:'drop', cleanup:'pick' },
 };
 
 const walkingSpeed = 2.15;
@@ -36,7 +42,7 @@ function atDistance(path,distance) {
 
 export function planIncidentWorkers(incident,placements,ownedPlots) {
   const {site,active,spec} = incident;
-  const setup = actions[active.kind];
+  const setup = incidentActions[active.kind];
   const navigation = makeNavigation(placements,ownedPlots);
   return [-1,1].flatMap((side,index)=>{
     const work = navigation.project(entrance(site,1.35,side*2.6));

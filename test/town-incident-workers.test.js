@@ -3,7 +3,7 @@ import test from 'node:test';
 import { makeNavigation } from '../src/settlement/layout.js';
 import { newSettlement, occupied } from '../src/settlement/simulation.js';
 import { activeTownIncident, townIncidents } from '../src/settlement/town-incidents.js';
-import { incidentWorkerPose, planIncidentWorkers } from '../src/settlement/town-incident-workers.js';
+import { incidentActions, incidentWorkerPose, planIncidentWorkers } from '../src/settlement/town-incident-workers.js';
 
 test('each incident has a route for two workers and a distinct response', () => {
   const state = newSettlement();
@@ -18,7 +18,9 @@ test('each incident has a route for two workers and a distinct response', () => 
         incidentWorkerPose(plan,i/10,i/10>spec.duration*.65)).filter(Boolean);
       assert.ok(snapshots.every(pose=>navigation.clear(pose)),kind);
       assert.ok(snapshots.some(pose=>pose.motion==='walk' && pose.tool),kind);
-      assert.equal(snapshots.some(pose=>pose.motion==='run' && pose.alert),['fire','storm','accident'].includes(kind),kind);
+      // Derived from the action map rather than written out again, so a new
+      // incident declares its own alarm and this test cannot go stale.
+      assert.equal(snapshots.some(pose=>pose.motion==='run' && pose.alert),Boolean(incidentActions[kind].alarm),kind);
       const recovery = Array.from({length:spec.duration*4},(_,i)=>i/4)
         .filter(time=>time>spec.duration*.65).map(time=>incidentWorkerPose(plan,time,true)).filter(Boolean);
       assert.ok(recovery.some(pose=>['pick','water','drop'].includes(pose.motion)),kind);
