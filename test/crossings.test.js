@@ -61,30 +61,34 @@ test('the round deals the carpet in every era and the ship only once Space is re
   }
 });
 
-test('the Space crossing ship is a small library model with a reduced texture',()=>{
+test('the Space crossing ship matches its recorded triangle count and carries no exhaust cones',()=>{
   const bytes=readFileSync(new URL('../src/assets/upgrades/spaceship.glb',import.meta.url));
   assert.equal(bytes.readUInt32LE(0),0x46546c67);
   const jsonLength=bytes.readUInt32LE(12);
   const model=JSON.parse(bytes.subarray(20,20+jsonLength).toString('utf8'));
-  const binaryStart=20+jsonLength;
-  let triangles=0;
-  for(const mesh of model.meshes) for(const primitive of mesh.primitives){
-    const accessor=model.accessors[primitive.indices??primitive.attributes.POSITION];
-    triangles+=accessor.count/3;
+  // Drawn triangles, not unique ones: the same fin or booster mesh is instanced
+  // several times over the node tree, and it is the drawn count that costs.
+  let triangles=0, draws=0;
+  for(const node of model.nodes){
+    if(node.mesh==null) continue;
+    for(const primitive of model.meshes[node.mesh].primitives){
+      const accessor=model.accessors[primitive.indices??primitive.attributes.POSITION];
+      triangles+=accessor.count/3;
+      draws++;
+    }
   }
-  // The ship is one object on screen for fifteen seconds, so it is allowed to
-  // cost more than a barrel, but the count is recorded rather than trusted: the
-  // manifest states what the file should contain and this checks the file.
+  // The count is recorded rather than trusted: the manifest states what the file
+  // should contain and this checks the file against it.
   const manifest=JSON.parse(readFileSync(new URL('../src/assets/upgrades/manifest.json',import.meta.url),'utf8'));
   const recorded=manifest.assets.find(asset=>asset.name==='spaceship');
   assert.equal(triangles,recorded.triangles,'the GLB no longer matches the manifest');
-  assert.ok(triangles<25000,'triangles: '+triangles);
-  assert.ok(model.images.length>=1,'at least one texture');
-  const view=model.bufferViews[model.images[0].bufferView];
-  const png=bytes.subarray(binaryStart+8+(view.byteOffset??0));
-  assert.equal(png.readUInt32BE(12),0x49484452,'IHDR');
-  assert.ok(png.readUInt32BE(16)<=256,'texture width: '+png.readUInt32BE(16));
-  assert.equal(png.readUInt32BE(16),png.readUInt32BE(20),'square texture');
+  assert.equal(draws,recorded.draws,'the GLB no longer matches the manifest');
+  assert.ok(triangles<45000,'triangles: '+triangles);
+  assert.ok(!(model.images??[]).length,'the ship is flat colour, no textures');
+  // The three additive exhaust cones were stripped: at crossing size they read
+  // as solid orange wedges, so nothing blended may survive in the shipped file.
+  assert.ok(model.materials.every(material=>material.alphaMode!=='BLEND'),'no blended materials');
+  assert.ok(model.meshes.every(mesh=>mesh.primitives.length>0),'no empty meshes');
 });
 
 test('the Space-era cycle actually starts a ship moment and the renderer draws it',()=>{

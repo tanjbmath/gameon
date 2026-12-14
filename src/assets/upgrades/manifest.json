@@ -717,17 +717,16 @@
     {
       "name": "spaceship",
       "file": "spaceship.glb",
-      "creator": "Mint (mint.gg)",
-      "license": "CC0-1.0",
-      "licenseSource": "https://mint.gg/free-3d-models/low-poly-cartoon-spaceship",
-      "source": {
-        "url": "https://cdn.mint.gg/owned-artifacts/100db6f3a71f7eb1deddef97f7063a0efca0610336089bab4dc75793161fb50b"
-      },
-      "sha": "94200e3729d426b747ceb7d5ae328674c9405a3f",
-      "bytes": 924156,
+      "creator": "Tan Jun Bin (original work)",
+      "license": "original",
+      "licenseSource": "n/a - authored by the project owner in tanjbmath/noviverse",
+      "origin": "Exported from the owner's own procedural Three.js source in tanjbmath/noviverse (Novi / Mini Rocket Explorer). No third-party geometry, textures or licence applies.",
+      "sha": "41c5f50514fb3635723b2ef97847ccfbaa2b1f8f",
+      "bytes": 425144,
+      "triangles": 36424,
       "use": "Space-era town crossing",
-      "modifications": "The three embedded 2048 px JPEG textures (base colour, metallic-roughness, normal) were each resized to 256 px and re-embedded as PNG; geometry, materials and node transforms are unchanged.",
-      "triangles": 19300
+      "modifications": "The three additive exhaust cones (materials with alphaMode BLEND) were removed, because at crossing size they read as solid orange wedges rather than flame. Geometry, materials, node transforms and flat colours are otherwise unchanged. No textures.",
+      "draws": 46
     }
   ]
 }
