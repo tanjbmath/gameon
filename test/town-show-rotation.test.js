@@ -28,7 +28,7 @@ test('a full Space town visits all 36 viable scenes before replaying, then keeps
   }
   assert.deepEqual(new Set(events),new Set(eligible));
   assert.ok(late.length>=15,'the last 30 slots used to produce zero scenes');
-  assert.equal(state.buildings.length,72);
+  assert.equal(state.buildings.length,80);
 });
 
 test('a blocked show stays unseen and gains priority when its district has room again',()=>{
@@ -40,7 +40,7 @@ test('a blocked show stays unseen and gains priority when its district has room 
   assert.equal(newIds.length,4);
   moreRoom.townShow=restoreTownShow({serial:70,seen,recent:eligible.slice(-5)},moreRoom.time);
   const next=[];
-  for(let serial=72;serial<100&&next.length<newIds.length;serial+=2){
+  for(let serial=80;serial<108&&next.length<newIds.length;serial+=2){
     const event=attempt(moreRoom,serial);
     if(event)next.push(event.id);
   }

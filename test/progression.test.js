@@ -51,8 +51,12 @@ test('existing village titles, layouts and discoveries survive loading into the 
 
 test('normal projects reach the Forest milestones in order and readiness still needs every district', () => {
   const state = newSettlement(), stages = new Set();
-  for (let i = 0; i < forestReadiness.projects; i++) {
-    const district = districtIds[i % districtIds.length];
+  let projects = 0;
+  // Readiness needs the full project count plus five township developments,
+  // which are drawn from each district's whole catalogue, so a round-robin
+  // town can pass the project goal a project or two before the mature goal.
+  while (!forestProgress(state).ready && projects < forestReadiness.projects + 8) {
+    const district = districtIds[projects % districtIds.length];
     const before = forestProgress(state);
     assert.equal(before.ready,false);
     stages.add(before.stage.title);
@@ -60,11 +64,12 @@ test('normal projects reach the Forest milestones in order and readiness still n
     assert.ok(job);
     if (before.stageIndex < 2) assert.ok(job.pose.kind !== sectors[district].mature);
     finish(state,job);
+    projects++;
   }
   const complete = forestProgress(state);
   assert.deepEqual([...stages],['First settlement','Woodland village','Growing township','Thriving town']);
   assert.equal(complete.ready,true);
-  assert.equal(complete.projects,forestReadiness.projects);
+  assert.ok(complete.projects >= forestReadiness.projects);
   assert.equal(forestProgress(decodeSettlement(JSON.stringify(state))).ready,true);
 
   const weakDistrict = districtIds.at(-1);

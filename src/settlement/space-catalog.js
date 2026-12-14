@@ -41,6 +41,14 @@ export const supportSites=Object.freeze({
   restGarden:['healthcare','Quiet Orbit Garden','A winding planted rest area with a shaded bench.'],
   apothecary:['healthcare','Remedy Research Lab','Prepare and store care supplies in separate pods.'],
   careSpring:['healthcare','Warmwater Pavilion','An accessible rest deck surrounds a warm-water basin.'],
+  limekiln:['industry','Ceramic Heat Store','Fired tiles hold the day’s heat for the workshops.'],
+  washhouse:['residential','Steam Loop Laundry','Wash water is cleaned and reused behind the homes.'],
+  dairy:['agriculture','Closed-Loop Dairy','Feed, milk and wash water cycle through one building.'],
+  puppetTheatre:['entertainment','Shadow Screen Stage','Big shadows play across a screen while the audience sits outside.'],
+  weatherStation:['education','Sky Signal Station','Instruments on the mast compare wind, cloud and rain.'],
+  countingHouse:['commerce','Ledger Vault','Records and promises are kept safe in a cool stone vault.'],
+  reedbeds:['environment','Water Reclaim Marsh','Reeds clean the water before it runs back to the stream.'],
+  firstAid:['healthcare','Rapid Care Pod','A small pod sends help out and brings people in.'],
 });
 
 export const flagships=Object.freeze({
