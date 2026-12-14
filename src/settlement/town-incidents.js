@@ -1,5 +1,10 @@
 import { isIndustrialOrLater } from './building-eras.js';
 
+// Two families at once is as busy as a town should get. A scheduled encounter
+// can already be running when an incident is due, so one more is allowed and a
+// second one is not: that is the cap, and it is stated in the README.
+export const maxConcurrentEvents = 2;
+
 export const incidentTiming = {
   first: [115, 205],
   between: [220, 390],
@@ -98,7 +103,9 @@ export function restoreIncidents(value, state) {
   return { nextAt:value.nextAt, lastKind, active:valid ? { kind:active.kind, startedAt:active.startedAt, cost } : null };
 }
 
-export function stepIncidents(state, random = Math.random) {
+// `others` is how many other event families are active right now. The caller
+// counts them; the default keeps every existing call working unchanged.
+export function stepIncidents(state, random = Math.random, others = 0) {
   const schedule = state.incidents ??= {
     nextAt:scheduledAt(state.time,incidentTiming.first,random), lastKind:null, active:null,
   };
@@ -107,7 +114,22 @@ export function stepIncidents(state, random = Math.random) {
     if (state.time < startedAt + townIncidents[kind].duration) return;
     schedule.active = null;
   }
+  // Incidents wait until the town has grown once: at least one district has
+  // finished a project, which is the same `level > 1` the town event cycle uses
+  // as "the first district upgrade". A brand-new town has nothing to lose and
+  // nothing to repair, and an incident must not be the only thing that ever
+  // happens to a new player. Parking the slot each frame keeps the first
+  // incident a normal interval after that first project rather than immediate.
+  if (!Object.values(state.districts).some(district => district.level > 1)) {
+    schedule.nextAt = state.time + incidentTiming.first[0];
+    return;
+  }
   if (state.time < schedule.nextAt) return;
+  // Leave the town a quiet check rather than adding a third family to two.
+  if (others >= maxConcurrentEvents) {
+    schedule.nextAt = scheduledAt(state.time, incidentTiming.retry, random);
+    return;
+  }
   const available = Object.keys(townIncidents).filter(kind => kind !== schedule.lastKind
     && !state.jobs.some(job=>job.pose.id===townIncidents[kind].site)
     && state.buildings.some(site=>site.id===townIncidents[kind].site));

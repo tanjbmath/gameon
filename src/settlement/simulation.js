@@ -20,11 +20,11 @@ import { sawReward } from './carpentry.js';
 import { fishingReward, fishingPlan } from './fishing.js';
 import { restoreIncidents, stepIncidents } from './town-incidents.js';
 import { placedStorePerks } from './store-effects.js';
-import { restoreSantaVisit } from './santa-visit.js';
-import { restoreDucklingVisit } from './duckling-visit.js';
-import { restoreTownMoment } from './town-moments.js';
-import {restoreTownShow} from './town-shows.js';
-import { restoreModernTownEvent } from './modern-town-events.js';
+import { activeSantaVisit, restoreSantaVisit } from './santa-visit.js';
+import { activeDucklingVisit, restoreDucklingVisit } from './duckling-visit.js';
+import { activeTownMoment, restoreTownMoment } from './town-moments.js';
+import {activeTownShow,restoreTownShow} from './town-shows.js';
+import { activeModernTownEvent, restoreModernTownEvent } from './modern-town-events.js';
 import { advanceTownEventCycle, restoreTownEventCycle } from './town-event-cycle.js';
 
 import { newAvatar, restoreAvatar } from './avatar-profile.js';
@@ -206,6 +206,13 @@ export function healthcareConditions(state) {
   };
 }
 
+// Two event families at once is the cap the README states, so the incident
+// scheduler is told how many are already running before it adds one.
+function activeEventFamilies(state) {
+  return [activeSantaVisit(state), activeDucklingVisit(state), activeTownMoment(state),
+    activeModernTownEvent(state), activeTownShow(state)].filter(Boolean).length;
+}
+
 export function stepSettlement(state, seconds) {
   const dt = clamp(seconds, 0, 1);
   state.time += dt;
@@ -242,7 +249,7 @@ export function stepSettlement(state, seconds) {
   if (completed.length) state.jobs = state.jobs.filter(job => !completed.includes(job));
   if (dt > 0) {
     advanceHighland(state,pose=>!placementProblem(pose,occupied(state),state.ownedPlots));
-    stepIncidents(state);
+    stepIncidents(state,Math.random,activeEventFamilies(state));
     advanceTownEventCycle(state);
   }
   return completed;

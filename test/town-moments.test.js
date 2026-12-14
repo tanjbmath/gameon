@@ -4,6 +4,10 @@ import {newSettlement,decodeSettlement,stepSettlement} from '../src/settlement/s
 import {makeNavigation} from '../src/settlement/layout.js';
 import {startTownMoment,activeTownMoment,inviteTownMoment,townMoments,fiddlerClearing,fiddlerPose} from '../src/settlement/town-moments.js';
 import {publicScene} from '../src/settlement/visit-protocol.js';
+import {snapshot} from '../preview/modern/fixture.js';
+import {fullReserveTown} from '../preview/reserves/full-town.js';
+import {townShowFixture} from '../preview/town-shows/fixture.js';
+import {advanceTownEventCycle,townEventKind} from '../src/settlement/town-event-cycle.js';
 
 function developed(){
   const s=newSettlement();
@@ -58,4 +62,41 @@ test('fiddler walks a dry, clear stage and stops at the same spot when invited',
   assert.ok(pose.moving);assert.ok(nav.clear(pose));
   assert.equal(stopped.moving,false);
   assert.equal(stopped.x,pose.x);assert.equal(stopped.z,pose.z);
+});
+
+// The ten spots the fiddler used to have were a fixed list, and a grown town
+// filled every one of them: the eight building kinds shipped in 96ba855 took the
+// last. The stage is now derived from the town, so these tests hold a built-out
+// town to a stage and fail if a future building takes the last one.
+const danceGround=[[9.1,6.7],[11.1,7.5],[7,5.8],[14.2,6.5],[18.5,4.5],[22,8.5],[5.15,13.2],[12.2,17],[20,17.5],[23,19]];
+const fiddlerNav=state=>makeNavigation([...state.buildings,...state.jobs.filter(job=>!job.upgrade).map(job=>job.pose)],state.ownedPlots,2.6);
+
+test('a built-out town still gives the fiddler a stage, in every era',()=>{
+  const towns={fullReserve:fullReserveTown(true)};
+  for(const era of ['forest','medieval','industrial','modern','space'])towns[era]=snapshot(era);
+  for(const [name,state] of Object.entries(towns)){
+    const path=fiddlerClearing(state);
+    assert.ok(path,name+' has no stage');
+    assert.ok(fiddlerNav(state).lineClear(path.a,path.b),name+' stage is not clear');
+  }
+});
+
+test('the stage comes from the town, not from a fixed list that can run out',()=>{
+  const state=townShowFixture('forest');
+  for(const [x,z] of danceGround)
+    state.buildings.push({id:`block-${x}-${z}`,kind:'cabin',sector:'residential',era:'forest',x,z,angle:0,level:1});
+  const path=fiddlerClearing(state);
+  assert.ok(path,'no stage once every fixed spot was built over');
+  assert.ok(fiddlerNav(state).lineClear(path.a,path.b));
+  const fixed=danceGround.map(([x,z])=>`${(x-.8).toFixed(2)},${(z-.7).toFixed(2)}`);
+  assert.equal(fixed.includes(`${path.a.x.toFixed(2)},${path.a.z.toFixed(2)}`),false,'the stage was one of the fixed spots');
+});
+
+test('the live cycle stages a fiddler, not a meteor, in a built-out town',()=>{
+  const state=snapshot('modern');
+  const seed=1234,serial=[0,1,2,3].find(i=>townEventKind(seed,i)==='fiddler');
+  state.townMoment=state.santaVisit=state.ducklingVisit=state.townShow=state.modernTownEvent=null;
+  state.townEventCycle={seed,serial,nextAt:state.time};
+  advanceTownEventCycle(state);
+  assert.equal(activeTownMoment(state)?.kind,'fiddler');
 });

@@ -1,10 +1,25 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { decodeSettlement, newSettlement, stepSettlement } from '../src/settlement/simulation.js';
-import { activeTownIncident, incidentChance, incidentTiming, stepIncidents, townIncidents } from '../src/settlement/town-incidents.js';
+import { activeTownIncident, incidentChance, incidentTiming, maxConcurrentEvents, stepIncidents, townIncidents } from '../src/settlement/town-incidents.js';
+import {snapshot} from '../preview/modern/fixture.js';
+import {activeSantaVisit} from '../src/settlement/santa-visit.js';
+import {activeDucklingVisit} from '../src/settlement/duckling-visit.js';
+import {activeTownMoment} from '../src/settlement/town-moments.js';
+import {activeModernTownEvent} from '../src/settlement/modern-town-events.js';
+import {activeTownShow} from '../src/settlement/town-shows.js';
+
+// Incidents now wait for a town's first completed district project. Education is
+// bumped because no incident belongs to it, so the rule change moves no chance
+// and no expected cost anywhere below.
+function grown() {
+  const state = newSettlement();
+  state.districts.education.level = 2;
+  return state;
+}
 
 test('incidents use active play time, recover automatically and avoid immediate repeats', () => {
-  const state = newSettlement();
+  const state = grown();
   stepSettlement(state,0);
   assert.equal(state.incidents,null);
   stepIncidents(state,()=>0);
@@ -41,7 +56,7 @@ test('incidents use active play time, recover automatically and avoid immediate 
 });
 
 test('events skip sites under construction and survive reload without rerolling', () => {
-  const state = newSettlement();
+  const state = grown();
   state.time=120;
   state.incidents={nextAt:120,lastKind:null,active:null};
   const pose=state.buildings.find(site=>site.id==='willowrest-clinic');
@@ -64,7 +79,7 @@ test('older saves open and invalid optional event data cannot invalidate a villa
 });
 
 test('readiness lowers the relevant incident risk and leaves more quiet checks', () => {
-  const state = newSettlement();
+  const state = grown();
   const baseline = Object.fromEntries(Object.keys(townIncidents).map(kind=>[kind,incidentChance(state,kind)]));
   for (const [kind,spec] of Object.entries(townIncidents)) {
     const upgraded = structuredClone(state);
@@ -97,7 +112,7 @@ test('readiness lowers the relevant incident risk and leaves more quiet checks',
 
 test('recovery spends the right balances once, even after reload, and caps tight budgets', () => {
   for (const [kind,spec] of Object.entries(townIncidents)) {
-    const state = newSettlement();
+    const state = grown();
     state.time = 120;
     state.incidents = {nextAt:120,lastKind:null,active:null};
     state.gold = 200;
@@ -116,7 +131,7 @@ test('recovery spends the right balances once, even after reload, and caps tight
     assert.deepEqual(reloaded.districts,state.districts);
     assert.deepEqual(reloaded.incidents,state.incidents);
   }
-  const tight = newSettlement();
+  const tight = grown();
   tight.time=120;
   tight.incidents={nextAt:120,lastKind:null,active:null};
   tight.gold=2;
@@ -140,7 +155,7 @@ test('free incidents from an older save stay free after the update', () => {
 
 test('larger districts pay more for recovery and retain the recorded fee on reload', () => {
   for (const [level,gold,resource] of [[1,36,16],[5,154,44],[10,175,60],[30,175,60]]) {
-    const state = newSettlement();
+    const state = grown();
     state.time = 120;
     state.incidents = {nextAt:120,lastKind:null,active:null};
     state.gold = 500;
@@ -155,7 +170,7 @@ test('larger districts pay more for recovery and retain the recorded fee on relo
 });
 
 test('a young town pays a share of its available balances for the same fire', () => {
-  const state = newSettlement();
+  const state = grown();
   state.time = 120;
   state.incidents = {nextAt:120,lastKind:null,active:null};
   const roll = incidentChance(state,'outbreak')+incidentChance(state,'drought')+incidentChance(state,'fire')/2;
@@ -163,4 +178,54 @@ test('a young town pays a share of its available balances for the same fire', ()
   assert.deepEqual(activeTownIncident(state).active.cost,{gold:11,resource:3});
   assert.equal(state.gold,23);
   assert.equal(state.districts.industry.resource,8);
+});
+
+test('a new town has no incidents until its first district project finishes', () => {
+  const state = newSettlement();
+  for (let i = 0; i < 600; i++) stepSettlement(state, 1);
+  assert.equal(activeTownIncident(state), null);
+  assert.equal(state.incidents.active, null);
+  // A finished quiz is not the gate; a completed district project is.
+  state.lessons.push({ id: 'lesson', activity: 'arithmetic-practice' });
+  for (let i = 0; i < 60; i++) stepSettlement(state, 1);
+  assert.equal(activeTownIncident(state), null);
+  state.districts.education.level = 2;
+  const due = state.time + incidentTiming.first[0];
+  assert.equal(state.incidents.nextAt, due);
+  state.time = due - 1;
+  stepIncidents(state, () => 0);
+  assert.equal(activeTownIncident(state), null);
+  state.time = due;
+  stepIncidents(state, () => 0);
+  assert.ok(activeTownIncident(state));
+});
+
+test('a third family is never added to two that are already running', () => {
+  const busy = grown();
+  busy.time = 120;
+  busy.incidents = { nextAt: 120, lastKind: null, active: null };
+  stepIncidents(busy, () => 0, maxConcurrentEvents);
+  assert.equal(activeTownIncident(busy), null);
+  assert.ok(busy.incidents.nextAt >= busy.time + incidentTiming.retry[0]);
+  // One other family is allowed: that is the two-at-once the README states.
+  const paired = grown();
+  paired.time = 120;
+  paired.incidents = { nextAt: 120, lastKind: null, active: null };
+  stepIncidents(paired, () => 0, maxConcurrentEvents - 1);
+  assert.ok(activeTownIncident(paired));
+});
+
+test('a live town never carries more than two event families at once', () => {
+  const state = snapshot('modern');
+  state.lessons.push({ id: 'lesson', activity: 'arithmetic-practice' });
+  state.districts.education.level = 2;
+  let busiest = 0;
+  for (let i = 0; i < 6000; i++) {
+    stepSettlement(state, 1);
+    const families = [activeSantaVisit(state), activeDucklingVisit(state), activeTownMoment(state),
+      activeModernTownEvent(state), activeTownShow(state), activeTownIncident(state)].filter(Boolean).length;
+    busiest = Math.max(busiest, families);
+    assert.ok(families <= maxConcurrentEvents, `t=${state.time}: ${families} families`);
+  }
+  assert.ok(busiest >= 2, 'an incident should share a moment with a scheduled event at least once');
 });
