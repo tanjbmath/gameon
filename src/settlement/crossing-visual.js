@@ -25,7 +25,13 @@ function author(group){
     if(horizontal)m.rotation.x=Math.PI/2;
     return m;
   };
-  return {box,tube,ball,hoop};
+  const face=(c,...pts)=>{
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(pts.flat(),3));
+    geo.computeVertexNormals();
+    put(geo,c,0,0,0);
+  };
+  return {box,tube,ball,hoop,face};
 }
 
 function bake(parent,build){
@@ -69,46 +75,61 @@ function carpet(root){
   };
 }
 
-// A rounded two-seat hover car with a canopy, two lamps and a lift ring beneath.
+// A child's hover car: a long low body with a real cabin, a windscreen and side
+// windows you can see through, and three lit thrusters under it. The first
+// version was an amber pod with a flat dark strip underneath and no glazing,
+// which read as a blimp rather than something flying under its own power.
 function car(root){
   const shellGroup=bake(root,p=>{
-    p.ball(shell,0,0,0,.78,.42,1.5);
-    p.ball(shell,0,.30,-.12,.60,.30,1.02);
-    p.box(glass,0,.34,.28,.86,.30,.60);
-    p.box(cream,0,.10,.86,.90,.10,.42);
-    p.box(tyre,0,-.26,0,1.2,.16,1.9);
+    // Longer than it is tall, and rounded at the nose.
+    p.box(shell,0,.30,0,1.02,.40,2.10);
+    p.box(shell,0,.30,.98,.86,.34,.42);
+    p.box(trimDark,0,.09,0,1.06,.10,2.06);
+    // Cabin: a roof, a dark frame, and glazing that is darker than the body.
+    p.box(shell,0,.66,-.16,.82,.34,.98);
+    p.box(cream,0,.84,-.16,.78,.07,.94);
+    p.box(trimDark,0,.66,-.66,.84,.34,.07);
     for(const side of [-1,1]){
-      p.ball(trim,side*.46,.10,1.12,.14,.10,.10);
-      p.ball(glow,side*.30,-.16,1.34,.10,.07,.10);
-      p.ball(teal,side*.56,-.02,-.72,.12,.10,.16);
+      p.box(trimDark,side*.415,.66,-.16,.07,.34,.98);
+      p.box(glass,side*.425,.68,-.16,.03,.24,.80);
     }
-    p.hoop(trim,0,.02,0,.62,.03);
-    p.box(cream,0,.06,-1.28,.52,.18,.16);
+    // A raked windscreen at the front of the cabin and a rear window.
+    p.face(glass,[-.36,.52,-.66],[.36,.52,-.66],[.30,.80,-.62]);
+    p.face(glass,[-.36,.52,-.66],[.30,.80,-.62],[-.30,.80,-.62]);
+    p.box(glass,0,.68,.33,.62,.22,.04);
+    // Lamps at the nose, fins at the tail.
+    for(const side of [-1,1]){
+      p.ball(cream,side*.30,.30,1.12,.12,.09,.09);
+      p.face(shell,[side*.51,.34,-.72],[side*.72,.34,-1.02],[side*.51,.16,-.96]);
+    }
   });
-  const lift=bake(root,p=>{
-    for(let i=0;i<3;i++)p.hoop(glow,0,0,0,.52-i*.13,.022);
-  });
-  const lamps=[];
-  for(const side of [-1,1]){
-    const lamp=bake(root,p=>p.ball(glow,0,0,0,.16,.10,.10));
-    lamp.position.set(side*.30,-.10,1.36);
-    lamps.push(lamp);
+  // Three thrusters under the body, glowing, so it clearly lifts itself.
+  const thrusters=[];
+  for(const [x,z] of [[-.30,.62],[.30,.62],[0,-.58]]){
+    const jet=bake(root,p=>{
+      p.tube(trimDark,0,0,0,.16,.19,.10,12);
+      p.hoop(glow,0,-.05,0,.15,.028);
+      p.ball(cream,0,-.09,0,.12,.05,.12);
+    });
+    jet.position.set(x,.06,z);
+    thrusters.push(jet);
   }
+  const skids=bake(root,p=>{
+    for(const side of [-1,1])p.box(trimDark,side*.36,.10,0,.10,.08,1.5);
+  });
   return (age,steady)=>{
     const t=steady?0:age;
     shellGroup.position.y=.03*Math.sin(t*1.9);
     shellGroup.rotation.z=.035*Math.sin(t*1.3);
-    lift.position.y=-.34+.05*Math.sin(t*2.4);
-    lift.rotation.y=steady?0:t*1.1;
-    lift.scale.setScalar(.94+.06*Math.sin(t*3));
-    lamps.forEach((lamp,i)=>lamp.scale.setScalar(.9+.16*Math.sin(t*5+i*Math.PI)));
+    skids.position.y=.02*Math.sin(t*1.9);
+    thrusters.forEach((jet,index)=>{
+      const pulse=steady?1:.86+.18*Math.sin(t*6.5+index*2.1);
+      jet.scale.set(pulse,pulse,1);
+    });
   };
 }
 
-// How much bigger than the modelled size each kind is drawn. A crossing has to
-// read at a glance from a camera that shows 26 units across: at true scale the
-// car was smaller than a citizen and read as a white pebble on the road.
-const sizes={carpet:2.6,car:2.3};
+const sizes={carpet:2.6,car:2.1};
 
 export function createCrossingVisual(scene,kind){
   const root=new THREE.Group();

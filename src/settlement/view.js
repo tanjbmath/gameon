@@ -1615,7 +1615,7 @@ export async function createSettlementView(container, state, village, {showPlaye
   let visitProp=null,visitPeople=null,visitId=null;
   function visitPerson(id,model,tint){
     const {group,mixer,clips}=makeActor(scene,{id,role:'play',model,tint,facing:0},assets);
-    group.scale.multiplyScalar(.86);
+    group.scale.multiplyScalar(.98);
     group.traverse(m=>{if(m.isMesh)m.castShadow=false;});
     let playing;
     return {

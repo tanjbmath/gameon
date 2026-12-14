@@ -158,3 +158,36 @@ test('visits stay private and never leak into a shared scene',()=>{
   assert.equal(Object.hasOwn(shared,'dogBoost'),false);
   assert.ok(visit);
 });
+
+test('every visit prop is real geometry, bounded, still in reduced motion and released',async()=>{
+  const THREE=await import('three');
+  const {createVisitVisual}=await import('../src/settlement/visit-visual.js');
+  const seen=new Set();
+  for(const kind of townVisitKinds){
+    const scene=new THREE.Scene();
+    const visual=createVisitVisual(scene,kind);
+    visual.draw(1,0,1,0,false,2);
+    let meshes=0,triangles=0;
+    scene.updateMatrixWorld(true);
+    scene.traverse(node=>{
+      if(!node.isMesh)return;
+      meshes++;triangles+=node.geometry.attributes.position.count/3;
+      assert.ok(node.matrixWorld.elements.every(Number.isFinite),kind);
+    });
+    const box=new THREE.Box3().setFromObject(scene.children[0]);
+    const height=box.max.y-box.min.y;
+    assert.ok(meshes>=3&&meshes<=24,kind+': '+meshes);
+    assert.ok(triangles>10&&triangles<2000,kind+': '+triangles);
+    // Big enough to notice beside a citizen 1.66 tall. The letter is flat on
+    // purpose, so its ring counts rather than its height.
+    const reach=Math.max(height,box.max.x-box.min.x,box.max.z-box.min.z);
+    assert.ok(reach>=.6,kind+' is too small to see: '+reach.toFixed(2));
+    seen.add(kind);
+    visual.draw(1,0,1,0,true,2);const still=scene.children[0].children.map(child=>child.position.y);
+    visual.draw(1,0,1,0,true,9);
+    assert.deepEqual(scene.children[0].children.map(child=>child.position.y),still,kind);
+    visual.dispose();
+    assert.equal(scene.children.length,0,kind);
+  }
+  assert.equal(seen.size,townVisitKinds.length);
+});

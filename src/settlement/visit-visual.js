@@ -30,49 +30,63 @@ function bake(parent,build){
   return source;
 }
 
+// The cart used to read as a shed: a closed box with a roof-like cloth cap and
+// two big cross-spoked wheels, which is a granary on legs, not a barrow. It is
+// now an open two-wheeled handcart with small solid wheels, low sides and the
+// load showing above the rim, and two long shafts pointing where the pedlar
+// stands, so the person is the first thing you see and the cart is what he pulls.
 function cart(root){
   const body=bake(root,p=>{
-    p.box(wood,0,.42,0,1.15,.30,1.55);
-    p.box(woodDeep,0,.30,0,1.02,.10,1.42);
-    for(const side of [-1,1])p.box(woodDeep,side*.60,.52,0,.08,.24,1.5);
-    p.box(cloth,0,.62,-.35,.92,.24,.62);
-    p.box(cream,0,.75,-.35,.70,.06,.44);
-    p.cup(brass,.34,.70,.32,.10,.10,.22);
-    for(const [x,z] of [[-.3,.42],[.05,.5]])p.ball(leaf,x,.72,z,.16,.13,.16);
+    p.box(wood,0,.30,0,.94,.24,1.30);
+    p.box(woodDeep,0,.19,0,.84,.09,1.18);
+    for(const side of [-1,1])p.box(woodDeep,side*.49,.36,0,.05,.20,1.28);
+    p.box(woodDeep,0,.36,.66,.94,.20,.05);
+    // The load sits proud of the rim so the body cannot read as a closed shed.
+    p.cup(brass,-.20,.44,.28,.11,.11,.30);
+    p.box(cream,.22,.44,-.10,.34,.20,.30);
+    p.box(leaf,-.24,.46,-.32,.30,.18,.26);
+    p.box(cloth,.02,.42,.50,.30,.16,.22);
+    p.ball(leaf,.16,.53,.34,.13,.10,.13);
   });
   const wheels=[];
   for(const side of [-1,1]){
     const wheel=bake(root,p=>{
-      p.hoop(woodDeep,0,0,0,.30,.045);
-      for(let i=0;i<4;i++)p.box(wood,0,0,0,.06,.56,.06).rotation.z=i*Math.PI/4;
-      p.cup(brass,0,0,0,.07,.07,.09);
+      p.cup(woodDeep,0,0,0,.20,.20,.05,14).rotateX(Math.PI/2);
+      p.hoop(brass,0,0,0,.20,.022);
+      p.cup(brass,0,0,0,.045,.045,.07).rotateX(Math.PI/2);
     });
-    wheel.position.set(side*.66,.30,.18);
-    wheel.rotation.y=Math.PI/2;
+    wheel.position.set(side*.46,.20,-.10);
     wheels.push(wheel);
   }
-  const handle=bake(root,p=>p.box(wood,0,0,0,.07,.07,1.0));
-  handle.position.set(0,.62,-1.05);
-  handle.rotation.x=.42;
+  const shafts=[];
+  for(const side of [-1,1]){
+    const shaft=bake(root,p=>p.box(wood,0,0,0,.05,.05,.86));
+    shaft.position.set(side*.34,.34,.92);
+    shaft.rotation.x=-.10;
+    shafts.push(shaft);
+  }
   return (age,steady)=>{
     const t=steady?0:age;
     wheels.forEach(wheel=>{wheel.rotation.z=-t*.55;});
     body.position.y=.02*Math.sin(t*2.4);
-    handle.rotation.x=.42+(steady?0:.04*Math.sin(t*2.2));
+    shafts.forEach(shaft=>{shaft.rotation.x=-.10+(steady?0:.02*Math.sin(t*2.2));});
   };
 }
 
+// The envelope used to be about twenty pixels at game zoom, so only its ring was
+// findable. It is now nearly twice the size with a bigger seal, so the letter
+// itself reads, not just the marker above it.
 function letter(root){
   const sheet=bake(root,p=>{
-    p.box(cream,0,.02,0,.42,.02,.30);
-    p.box(cloth,0,.033,0,.15,.012,.15).rotation.y=Math.PI/4;
-    p.box(cloth,0,.035,0,.15,.012,.15).rotation.y=-Math.PI/4;
+    p.box(cream,0,.03,0,.92,.05,.66);
+    p.box('#efe3c4',0,.056,0,.84,.008,.58);
+    p.box(cloth,0,.075,0,.26,.014,.26).rotation.y=Math.PI/4;
+    p.box(cloth,0,.078,0,.26,.014,.26).rotation.y=-Math.PI/4;
+    p.ball(brass,0,.084,0,.055,.02,.055);
   });
-  const glow=bake(root,p=>p.hoop(cream,0,.006,0,.34,.012));
   return (age,steady)=>{
     const t=steady?0:age;
     sheet.rotation.y=.10*Math.sin(t*.9);
-    glow.scale.setScalar(1+.10*Math.sin(t*2.1));
   };
 }
 
@@ -122,46 +136,42 @@ function dog(root){
   };
 }
 
-// The two travellers stand still and are easy to walk past, so they get the same
-// findability the letter has: a soft ring on the ground and a small marker that
-// bobs above them.
+// One attention treatment for every visit, so a child learns one language rather
+// than three: a soft ring on the ground and a marker bobbing above the visitor.
+// It used to be on the letter and the travellers only, which made the two most
+// characterful visitors the two easiest to walk past.
 function marker(root){
   const ring=bake(root,p=>{
-    for(const [r,o] of [[1.0,.30],[.72,.22]])p.hoop(cream,0,.02,0,r,.02);
+    for(const [r] of [[1.05],[.78]])p.hoop(cream,0,.02,0,r,.02);
   });
   const pin=bake(root,p=>{
-    p.ball(cream,0,0,0,.16,.20,.16);
-    p.face ? null : null;
+    p.ball(cream,0,0,0,.17,.21,.17);
+    p.ball(cloth,0,-.10,0,.10,.10,.10);
   });
-  pin.position.set(0,2.0,0);
+  pin.position.set(0,2.05,0);
   return (age,steady)=>{
     const t=steady?0:age;
     ring.scale.setScalar(1+.04*Math.sin(t*1.6));
-    pin.position.y=2.0+(steady?0:.12*Math.sin(t*1.9));
+    pin.position.y=2.05+(steady?0:.13*Math.sin(t*1.9));
     pin.rotation.y=steady?0:t*.9;
   };
 }
 
-// Travellers keep their packs and gain the marker; the letter already reads.
-function travellers(root){
-  const packsUpdate=packs(root);
-  const markerUpdate=marker(root);
-  return (age,steady)=>{packsUpdate(age,steady);markerUpdate(age,steady);};
-}
-
-const builders={pedlar:cart,letter,travellers,dog};
-
-// The dog is modelled at true size and drawn larger, because at true size its
-// silhouette stops reading as an animal from the game's camera.
+const builders={pedlar:cart,letter,travellers:packs,dog};
 const visitSizes={dog:1.6};
 
 export function createVisitVisual(scene,kind){
   const root=new THREE.Group();
   root.name='Alderbrook visit: '+kind;
   root.visible=false;
-  root.scale.setScalar(visitSizes[kind]??1);
   scene.add(root);
-  const update=(builders[kind]??cart)(root);
+  // Only the prop takes the size bump; the marker stays the same size for every
+  // visit, so a child learns one language rather than one per visitor.
+  const prop=new THREE.Group();
+  prop.scale.setScalar(visitSizes[kind]??1);
+  root.add(prop);
+  const update=(builders[kind]??cart)(prop);
+  const attention=marker(root);
   return {
     visible(value){root.visible=value;},
     draw(x,y,z,facing,reduced=false,age=0){
@@ -169,6 +179,7 @@ export function createVisitVisual(scene,kind){
       root.position.set(x,y,z);
       root.rotation.y=facing;
       update(age,reduced);
+      attention(age,reduced);
     },
     dispose(){
       const geom=new Set(),mat=new Set();

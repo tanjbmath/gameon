@@ -134,7 +134,7 @@ test('both crossing kinds build bounded art, stay still in reduced motion and re
         meshes++;triangles+=m.geometry.attributes.position.count/3;
         assert.ok(m.matrixWorld.elements.every(Number.isFinite),kind);
       });
-      assert.ok(meshes>=4&&meshes<=26,kind+': '+meshes);
+      assert.ok(meshes>=4&&meshes<=34,kind+': '+meshes);
       assert.ok(triangles>10&&triangles<6000,kind+': '+triangles);
       return scene.children[0].children.map(child=>child.position.y);
     };
