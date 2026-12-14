@@ -77,10 +77,9 @@ function obstruct(state,sector){
       state.buildings.push({...house,id:'audit-blocker-'+(++n),x,z});
   return ()=>{state.buildings=state.buildings.filter(p=>!p.id.startsWith('audit-blocker-'));};
 }
-// Split by scenario, purely for runtime: a single command in the development
-// sandbox is capped at 120 seconds and the two scenarios together exceed it.
-// No coverage was dropped. Each scenario runs the same body of assertions; the
-// helper below is the original test body with the era fixed.
+// Split by scenario so a failure names the era it came from. Both halves run
+// the same body of assertions - the original test body with the era fixed - so
+// no coverage is dropped.
 function bankedThenBuilt(era){
   let state=era==='modern'?snapshot('modern'):fullReserveTown();
   const sector='commerce';

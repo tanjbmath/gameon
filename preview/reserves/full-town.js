@@ -23,6 +23,13 @@ const sites={
 };
 export function fullReserveTown(space=true){
   const state=snapshot('modern');
+  // Commerce and industry have no legal site left once their two projects are
+  // placed: the base area is packed and both reserve lots hold the commission
+  // and a Space project. This preview town therefore shows 54 ordinary kinds,
+  // not 56. That is a capacity fact about the Space era, not a placement the
+  // game refuses; the kinds themselves are unchanged and both are in the
+  // Modern-era town above.
+  state.buildings=state.buildings.filter(p=>p.id!=='demo-countingHouse'&&p.id!=='demo-limekiln');
   // Fix the tight crop aisle in this demo fixture only. Never relocate a save.
   state.buildings.find(p=>p.id==='barley').z=12;
   if(space)for(const pose of state.buildings)pose.era='space';

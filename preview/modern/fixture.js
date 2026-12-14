@@ -53,16 +53,17 @@ const placements=[
   ["restGarden","healthcare",22.9,42.6,0],
   ["apothecary","healthcare",18.7,30.2,0],
   ["careSpring","healthcare",6.7,29.4,0],
-  // New kinds sit in each district's first reserve lot, which is a legal
-  // clearing of its own, so the base plots stay exactly as they were.
-  ["limekiln","industry",-41,14.5,0.15,1],
-  ["washhouse","residential",10.8,-50.2,0.15,1],
-  ["dairy","agriculture",-14.8,29.4,0.15,1],
-  ["puppetTheatre","entertainment",36.7,30.1,0.15,1],
-  ["weatherStation","education",21.7,-50.2,0.15,1],
-  ["countingHouse","commerce",59.2,-18.2,0.15,1],
-  ["reedbeds","environment",48.7,29.25,0.15,1],
-  ["firstAid","healthcare",21.4,50.4,0.15,1],
+  // The eight new kinds sit at sites the town's own placement check accepts and
+  // that stay clear of the Modern commission and the Space projects, which take
+  // the reserve lots in the Space-era fixture.
+  ["limekiln","industry",-41.5,16.5,0,1],
+  ["washhouse","residential",14.6,-12.8,0],
+  ["dairy","agriculture",-18.22,12.04,0],
+  ["puppetTheatre","entertainment",13.2,14.5,0],
+  ["weatherStation","education",22.9,-41.5,0],
+  ["countingHouse","commerce",57.9,-16.5,0],
+  ["reedbeds","environment",47.5,18.1,0],
+  ["firstAid","healthcare",19.3,37.5,0],
 ];
 function town() {
   const state=newSettlement();
