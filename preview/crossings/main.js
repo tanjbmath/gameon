@@ -49,16 +49,17 @@ eraPicker.addEventListener('change', () => {
 
 const village = createCitizens(state, () => .27);
 const view = await createSettlementView(document.getElementById('world'), state, village, {showReview:true});
-// The game's own framing: lookAt(x,z,true) is the default span of 23 on a phone
-// and 26 on a desktop, and the default pitch of .77 radians. A preview that
-// cannot see the sky cannot show a crossing, so this does not zoom in.
+// Frame the town the way a player's camera opens, not the way it makes the
+// crossing look good: the town centre at the game's own default span, whatever
+// that is, taken from the view's own reset rather than a number written here so
+// the two cannot drift apart. Centring on the crossing at detail zoom flattered
+// this rig three times in one night, so the default path no longer does it. A
+// span parameter still re-centres on the crossing, for a deliberate close look.
 let age = Number(params.get('age') ?? crossing.seconds * .5), paused = capture, last = performance.now();
-// Frame the crossing at the moment being shown, not the town centre, so it is
-// never cropped behind the header whatever direction the ordinal picked.
 const shown = Math.max(0, Math.min(1, age / crossing.seconds));
 const at = {x:crossing.from.x + (crossing.to.x - crossing.from.x) * shown,
   z:crossing.from.z + (crossing.to.z - crossing.from.z) * shown};
-view.lookAt(at.x, at.z, true);
+view.resetCamera();
 if (params.has('span')) view.lookAt(at.x, at.z, Number(params.get('span')));
 if (params.has('yaw') || params.has('pitch'))
   view.orbit(Number(params.get('yaw') ?? 0), Number(params.get('pitch') ?? 0));
