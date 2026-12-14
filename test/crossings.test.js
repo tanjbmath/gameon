@@ -31,7 +31,8 @@ const cycleFor=(s,kind)=>{
 test('the round deals the carpet in every era and the car only once Space is reached',()=>{
   const plain=roundKinds(newSettlement());
   assert.deepEqual(plain,['santa','duckling','fiddler','star','pedlar','dog','letter','travellers','carpet']);
-  const space=developed([{id:'pod',kind:'cottageRed',sector:'residential',era:'space',x:8,z:-6,angle:0,level:1}]);
+  const space=fullReserveTown(true);
+  assert.ok(space.buildings.some(pose=>pose.era==='space'),'the full reserve town is a Space town');
   assert.deepEqual(roundKinds(space),[...KINDS]);
   // Five kinds deal every kind once a round and never repeat across a boundary.
   const list=roundKinds(newSettlement());
@@ -133,12 +134,13 @@ test('both crossing kinds build bounded art, stay still in reduced motion and re
         meshes++;triangles+=m.geometry.attributes.position.count/3;
         assert.ok(m.matrixWorld.elements.every(Number.isFinite),kind);
       });
-      assert.ok(meshes>=4&&meshes<=20,kind+': '+meshes);
+      assert.ok(meshes>=4&&meshes<=26,kind+': '+meshes);
       assert.ok(triangles>10&&triangles<6000,kind+': '+triangles);
       return scene.children[0].children.map(child=>child.position.y);
     };
     visual.draw(4,12,4,.6,false,2);const early=inspect();
     visual.draw(4,12,4,.6,false,2.9);assert.notDeepEqual(inspect(),early,kind);
+    assert.equal(scene.children.length,2,'the crossing and its shadow');
     visual.draw(4,12,4,.6,true,2);const still=inspect();
     visual.draw(4,12,4,.6,true,9);assert.deepEqual(inspect(),still,kind);
     visual.visible(false);

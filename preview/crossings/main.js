@@ -52,13 +52,17 @@ const view = await createSettlementView(document.getElementById('world'), state,
 // The game's own framing: lookAt(x,z,true) is the default span of 23 on a phone
 // and 26 on a desktop, and the default pitch of .77 radians. A preview that
 // cannot see the sky cannot show a crossing, so this does not zoom in.
-const mid = {x:(crossing.from.x + crossing.to.x) / 2, z:(crossing.from.z + crossing.to.z) / 2};
-view.lookAt(mid.x, mid.z, true);
-if (params.has('span')) view.lookAt(mid.x, mid.z, Number(params.get('span')));
+let age = Number(params.get('age') ?? crossing.seconds * .5), paused = capture, last = performance.now();
+// Frame the crossing at the moment being shown, not the town centre, so it is
+// never cropped behind the header whatever direction the ordinal picked.
+const shown = Math.max(0, Math.min(1, age / crossing.seconds));
+const at = {x:crossing.from.x + (crossing.to.x - crossing.from.x) * shown,
+  z:crossing.from.z + (crossing.to.z - crossing.from.z) * shown};
+view.lookAt(at.x, at.z, true);
+if (params.has('span')) view.lookAt(at.x, at.z, Number(params.get('span')));
 if (params.has('yaw') || params.has('pitch'))
   view.orbit(Number(params.get('yaw') ?? 0), Number(params.get('pitch') ?? 0));
 
-let age = Number(params.get('age') ?? crossing.seconds * .5), paused = capture, last = performance.now();
 function draw() {
   state.time = start + age % townMoments[kind].window;
   view.invalidate();

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 // built from primitives the way the Modern town events are, so they cost no asset
 // load and stay inside the same draw and triangle budget.
 const cloth='#b7472f', clothDeep='#8c3223', trim='#f2cb6f', cream='#fff1cd',
-  teal='#3f7f83', glass='#9fdcf0', shell='#eef3f7', tyre='#3b4148', glow='#8ce0d6';
+  teal='#2f6f74', glass='#bfe9f6', shell='#e8a63c', trimDark='#8a5a1c', tyre='#333a41', glow='#7fd6c8';
 const tau=Math.PI*2, {smoothstep}=THREE.MathUtils;
 
 function author(group){
@@ -105,24 +105,49 @@ function car(root){
   };
 }
 
+// How much bigger than the modelled size each kind is drawn. A crossing has to
+// read at a glance from a camera that shows 26 units across: at true scale the
+// car was smaller than a citizen and read as a white pebble on the road.
+const sizes={carpet:2.6,car:2.3};
+
 export function createCrossingVisual(scene,kind){
   const root=new THREE.Group();
   root.name='Alderbrook crossing: '+kind;
   root.visible=false;
+  root.scale.setScalar(sizes[kind]??1);
   scene.add(root);
+  // A soft shadow on the ground beneath it, in the scene rather than under the
+  // flying root, because that is what makes the height legible from above.
+  const shadow=new THREE.Group();
+  const shadowMaterial=opacity=>new THREE.MeshBasicMaterial({color:'#1b2418',transparent:true,opacity,depthWrite:false});
+  for(const [radius,opacity] of [[1.55,.16],[1.15,.14],[.75,.12]]){
+    const disc=new THREE.Mesh(new THREE.CircleGeometry(radius,18),shadowMaterial(opacity));
+    disc.rotation.x=-Math.PI/2;
+    shadow.add(disc);
+  }
+  shadow.name='Alderbrook crossing shadow: '+kind;
+  shadow.visible=false;
+  scene.add(shadow);
   const update=(kind==='car'?car:carpet)(root);
   return {
-    visible(value){root.visible=value;},
-    draw(x,y,z,facing,reduced=false,age=0){
+    visible(value){root.visible=value;shadow.visible=value;},
+    draw(x,y,z,facing,reduced=false,age=0,groundY=y-7){
       root.visible=true;
       root.position.set(x,y,z);
       root.rotation.y=facing;
       update(age,reduced);
+      shadow.visible=true;
+      shadow.position.set(x,groundY+.03,z);
+      shadow.rotation.y=facing;
+      const sway=reduced?0:.06*Math.sin(age*1.7);
+      shadow.scale.setScalar(1+sway);
     },
     dispose(){
       const geom=new Set(),mat=new Set();
-      root.removeFromParent();
-      root.traverse(node=>{if(node.geometry)geom.add(node.geometry);if(node.material)mat.add(node.material);});
+      for(const group of [root,shadow]){
+        group.removeFromParent();
+        group.traverse(node=>{if(node.geometry)geom.add(node.geometry);if(node.material)mat.add(node.material);});
+      }
       geom.forEach(g=>g.dispose());mat.forEach(m=>m.dispose());
     },
   };

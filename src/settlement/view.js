@@ -1510,7 +1510,7 @@ export async function createSettlementView(container, state, village, {showPlaye
       const seen=projection.z>=-1&&projection.z<=1&&Math.abs(projection.x)<1.25&&Math.abs(projection.y)<1.25;
       crossingVisual??=createCrossingVisual(scene,crossing.kind);
       crossingVisual.visible(seen);
-      if(seen)crossingVisual.draw(x,y,z,crossing.angle,reduceMotion.matches,state.time-event.startedAt);
+      if(seen)crossingVisual.draw(x,y,z,crossing.angle,reduceMotion.matches,state.time-event.startedAt,elevation(x,z));
       return;
     }
     if(state.time>=nextFiddleLayout){

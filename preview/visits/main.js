@@ -45,7 +45,8 @@ eraPicker.addEventListener('change', () => {
 
 const village = createCitizens(state, () => .27);
 const view = await createSettlementView(document.getElementById('world'), state, village, {showReview:true});
-view.lookAt(visit.x, visit.z, matchMedia('(max-width: 540px)').matches ? 6.9 : 6.8);
+// The game's own framing, so the visitor can be judged against the buildings.
+view.lookAt(visit.x, visit.z, true);
 view.orbit(Number(params.get('yaw') ?? -8), Number(params.get('pitch') ?? -14));
 
 let age = Number(params.get('age') ?? 4), paused = capture, last = performance.now();

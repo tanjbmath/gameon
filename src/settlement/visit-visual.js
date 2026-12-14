@@ -95,34 +95,71 @@ function packs(root){
   };
 }
 
+// The dog is drawn larger than a real dog so the silhouette still says animal
+// from the game camera: four legs under a barrel body, a head joined by a neck,
+// pricked ears and a tail rooted in the body rather than floating near it.
 function dog(root){
   const body=bake(root,p=>{
-    p.ball(fur,0,.42,0,.34,.26,.52);
-    p.ball(fur,.26,.50,.10,.20,.19,.20);
-    p.ball(furDeep,.40,.46,.20,.11,.09,.12);
+    p.ball(fur,0,.50,0,.40,.28,.62);
+    p.ball(fur,0,.58,.30,.30,.24,.30);
+    p.ball(fur,.30,.62,.42,.24,.22,.26);
+    p.ball(fur,.46,.52,.60,.16,.13,.16);
+    p.ball(furDeep,.48,.62,.60,.06,.06,.06);
+    for(const side of [-1,1])p.ball(furDeep,.28+side*.10,.80,.36,.07,.11,.06);
+    p.cup(furDeep,-.30,.56,-.40,.055,.09,.30).rotation.x=-.7;
     for(const side of [-1,1]){
-      p.ball(furDeep,side*.14,.26,-.16,.09,.15,.09);
-      p.ball(furDeep,side*.14,.26,.20,.09,.15,.09);
+      for(const z of [-.22,.26]){
+        p.box(furDeep,side*.22,.20,z,.13,.40,.13);
+        p.box(furDeep,side*.22,.03,z,.16,.06,.20);
+      }
     }
-    p.ball(furDeep,.18,.62,.02,.07,.09,.07);
-    p.ball(furDeep,-.30,.46,-.10,.09,.11,.13);
   });
-  const tail=bake(root,p=>p.ball(fur,-.34,.52,-.16,.07,.20,.07));
-  tail.position.set(-.34,.52,-.16);
   return (age,steady)=>{
     const t=steady?0:age;
-    body.position.y=.03*Math.abs(Math.sin(t*2.6));
+    body.position.y=.04*Math.abs(Math.sin(t*2.4));
     body.rotation.z=.02*Math.sin(t*1.9);
-    tail.rotation.z=steady?-.5:.5*Math.sin(t*5.2);
+    body.rotation.y=.05*Math.sin(t*.8);
   };
 }
 
-const builders={pedlar:cart,letter,packs,travellers:packs,dog};
+// The two travellers stand still and are easy to walk past, so they get the same
+// findability the letter has: a soft ring on the ground and a small marker that
+// bobs above them.
+function marker(root){
+  const ring=bake(root,p=>{
+    for(const [r,o] of [[1.0,.30],[.72,.22]])p.hoop(cream,0,.02,0,r,.02);
+  });
+  const pin=bake(root,p=>{
+    p.ball(cream,0,0,0,.16,.20,.16);
+    p.face ? null : null;
+  });
+  pin.position.set(0,2.0,0);
+  return (age,steady)=>{
+    const t=steady?0:age;
+    ring.scale.setScalar(1+.04*Math.sin(t*1.6));
+    pin.position.y=2.0+(steady?0:.12*Math.sin(t*1.9));
+    pin.rotation.y=steady?0:t*.9;
+  };
+}
+
+// Travellers keep their packs and gain the marker; the letter already reads.
+function travellers(root){
+  const packsUpdate=packs(root);
+  const markerUpdate=marker(root);
+  return (age,steady)=>{packsUpdate(age,steady);markerUpdate(age,steady);};
+}
+
+const builders={pedlar:cart,letter,travellers,dog};
+
+// The dog is modelled at true size and drawn larger, because at true size its
+// silhouette stops reading as an animal from the game's camera.
+const visitSizes={dog:1.6};
 
 export function createVisitVisual(scene,kind){
   const root=new THREE.Group();
   root.name='Alderbrook visit: '+kind;
   root.visible=false;
+  root.scale.setScalar(visitSizes[kind]??1);
   scene.add(root);
   const update=(builders[kind]??cart)(root);
   return {

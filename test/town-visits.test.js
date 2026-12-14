@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {snapshot} from '../preview/modern/fixture.js';
+import {fullReserveTown} from '../preview/reserves/full-town.js';
 import {newSettlement,decodeSettlement,stepSettlement} from '../src/settlement/simulation.js';
 import {advanceTownEventCycle,roundKinds,townEventKind} from '../src/settlement/town-event-cycle.js';
 import {activeTownVisit,settleTownVisit,startTownVisit,townVisitKinds,townVisits,visitSpot} from '../src/settlement/town-visits.js';
@@ -41,8 +42,10 @@ test('every visit is dealt by the live round and turns up through the cycle',()=
 });
 
 test('a visit stands on ground the town actually has, in every era',()=>{
-  for(const era of ['forest','medieval','industrial','modern','space']){
-    const town=snapshot(era);
+  // snapshot('space') only clears every era, so Space is the full reserve town.
+  const towns={forest:snapshot('forest'),medieval:snapshot('medieval'),
+    industrial:snapshot('industrial'),modern:snapshot('modern'),space:fullReserveTown(true)};
+  for(const [era,town] of Object.entries(towns)){
     const nav=makeNavigation([...town.buildings,...town.jobs.filter(j=>!j.upgrade).map(j=>j.pose)],town.ownedPlots,1.4);
     for(const kind of townVisitKinds){
       const spot=visitSpot(town,kind);
