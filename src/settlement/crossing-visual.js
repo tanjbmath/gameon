@@ -81,7 +81,11 @@ function carpet(root){
 // assets/upgrades/ATTRIBUTION.md). The model loads asynchronously: until it
 // arrives the crossing is only its ground shadow, which is honest rather than a
 // stand-in shape that has to be judged and replaced again.
-const shipLength=5.4;
+export const shipLength=5.4;
+// The lift that centres a loaded model on its crossing root. The box arrives in
+// world space and already carries the root's height, so the root comes out
+// before the sign flips; doing it the other way round cancels the clearance.
+export const shipLift=(worldCentreY,rootY)=>-(worldCentreY-rootY);
 function ship(root,assets){
   let model=null,baseY=0;
   return (age,steady)=>{
@@ -94,7 +98,7 @@ function ship(root,assets){
         // measured in world space and already carries this crossing root's own
         // height, so take that out before using the value as a local offset.
         const box=new THREE.Box3().setFromObject(model);
-        baseY=-(box.getCenter(new THREE.Vector3()).y-root.position.y);
+        baseY=shipLift(box.getCenter(new THREE.Vector3()).y,root.position.y);
         model.position.y=baseY;
         // The soft disc is the shadow this whole set uses, so the ship casts no
         // second one, and the clone's buffers belong to the cached library asset.

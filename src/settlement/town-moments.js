@@ -15,16 +15,20 @@ export const momentKinds=Object.freeze(Object.keys(townMoments));
 export const crossingKinds=Object.freeze(momentKinds.filter(kind=>townMoments[kind].crossing));
 export const startsTownMoment=kind=>Object.hasOwn(townMoments,kind);
 export const isCrossingMoment=kind=>crossingKinds.includes(kind);
-// A crossing clears the tallest building in the game: buildings are fitted to
-// their footprint, and none stands taller than about six. Ten leaves four of
-// room, so roofs visibly pass underneath rather than the thing skimming them.
-// Height is what makes the ground shadow read as height: at the game's camera
-// the gap between the hull and its shadow grows by cos(pitch) per metre, which
-// is 158 px at seven and 226 px at ten on a 1280x820 frame, and 54 px against
-// 77 px on a phone. In a Space-era town, the only town where this crossing
-// happens at all, ten costs nothing in frame time; the ship is still inside the
-// frame at the middle of its run.
-export const crossingClearance=10;
+// A crossing clears the tallest thing on the paths it can take, measured rather
+// than assumed. Walking the eight headings across a finished Space town against
+// the rendered scene, the tallest obstruction the hull passes over is the Flint
+// Forge with its installed district machinery: 10.75 world units on ground at
+// -0.01, so the hull's own half height of 1.85 puts its underside at 12.6. The
+// tallest building in the kit is nowhere near that; the district dressing on top
+// is what sets the number, which is why ten was not enough and the ship flew
+// through the forge roof on the 45-degree diagonal.
+// 14.5 leaves about 1.9 of air over that roof. The margin is deliberate: the
+// hull bobs .06 and a wide flat roof skimmed at a glance reads as a clip rather
+// than a clearance. Height is also what makes the ground shadow read as height,
+// and at the game's camera the gap between hull and shadow grows by cos(pitch)
+// per metre; a Space-era town costs nothing extra in frame time at this height.
+export const crossingClearance=14.5;
 export const crossingSeconds=15;
 export const owlcrestSky=Object.freeze({x:sectors.education.badge[0],z:sectors.education.badge[1]});
 const mix=value=>{
