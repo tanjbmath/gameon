@@ -19,9 +19,13 @@ function mix(value){
 const salt=(seed,cycle)=> mix((seed^Math.imul(cycle+1,0x9e3779b1))>>>0);
 const delay=(seed,serial,[min,max])=>min+salt(seed^0xa98d6,serial+13)%(max-min+1);
 
+// One round deals every kind once. The first kind takes the low bits of the
+// round's salt and the rest are shuffled by the high bits, so a round of four
+// keeps the exact sequence it had when the shuffle was written for four.
 export function townEventKind(seed,serial){
-  const round=Math.floor(serial/kinds.length), shuffle=salt(seed,round);
-  const first=shuffle%4, nextFirst=salt(seed,round+1)%4;
+  const count=kinds.length;
+  const round=Math.floor(serial/count), shuffle=salt(seed,round);
+  const first=shuffle%count, nextFirst=salt(seed,round+1)%count;
   const rest=kinds.filter((_,i)=>i!==first);
   let value=shuffle>>>4;
   for(let i=rest.length-1;i>0;i--){
@@ -29,8 +33,9 @@ export function townEventKind(seed,serial){
     [rest[i],rest[j]]=[rest[j],rest[i]];
     value=Math.floor(value/(i+1));
   }
-  if(rest[2]===kinds[nextFirst])[rest[2],rest[0]]=[rest[0],rest[2]];
-  return [kinds[first],...rest][serial%4];
+  const last=rest.length-1;
+  if(rest[last]===kinds[nextFirst])[rest[last],rest[0]]=[rest[0],rest[last]];
+  return [kinds[first],...rest][serial%count];
 }
 
 export function restoreTownEventCycle(raw,time){
