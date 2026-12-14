@@ -723,13 +723,13 @@
       "source": {
         "repository": "trebeljahr/quaternius-showcase",
         "revision": "0128ca510d653bb04d6d1e4885bd8890b5050b4f",
-        "path": "public/glb/spaceships_pack/Challenger.glb",
-        "blob": "16f223e937a7f25e3f05861509af97c391190092"
+        "path": "public/glb/spaceships_pack/Omen.glb",
+        "blob": "b24d480e8b627bc525dd9d8bec1a83d0998a7611"
       },
-      "sha": "411a7f5c7d3ae9c12653d40dd4c7bfbdb9599344",
-      "bytes": 196376,
+      "sha": "e7d03345aec2661da62cfabe389edd617b17697f",
+      "bytes": 177416,
       "use": "Space-era town crossing",
-      "modifications": "The embedded 2048 px texture was resized to 256 px and re-embedded; geometry, materials and node transforms are unchanged."
+      "modifications": "The embedded 2048 px texture was resized to 256 px and re-embedded; geometry, materials and node transforms are unchanged. Chosen from the pack for the highest value contrast against the Space-era road colour (#4a606d) of the eleven ships, 1.28:1, against 1.16:1 for Challenger."
     }
   ]
 }

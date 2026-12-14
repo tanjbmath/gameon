@@ -24,7 +24,7 @@ import { activeSantaVisit, santaGiftSeconds } from './santa-visit.js';
 import { createSantaVisual } from './santa-visual.js';
 import { activeDucklingVisit, ducklingRoute, ducklingPose } from './duckling-visit.js';
 import { createDucklingVisual } from './duckling-visual.js';
-import {activeTownMoment, crossingFor, fiddlerClearing, fiddlerPose, owlcrestSky} from './town-moments.js';
+import {activeTownMoment, crossingFor, fiddlerClearing, fiddlerPose, isCrossingMoment, owlcrestSky} from './town-moments.js';
 import {createFiddlerVisual} from './fiddler-visual.js';
 import {createShootingStarVisual} from './shooting-star-visual.js';
 import {installMedievalSunmeadow,medievalSunmeadowKind,sunmeadowHasMedievalDressing} from './medieval-sunmeadow.js';
@@ -1497,7 +1497,7 @@ export async function createSettlementView(container, state, village, {showPlaye
       starVisual?.draw(flight==null?-1:elapsed-flight,reduceMotion.matches);
       return;
     }
-    if(event.kind==='carpet'||event.kind==='car'){
+    if(isCrossingMoment(event.kind)){
       // A crossing is spectacle with nothing to tap: it is drawn while it is in
       // the air and simply absent when the camera is looking elsewhere.
       const crossing=crossingFor(event,state);

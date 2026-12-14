@@ -9,11 +9,22 @@ export const townMoments=Object.freeze({
   ship:Object.freeze({window:18,crossing:'ship'}),
 });
 export const momentKinds=Object.freeze(Object.keys(townMoments));
+// Both of these are read off the specs above rather than written out again, so a
+// kind that gains, loses or renames a crossing cannot leave a stale list behind
+// in the renderer or in the round.
+export const crossingKinds=Object.freeze(momentKinds.filter(kind=>townMoments[kind].crossing));
+export const startsTownMoment=kind=>Object.hasOwn(townMoments,kind);
+export const isCrossingMoment=kind=>crossingKinds.includes(kind);
 // A crossing clears the tallest building in the game: buildings are fitted to
-// their footprint, and none stands taller than about six, so seven leaves room
-// and still sits inside the frame at the game's own camera and pitch. At nine it
-// was in frame only for the middle third of its run, right at the top edge.
-export const crossingClearance=7;
+// their footprint, and none stands taller than about six. Ten leaves four of
+// room, so roofs visibly pass underneath rather than the thing skimming them.
+// Height is what makes the ground shadow read as height: at the game's camera
+// the gap between the hull and its shadow grows by cos(pitch) per metre, which
+// is 158 px at seven and 226 px at ten on a 1280x820 frame, and 54 px against
+// 77 px on a phone. In a Space-era town, the only town where this crossing
+// happens at all, ten costs nothing in frame time; the ship is still inside the
+// frame at the middle of its run.
+export const crossingClearance=10;
 export const crossingSeconds=15;
 export const owlcrestSky=Object.freeze({x:sectors.education.badge[0],z:sectors.education.badge[1]});
 const mix=value=>{

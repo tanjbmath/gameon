@@ -1,6 +1,6 @@
 # District upgrade models
 
-This library contains 31 selected CC0 models for future district rewards. Original source model names, pinned source revisions, blob hashes, texture/buffer provenance, use and modifications are recorded in [manifest.json](manifest.json). KayKit is the primary source; Quaternius supplements it for animals, growing crops and village props. The GLB archive is a third-party mirror, with pack licenses independently checked on the creator's pages. The KayKit glTF files are self-contained. The Quaternius GLBs preserve their original rigs and animation clips; only nonviolent clips are intended for the settlement.
+This library contains 32 selected CC0 models for future district rewards. Original source model names, pinned source revisions, blob hashes, texture/buffer provenance, use and modifications are recorded in [manifest.json](manifest.json). KayKit is the primary source; Quaternius supplements it for animals, growing crops and village props. The GLB archive is a third-party mirror, with pack licenses independently checked on the creator's pages. The KayKit glTF files are self-contained. The Quaternius GLBs preserve their original rigs and animation clips; only nonviolent clips are intended for the settlement.
 
 | Use | Models |
 | --- | --- |
@@ -11,6 +11,8 @@ This library contains 31 selected CC0 models for future district rewards. Origin
 | Infrastructure and public space | lanternPost, gardenBench, stonePath, gardenGazebo |
 | Social activity | villageBell, playBall (later epoch) |
 | Crossings | spaceship (Space-era town crossing) |
+
+The crossing ship is `Omen` from the [Quaternius Spaceships Pack](https://quaternius.com/packs/spaceships.html), CC0, 1,426 triangles, with the embedded 2048 px texture reduced to 256 px. All eleven ships in the pack were rendered at the game's own camera before choosing: Omen has the highest value contrast against the Space road colour of the eleven (1.28:1 against 1.16:1 for the next best alternative considered), and the boldest outline from directly above.
 
 Reuse the existing settlement wheelbarrow and tradeWagon; existing irrigationWheel, bridge, fences, plants, lanterns/torches and hand tools also remain available. The ball's modern styling is not approved for the Forest Epoch. Horse hitching, actual riding, cart pushing, farming, lighting, fishing, smithing, music, animal care and public-space activities need their own animation, simulation, scale, clearance and visual integration before being enabled as rewards. No new reward is made eligible merely because the model exists. Instruments and a standalone fountain remain sourcing gaps.
 

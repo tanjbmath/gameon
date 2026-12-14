@@ -5,7 +5,7 @@ import {snapshot} from '../preview/modern/fixture.js';
 import {fullReserveTown} from '../preview/reserves/full-town.js';
 import {newSettlement,decodeSettlement,stepSettlement} from '../src/settlement/simulation.js';
 import {advanceTownEventCycle,roundKinds,townEventKind} from '../src/settlement/town-event-cycle.js';
-import {activeTownMoment,crossingFor,crossingSeconds,restoreTownMoment,townMoments} from '../src/settlement/town-moments.js';
+import {activeTownMoment,crossingClearance,crossingFor,crossingKinds,crossingSeconds,isCrossingMoment,restoreTownMoment,startsTownMoment,townMoments} from '../src/settlement/town-moments.js';
 import {activeSantaVisit} from '../src/settlement/santa-visit.js';
 import {activeDucklingVisit} from '../src/settlement/duckling-visit.js';
 import {publicScene} from '../src/settlement/visit-protocol.js';
@@ -81,6 +81,39 @@ test('the Space crossing ship is a small library model with a reduced texture',(
   assert.equal(png.readUInt32BE(12),0x49484452,'IHDR');
   assert.ok(png.readUInt32BE(16)<=256,'texture width: '+png.readUInt32BE(16));
   assert.equal(png.readUInt32BE(16),png.readUInt32BE(20),'square texture');
+});
+
+test('the Space-era cycle actually starts a ship moment and the renderer draws it',()=>{
+  // The rename from car to ship left two hand-written kind lists behind, one in
+  // the round and one in the renderer, and both silently dropped the crossing.
+  // These are the two gates, exercised end to end rather than inferred.
+  const s=fullReserveTown(true);
+  s.lessons.push({id:'lesson',activity:'arithmetic-practice'});
+  s.districts.industry.level=2;
+  cycleFor(s,'ship');
+  advanceTownEventCycle(s);
+  const event=activeTownMoment(s);
+  assert.ok(event,'a ship slot started no town moment');
+  assert.equal(event.kind,'ship');
+  // The renderer's gate, which used to be event.kind==='carpet'||event.kind==='car'.
+  assert.ok(isCrossingMoment(event.kind),'the renderer would not treat the ship as a crossing');
+  const crossing=crossingFor(event,s);
+  assert.ok(crossing,'the ship moment produced no crossing to draw');
+  assert.equal(crossing.kind,'ship');
+  assert.equal(crossing.clearance,crossingClearance);
+  assert.ok(crossingClearance>6,'the crossing must clear the tallest building');
+});
+
+test('every moment kind is either drawn as a crossing or handled by name',()=>{
+  // One list, derived from the specs: the two gates can no longer disagree.
+  const space=fullReserveTown(true);
+  assert.deepEqual([...crossingKinds],['carpet','ship']);
+  for(const kind of Object.keys(townMoments)){
+    assert.ok(startsTownMoment(kind),kind);
+    const crossing=crossingFor({kind,ordinal:6,startedAt:800},space);
+    if(townMoments[kind].crossing) assert.ok(crossing,'no crossing for '+kind);
+    else assert.equal(crossing,null,kind+' is not a crossing');
+  }
 });
 
 test('a save taken during the old flying-car crossing resumes as the ship',()=>{

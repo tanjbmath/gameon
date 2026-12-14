@@ -4,16 +4,18 @@ import {activeSantaVisit,startSantaVisit} from './santa-visit.js';
 import {activeDucklingVisit,startDucklingVisit,ducklingRoute} from './duckling-visit.js';
 import {activeTownShow,tryTownShow} from './town-shows.js';
 import {activeModernTownEvent,tryModernTownEvent} from './modern-town-events.js';
-import {activeTownMoment,inviteTownMoment,startTownMoment,fiddlerClearing} from './town-moments.js';
+import {activeTownMoment,inviteTownMoment,startTownMoment,startsTownMoment,fiddlerClearing,crossingKinds as crossingMomentKinds} from './town-moments.js';
 import {activeTownVisit,startTownVisit,townVisitKinds} from './town-visits.js';
 
 const baseKinds=Object.freeze(['santa','duckling','fiddler','star']);
 // The crossings join the round as the town grows: the carpet in every era, the
 // spaceship once a district has reached Space. The round therefore changes
-// length when the town reaches Space, which reshuffles future slots.
-const crossingKinds=Object.freeze(['carpet']);
-const visitKinds=Object.freeze([...townVisitKinds]);
+// length when the town reaches Space, which reshuffles future slots. Which
+// crossings need Space is the only part written here; every other crossing is
+// dealt in every era, derived from the moment specs rather than listed again.
 const spaceKinds=Object.freeze(['ship']);
+const crossingKinds=Object.freeze(crossingMomentKinds.filter(kind=>!spaceKinds.includes(kind)));
+const visitKinds=Object.freeze([...townVisitKinds]);
 const kinds=baseKinds;
 const first=[75,125],later=[150,255];
 const maxSerial=8_000_000;
@@ -97,6 +99,6 @@ export function advanceTownEventCycle(state,random=Math.random){
   state.townEventCycle={seed,serial:next,nextAt:state.time+delay(seed,next,later)};
   if(kind==='santa')startSantaVisit(state);
   if(kind==='duckling')startDucklingVisit(state);
-  if(kind==='fiddler'||kind==='star'||kind==='carpet'||kind==='car')startTownMoment(state,kind,Math.floor(serial/4));
+  if(startsTownMoment(kind))startTownMoment(state,kind,Math.floor(serial/4));
   if(townVisitKinds.includes(kind))startTownVisit(state,kind);
 }
