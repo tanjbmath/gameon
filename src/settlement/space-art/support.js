@@ -186,6 +186,106 @@ export function drawSpaceSupport(kind,k,helpers){
     k.round(0,.45,.08,1.73,.35,X);k.round(0,.644,.08,1.49,.04,T);
     ring(0,.66,.08,1.55,B);for(const x of [-1.56,1.56])rail([x,.30,-1.34],[x,1.65,-1.34]);
     k.bevel(0,1.69,-1.34,3.76,.15,1.36,T,.30);for(const x of [-1.59,1.59])bench(x,1.39);break;
+  case 'limekiln':
+    body(-.72,-.26,2.30,2.55,1.04,X,F);door(-.72,.92);
+    k.round(.98,.26+1.22,.48,.88,2.44,X,.60,12);
+    k.round(.98,.26+2.44,.48,.72,.20,T);
+    k.bevel(.98,.26+.70,1.34,.44,.72,.10,D,.10);
+    ring(.98,.26+1.86,.48,.78,A);
+    solar(k,-1.70,1.30,-.44,1.12);
+    for(let i=0;i<4;i++)k.bevel(-1.58+i*.60,.32,1.02,.52,.12,.34,i%2?A:T,.08);
+    break;
+  case 'washhouse':
+    body(-.92,-.34,1.72,2.30,1.06,X,T);door(-.92,.86);
+    k.round(-.92,.26+1.06+.12,-.34,.34,.26,A);
+    tanks(.80,-.92,.56,1.00,T);
+    deck(.92,.78,2.10,1.90,R);
+    for(const x of [.34,1.52])for(const z of [.16,1.44])k.round(x,.26+.30,z,.055,.60,D);
+    for(const x of [.34,1.52])for(const y of [1.06,1.24])rail([x,y,.16],[x,y,1.44],R);
+    for(const [i,z] of [.42,.76,1.10].entries())k.bevel(.93,1.06,z,1.10,.40,.045,i%2?F:T,.05);
+    planter(k,1.60,-1.34);
+    break;
+  case 'dairy':
+    body(-.60,-.30,2.30,2.40,1.02,X,G);door(-.60,1.04);
+    tanks(1.16,-.96,.70,1.34,T);tanks(1.22,.24,.52,1.02,B);
+    deck(0,1.62,3.10,.86,R);
+    for(const x of [-1.06,.06]){k.round(x,.50,1.32,.15,.28,A);rail([x,.36,1.44],[x,.88,1.44]);}
+    solar(k,-1.62,1.32,-.50,1.08);
+    break;
+  case 'puppetTheatre':
+    k.bevel(0,1.02,-1.16,3.06,1.30,.24,B,.30);
+    k.bevel(0,1.02,-1.02,2.66,1.00,.05,'#a7c5be',.18);
+    for(const x of [-1.70,1.70])rail([x,.30,-1.32],[x,2.12,-1.32]);
+    for(let i=0;i<4;i++)k.bevel(0,.30+i*.16,.28+i*.42,2.56,.16,.34,i%2?R:A,.14);
+    for(const x of [-1.56,1.56])planter(k,x,1.62);
+    solar(k,0,2.14,-1.22,1.30);
+    break;
+  case 'weatherStation': {
+    // A braced lattice mast carrying a dish aerial, over a small instrument cabin.
+    deck(0,.06,3.30,2.90,R);
+    k.bevel(0,.52,-.92,2.10,.44,1.50,X,.16);
+    k.bevel(0,.80,-.92,2.26,.12,1.62,T,.18);
+    k.bevel(0,.90,-.92,1.90,.05,1.30,'#5984a1',.12);
+    k.bevel(0,.50,-.16,.52,.42,.10,D,.09);
+    const legs=[[-.80,-.64],[.80,-.64],[-.80,.64],[.80,.64]];
+    for(const [x,z] of legs)k.bar([x,.30,z],[x*.20,3.30,z*.20],.072,D);
+    for(const y of [1.10,1.82,2.52]){
+      const f=1-(y-.30)/3.0*.75;
+      for(const z of [-.64*f,.64*f])k.bar([-.80*f,y,z],[.80*f,y,z],.048,R);
+      for(const x of [-.80*f,.80*f])k.bar([x,y,-.64*f],[x,y,.64*f],.048,R);
+    }
+    k.round(0,3.36,0,.15,.22,D);
+    const plate=k.round(0,3.46,.18,.84,.10,X,.72,16);plate.rotation.x=-1.02;
+    const rim=k.horizontal(0,3.46,.18,.84,.035,T);rim.rotation.x=Math.PI/2-1.02;
+    k.bar([0,3.50,.22],[0,3.86,.56],.035,A);
+    k.round(0,3.92,.60,.11,.22,A,.05,10).rotation.x=1.4;
+    k.ball(0,3.04,-.52,.27,T);
+    solar(k,-.62,1.02,-.94,1.05);
+    break;
+  }
+  case 'countingHouse': {
+    // A windowless strongroom: deep plinth, buttressed block, stepped roof and
+    // a round vault door standing proud of the wall.
+    k.bevel(0,.36,-.26,3.30,.26,2.70,R,.20);
+    k.bevel(0,1.48,-.26,2.90,1.94,2.30,X,.16);
+    k.bevel(0,2.52,-.26,3.04,.18,2.42,A,.18);
+    k.bevel(0,2.68,-.26,2.66,.16,2.10,T,.16);
+    k.bevel(0,2.86,-.26,2.10,.20,1.66,T,.16);
+    k.dome(0,2.94,-.26,.66,.34,B);
+    for(const x of [-1.08,1.08])k.bevel(x,1.36,.86,.52,1.88,.34,R,.12);
+    for(const x of [-.42,.42])k.bevel(x,1.06,1.16,.28,.58,.10,D,.07);
+    const drum=k.round(0,1.34,1.00,.92,1.58,X,.90,16);drum.rotation.x=Math.PI/2;
+    const plate=k.round(0,1.34,1.46,.76,1.30,D,.76,16);plate.rotation.x=Math.PI/2;
+    const ring=k.horizontal(0,1.34,1.52,.78,.055,R);ring.rotation.x=Math.PI/2;
+    for(const a2 of [0,1.5708,3.1416,4.7124]){
+      const c=Math.cos(a2),s2=Math.sin(a2);
+      k.bar([c*.36,1.34+s2*.36,1.60],[c*.66,1.34+s2*.66,1.60],.048,R);
+    }
+    k.round(0,1.34,1.62,.17,.24,A,.17,10).rotation.x=Math.PI/2;
+    for(const a3 of [.79,2.36,3.93,5.50])k.bar([0,1.34,1.63],[Math.cos(a3)*.30,1.34+Math.sin(a3)*.30,1.63],.034,A);
+    k.bevel(0,2.44,.72,.74,.16,.30,B,.07);
+    for(const x of [-1.44,1.44])planter(k,x,1.20);
+    break;
+  }
+  case 'reedbeds':
+    for(const z of [-1.54,-.18,1.16])k.bevel(0,.28,z,4.30,.10,1.02,T,.16);
+    for(const z of [-1.00,.60])k.bevel(0,.34,z,4.40,.10,.40,R,.10);
+    for(const x of [-1.72,-.86,0,.86,1.72])for(const z of [-1.54,-.18,1.16]){
+      for(let i=0;i<3;i++)k.bar([x+i*.10,.40,z+(i-1)*.09],[x+i*.10,1.04,z+(i-1)*.09],.026,i%2?G:B);
+    }
+    k.bevel(0,.50,-.58,1.02,.10,3.80,'#b18f63',.10);
+    for(const z of [-1.80,1.40])k.round(0,.36,z,.09,.28,D);
+    break;
+  case 'firstAid':
+    body(-.62,-.20,2.00,2.30,.98,X,F);door(-.62,1.00);
+    k.round(1.06,.26+.72,-.44,.82,1.44,X,.70,10);
+    k.dome(1.06,.26+1.44,-.44,.84,.40,T);
+    k.horizontal(1.06,.26+1.06,-.44,.60,.09,A);
+    deck(1.06,1.06,1.60,.94,B);
+    for(const x of [.50,1.62])rail([x,.36,1.48],[x,1.02,1.48]);
+    sign(1.06,.26+1.02,1.44,A);
+    planter(k,-1.58,1.28);
+    break;
   default:return false;
   }
   return true;

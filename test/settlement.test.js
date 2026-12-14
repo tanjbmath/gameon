@@ -668,8 +668,10 @@ test('rarity odds increase with difficulty and accuracy for every eligible distr
 
 test('difficulty changes actual surprise selection without bypassing eligibility', () => {
   const fresh = ample();
-  const initial = settleLesson(fresh,request('industry','initial'),{score:100,difficulty:'hard'},()=>.999);
-  assert.equal(initial.pose.kind,sectors.industry.developments.at(-1));
+  // Target the rarest tier rather than whichever kind happens to sit last in
+  // the catalogue, so adding a development cannot silently change this setup.
+  const initial = settleLesson(fresh,request('industry','initial'),{score:100,difficulty:'hard'},()=>.5);
+  assert.equal(developmentTier('industry',initial.pose.kind),2);
   assert.notEqual(initial.pose.kind,sectors.industry.mature);
   initial.elapsed=initial.duration;
   stepSettlement(fresh,0);

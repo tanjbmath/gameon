@@ -6,12 +6,12 @@ import { eraModel, hasIndustrialModel, hasModernModel, modernEra, modernSite, bu
 import { modernDiscoveries } from '../src/settlement/modern-discoveries.js';
 import { installModernDistrict } from '../src/settlement/modern-district-view.js';
 
-test('all 48 ordinary district types resolve to unique Modern models',()=>{
+test('all 56 ordinary district types resolve to unique Modern models',()=>{
   const districts=[...startingBuildings,...expansionBuildings,healthClinic,
     ...Object.entries(sectors).flatMap(([sector,{developments,mature}])=>[...developments,mature].map(kind=>({kind,sector}))),
     ...[['smithYard','industry'],['lanternPost','residential'],['pasture','agriculture']].map(([kind,sector])=>({kind,sector}))];
   const types=new Map(districts.map(p=>[p.kind,p]));
-  assert.equal(types.size,48);
+  assert.equal(types.size,56);
   assert.deepEqual(Object.keys(buildings).filter(k=>hasModernModel(k)&&!Object.hasOwn(modernDiscoveries,k)).sort(),Object.keys(buildings).filter(hasIndustrialModel).sort());
   const silhouettes=new Set(), names=new Set();
   let triangles=0,draws=0;
@@ -36,8 +36,8 @@ test('all 48 ordinary district types resolve to unique Modern models',()=>{
     });
     silhouettes.add(signature.join(','));
   }
-  assert.equal(names.size,48);
-  assert.equal(silhouettes.size,48);
+  assert.equal(names.size,56);
+  assert.equal(silhouettes.size,56);
   assert.ok(triangles<120_000,triangles+' generated triangles');
   assert.ok(draws<125,draws+' generated static drawables');
   for(const kind of Object.keys(goldStore))assert.equal(modernSite({id:'store-1',kind,sector:'agriculture',era:modernEra}),undefined);
@@ -50,11 +50,11 @@ test('normal project queue rebuilds every crowded fixture without moving a site 
   const {decodeScene,publicScene}=await import('../src/settlement/visit-protocol.js');
   const before=snapshot('industrial'),after=snapshot('modern');
   assert.equal(after.jobs.length,0);
-  assert.equal(after.lessons.length,48);
-  assert.equal(after.buildings.length,48);
+  assert.equal(after.lessons.length,56);
+  assert.equal(after.buildings.length,56);
   assert.equal(placementProblem(after.buildings.at(-1),after.buildings),'');
   const received=decodeScene(publicScene(after,createCitizens(after,()=>.27),true));
-  assert.equal(received.state.buildings.filter(p=>p.era===modernEra).length,48);
+  assert.equal(received.state.buildings.filter(p=>p.era===modernEra).length,56);
   for(const p of after.buildings){
     const old=before.buildings.find(x=>x.id===p.id);
     assert.deepEqual([p.kind,p.sector,p.x,p.z,p.angle],[old.kind,old.sector,old.x,old.z,old.angle]);

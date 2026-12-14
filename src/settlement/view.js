@@ -25,6 +25,7 @@ import {activeTownMoment, fiddlerClearing, fiddlerPose, owlcrestSky} from './tow
 import {createFiddlerVisual} from './fiddler-visual.js';
 import {createShootingStarVisual} from './shooting-star-visual.js';
 import {installMedievalSunmeadow,medievalSunmeadowKind,sunmeadowHasMedievalDressing} from './medieval-sunmeadow.js';
+import { createBuildingEffects } from './building-effects.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { animalPose, animalRewards, animalRoutes } from './roaming-animals.js';
@@ -1591,7 +1592,7 @@ export async function createSettlementView(container, state, village, {showPlaye
       return {x:riverAt(zz)+.42*Math.sin(t*.55-i*.64),z:zz,facing:.17,swim:1,moving:!still};
     })},t,still,false);
   }
-  const smoke = makeSmoke(scene);
+  const buildingFx = createBuildingEffects(scene);
   const drawHighland=createHighlandView(scene,i=>makeActor(scene,{
     id:'highland-crew-'+i,model:i?'keeper':'guardian',role:'builder',facing:0,tint:i?'#f0c48c':'#d8e0b6',
   },assets),p=>particles.emit(new THREE.Vector3(p.x,elevation(p.x,p.z)+.56,p.z),'#d0a572',12));
@@ -1933,14 +1934,14 @@ export async function createSettlementView(container, state, village, {showPlaye
       drop.visible = worker.phase === 'pick' && worker.elapsed < .62;
       setPosition(drop,{ x: site.x + (site.reach ?? 0) - .53, z: site.z + .25 });
     }
-    if (dt) {
-      for (const pose of state.buildings) {
-        if (!indoors.has(pose.id) || baseTime % 1.3 >= dt) continue;
-        const spec = buildings[pose.kind];
-        smoke.emit(new THREE.Vector3(pose.x - .27,elevation(pose.x,pose.z) + spec.size * .67,pose.z + .18), random);
-      }
-    }
-    smoke.update(dt);
+    // Per-kind ambient effects: small, pooled, deterministic, culled to the
+    // visible frame, and off entirely under reduced motion or a hidden tab.
+    buildingFx.step(dt, state.buildings, {
+      ground: (x,z)=>elevation(x,z),
+      visible: (x,z)=>{const at=project(x,z);return Math.abs(at.x)<=1.25&&Math.abs(at.y)<=1.35;},
+      reduced: reduceMotion.matches,
+      hidden: typeof document!=='undefined'&&document.hidden,
+    });
     particles.update(dt);
     if (shadowDirty || ((!compact() || !interacting) && baseTime - shadowsAt > (compact() ? .28 : .15))) {
       renderer.shadowMap.needsUpdate = true;
@@ -2316,33 +2317,3 @@ function makeParticles(scene) {
   };
 }
 
-function makeSmoke(scene) {
-  const geo = new THREE.IcosahedronGeometry(.28,1);
-  const pool = Array.from({length:12}, () => {
-    const mesh = new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:'#e4dbb8', transparent: true, opacity:.4,depthWrite:false}));
-    mesh.visible = false;
-    scene.add(mesh);
-    return { mesh, time: 0 };
-  });
-  return {
-    emit(origin, random) {
-      const p = pool.find(p => p.time <= 0);
-      if (!p) return;
-      p.mesh.visible = true;
-      p.mesh.position.copy(origin);
-      p.mesh.position.x += random() * .35;
-      p.time = 2.7 + random();
-    },
-    update(dt) {
-      for (const p of pool) {
-        if (p.time <= 0) continue;
-        p.time -= dt;
-        p.mesh.visible = p.time > 0;
-        p.mesh.position.x += dt * .21;
-        p.mesh.position.y += dt * .47;
-        p.mesh.material.opacity = Math.min(.31,p.time / 4);
-        p.mesh.scale.setScalar((4 - p.time) * .43);
-      }
-    },
-  };
-}
