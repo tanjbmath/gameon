@@ -90,8 +90,11 @@ function ship(root,assets){
       if(assets.has('spaceship')){
         model=assets.make('spaceship',shipLength,root);
         // assetObject stands a model on its own base; something in flight should
-        // ride about its middle, so lift it by half its height.
-        baseY=-new THREE.Box3().setFromObject(model).getCenter(new THREE.Vector3()).y;
+        // ride about its middle, so lift it by half its height. The box is
+        // measured in world space and already carries this crossing root's own
+        // height, so take that out before using the value as a local offset.
+        const box=new THREE.Box3().setFromObject(model);
+        baseY=-(box.getCenter(new THREE.Vector3()).y-root.position.y);
         model.position.y=baseY;
         // The soft disc is the shadow this whole set uses, so the ship casts no
         // second one, and the clone's buffers belong to the cached library asset.
