@@ -1612,7 +1612,7 @@ export async function createSettlementView(container, state, village, {showPlaye
       return {x:riverAt(zz)+.42*Math.sin(t*.55-i*.64),z:zz,facing:.17,swim:1,moving:!still};
     })},t,still,false);
   }
-  let visitProp=null,visitPeople=null,visitId=null;
+  let visitProp=null,visitPeople=null,visitDogActor=null,visitId=null;
   function visitPerson(id,model,tint){
     const {group,mixer,clips}=makeActor(scene,{id,role:'play',model,tint,facing:0},assets);
     group.scale.multiplyScalar(.98);
@@ -1641,10 +1641,29 @@ export async function createSettlementView(container, state, village, {showPlaye
     if(id!==visitId){
       visitProp?.dispose();visitProp=null;
       visitPeople?.forEach(person=>person.dispose());visitPeople=null;
+      if(visitDogActor){visitDogActor.mixer.stopAllAction();visitDogActor.group.removeFromParent();visitDogActor=null;}
       visitId=id;
     }
     if(!visit)return;
     visitProp??=createVisitVisual(scene,visit.kind);
+    if(visit.kind==='dog'&&!visitDogActor){
+      // The town's own village dog, the same model that roams Hearthside, so the
+      // stray matches every other animal in the game rather than being a shape
+      // that happens to be brown.
+      wantExtra('villageDog');
+      const asset=extras.get('villageDog');
+      if(asset){
+        // The same size the roaming Hearthside dog is drawn at, so the stray is
+        // visibly the same animal rather than a bigger one.
+        const group=extraObject('villageDog',1.15,scene);
+        const mixer=new THREE.AnimationMixer(group);
+        const clipName=clip=>clip.name.split('|').at(-1);
+        const clip=asset.animations.find(c=>clipName(c)==='Idle')??asset.animations.find(c=>clipName(c)==='Idle_2_HeadLow');
+        const action=clip?mixer.clipAction(clip):null;
+        action?.play();
+        visitDogActor={group,mixer,action};
+      }
+    }
     if(!visitPeople){
       if(visit.kind==='pedlar')visitPeople=[visitPerson('pedlar','keeper','#e7d7bd')];
       else if(visit.kind==='travellers')visitPeople=[
@@ -1660,6 +1679,15 @@ export async function createSettlementView(container, state, village, {showPlaye
     if(!seen){visitPeople.forEach(person=>person.visible(false));return;}
     const age=state.time-visit.startedAt, steady=reduceMotion.matches;
     visitProp.draw(visit.x,elevation(visit.x,visit.z),visit.z,face,steady,age);
+    if(visit.kind==='dog'){
+      if(visitDogActor){
+        const dog=visitDogActor;
+        dog.group.visible=true;
+        dog.group.position.set(visit.x,elevation(visit.x,visit.z),visit.z);
+        dog.group.rotation.y=face;
+        dog.mixer.update(steady?0:dt||0);
+      }
+    }
     visitPeople.forEach((person,index)=>{
       const side=visitPeople.length>1?(index?-.62:.62):0;
       const x=visit.x+Math.sin(face)*side,z=visit.z+Math.cos(face)*side;

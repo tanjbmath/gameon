@@ -109,33 +109,6 @@ function packs(root){
   };
 }
 
-// The dog is drawn larger than a real dog so the silhouette still says animal
-// from the game camera: four legs under a barrel body, a head joined by a neck,
-// pricked ears and a tail rooted in the body rather than floating near it.
-function dog(root){
-  const body=bake(root,p=>{
-    p.ball(fur,0,.50,0,.40,.28,.62);
-    p.ball(fur,0,.58,.30,.30,.24,.30);
-    p.ball(fur,.30,.62,.42,.24,.22,.26);
-    p.ball(fur,.46,.52,.60,.16,.13,.16);
-    p.ball(furDeep,.48,.62,.60,.06,.06,.06);
-    for(const side of [-1,1])p.ball(furDeep,.28+side*.10,.80,.36,.07,.11,.06);
-    p.cup(furDeep,-.30,.56,-.40,.055,.09,.30).rotation.x=-.7;
-    for(const side of [-1,1]){
-      for(const z of [-.22,.26]){
-        p.box(furDeep,side*.22,.20,z,.13,.40,.13);
-        p.box(furDeep,side*.22,.03,z,.16,.06,.20);
-      }
-    }
-  });
-  return (age,steady)=>{
-    const t=steady?0:age;
-    body.position.y=.04*Math.abs(Math.sin(t*2.4));
-    body.rotation.z=.02*Math.sin(t*1.9);
-    body.rotation.y=.05*Math.sin(t*.8);
-  };
-}
-
 // One attention treatment for every visit, so a child learns one language rather
 // than three: a soft ring on the ground and a marker bobbing above the visitor.
 // It used to be on the letter and the travellers only, which made the two most
@@ -157,8 +130,11 @@ function marker(root){
   };
 }
 
-const builders={pedlar:cart,letter,travellers:packs,dog};
-const visitSizes={dog:1.6};
+// The dog is not built here. The game already ships a low-poly village dog that
+// roams Hearthside, so the visit draws that model instead: it matches the ducks
+// and the other animals by construction rather than by imitation.
+const builders={pedlar:cart,letter,travellers:packs,dog:()=>()=>{}};
+const visitSizes={};
 
 export function createVisitVisual(scene,kind){
   const root=new THREE.Group();
