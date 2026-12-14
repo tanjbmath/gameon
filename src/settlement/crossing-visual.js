@@ -97,6 +97,14 @@ function ship(root,assets){
         // ride about its middle, so lift it by half its height. The box is
         // measured in world space and already carries this crossing root's own
         // height, so take that out before using the value as a local offset.
+        // The matrices are forced fresh first. On the frame a crossing first
+        // appears the root has only just been added to the scene, so its world
+        // matrix is still identity and a box measured now would be read as if the
+        // root sat at the origin. That puts the lift out by the whole clearance,
+        // and because it is stored once it stays out. This does not change the
+        // arithmetic; it removes the dependence on mount order.
+        model.position.y=0;
+        root.updateWorldMatrix(true,true);
         const box=new THREE.Box3().setFromObject(model);
         baseY=shipLift(box.getCenter(new THREE.Vector3()).y,root.position.y);
         model.position.y=baseY;

@@ -124,6 +124,34 @@ test('every moment kind is either drawn as a crossing or handled by name',()=>{
   }
 });
 
+test('the ship rides at the crossing height instead of sinking below it',()=>{
+  // The lift is measured from a world-space box while the root is already at the
+  // crossing altitude, and it is stored once. If the box is read before the root's
+  // matrix exists, the stored offset is wrong by the whole clearance and stays
+  // wrong. Mount at three heights into a scene that has never been rendered, which
+  // is exactly the state a crossing starts in.
+  const stubShip=()=>({
+    want(){}, has:()=>true,
+    make(name,size,parent){
+      const group=new THREE.Group();
+      const mesh=new THREE.Mesh(new THREE.BoxGeometry(1,.3,.4),new THREE.MeshStandardMaterial());
+      mesh.position.y=.15;group.add(mesh);
+      group.scale.setScalar(size);
+      parent.add(group);
+      return group;
+    },
+  });
+  for(const lift of [7,10,14.5]){
+    const scene=new THREE.Scene();
+    const visual=createCrossingVisual(scene,'ship',stubShip());
+    visual.draw(4,lift,4,.6,false,2);
+    scene.updateMatrixWorld(true);
+    const box=new THREE.Box3().setFromObject(scene.children[0]);
+    const centre=(box.min.y+box.max.y)/2;
+    assert.ok(Math.abs(centre-lift)<.2,'crossing at '+lift+' drew its ship centre at '+centre.toFixed(2));
+  }
+});
+
 test('a save taken during the old flying-car crossing resumes as the ship',()=>{
   // The car was replaced by a library spaceship. A crossing keeps nothing, so
   // an old save caught mid-crossing simply continues as the ship.
