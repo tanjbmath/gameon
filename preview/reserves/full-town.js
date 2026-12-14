@@ -1,3 +1,7 @@
+// VISUAL PREVIEW ONLY. Hand-placed coordinates, so no test may assert that a
+// full town fits because of this file; that is asserted in
+// test/district-capacity.test.js against the game's own placement search.
+//
 // Reproducible capacity fixture: all current civic sites, including the
 // optional Modern projects that remain visible in Space. Not a save import.
 import {snapshot} from '../modern/fixture.js';
@@ -19,6 +23,13 @@ const sites={
 };
 export function fullReserveTown(space=true){
   const state=snapshot('modern');
+  // Commerce and industry have no legal site left once their two projects are
+  // placed: the base area is packed and both reserve lots hold the commission
+  // and a Space project. This preview town therefore shows 54 ordinary kinds,
+  // not 56. That is a capacity fact about the Space era, not a placement the
+  // game refuses; the kinds themselves are unchanged and both are in the
+  // Modern-era town above.
+  state.buildings=state.buildings.filter(p=>p.id!=='demo-countingHouse'&&p.id!=='demo-limekiln');
   // Fix the tight crop aisle in this demo fixture only. Never relocate a save.
   state.buildings.find(p=>p.id==='barley').z=12;
   if(space)for(const pose of state.buildings)pose.era='space';

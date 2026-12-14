@@ -1,0 +1,15 @@
+<!doctype html><html><body><div id="out">start</div>
+<script type="module">
+const out=document.getElementById('out');
+const log=m=>{out.textContent+=' | '+m;};
+window.addEventListener('error',e=>log('ERR '+e.message));
+try{
+  const c=document.createElement('canvas');
+  const gl=c.getContext('webgl2')||c.getContext('webgl');
+  log('webgl:'+!!gl);
+  const THREE=await import('/node_modules/three/build/three.module.js');
+  log('three:'+THREE.REVISION);
+  const m=await import('/src/settlement/space-art/models.js');
+  log('models ok');
+}catch(e){log('FAIL '+e.message);}
+</script></body></html>
