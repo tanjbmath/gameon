@@ -9,6 +9,7 @@ import {installLocalLaneVisual} from './local-lane-view.js';
 import {createHighlandView,ridgeBuilding} from './highland-view.js';
 import {activeTownShow,showGroundClear} from './town-shows.js';
 import {createTownShowVisual} from './town-show-art.js';
+import {createCrossingVisual} from './crossing-visual.js';
 import {createMomentCue,screenSound} from './world-sounds.js';
 import {installModernDistrict,installDistrictStation} from './modern-district-view.js';
 import {plotRoads,plotRoadScenery} from './plot-roads.js';
@@ -21,7 +22,7 @@ import { activeSantaVisit, santaGiftSeconds } from './santa-visit.js';
 import { createSantaVisual } from './santa-visual.js';
 import { activeDucklingVisit, ducklingRoute, ducklingPose } from './duckling-visit.js';
 import { createDucklingVisual } from './duckling-visual.js';
-import {activeTownMoment, fiddlerClearing, fiddlerPose, owlcrestSky} from './town-moments.js';
+import {activeTownMoment, crossingFor, fiddlerClearing, fiddlerPose, owlcrestSky} from './town-moments.js';
 import {createFiddlerVisual} from './fiddler-visual.js';
 import {createShootingStarVisual} from './shooting-star-visual.js';
 import {installMedievalSunmeadow,medievalSunmeadowKind,sunmeadowHasMedievalDressing} from './medieval-sunmeadow.js';
@@ -1474,7 +1475,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     duckActor.draw(pose,state.time,reduceMotion.matches,duckReunitedAt!=null&&state.time-duckReunitedAt<1.1);
   }
 
-  let fiddleActor=null,starVisual=null,momentId=null,fiddlePath=null,nextFiddleLayout=0,fiddleLayout='';
+  let fiddleActor=null,starVisual=null,crossingVisual=null,momentId=null,fiddlePath=null,nextFiddleLayout=0,fiddleLayout='';
   const fiddler={id:'travelling-fiddler',avatarKind:'fiddler',x:0,z:0,moving:false,facing:0};
   function syncTownMoment(dt){
     if(!showPlayerAvatar)return;
@@ -1482,6 +1483,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     if(id!==momentId){
       if(followed===fiddler)stopFollowing(true);
       fiddleActor?.dispose();fiddleActor=null;starVisual?.dispose();starVisual=null;
+      crossingVisual?.dispose();crossingVisual=null;
       fiddlePath=null;nextFiddleLayout=0;fiddleLayout='';momentId=id;
     }
     if(!event)return;
@@ -1491,6 +1493,22 @@ export async function createSettlementView(container, state, village, {showPlaye
       const flight=meteorFlights.find(t=>elapsed>=t&&elapsed<t+3.6);
       if(flight!=null)starVisual??=createShootingStarVisual(scene,owlcrestSky);
       starVisual?.draw(flight==null?-1:elapsed-flight,reduceMotion.matches);
+      return;
+    }
+    if(event.kind==='carpet'||event.kind==='car'){
+      // A crossing is spectacle with nothing to tap: it is drawn while it is in
+      // the air and simply absent when the camera is looking elsewhere.
+      const crossing=crossingFor(event,state);
+      if(!crossing){crossingVisual?.visible(false);return;}
+      const t=Math.max(0,Math.min(1,(state.time-event.startedAt)/crossing.seconds));
+      const x=crossing.from.x+(crossing.to.x-crossing.from.x)*t;
+      const z=crossing.from.z+(crossing.to.z-crossing.from.z)*t;
+      const y=elevation(x,z)+crossing.clearance;
+      projection.set(x,y,z).project(camera);
+      const seen=projection.z>=-1&&projection.z<=1&&Math.abs(projection.x)<1.25&&Math.abs(projection.y)<1.25;
+      crossingVisual??=createCrossingVisual(scene,crossing.kind);
+      crossingVisual.visible(seen);
+      if(seen)crossingVisual.draw(x,y,z,crossing.angle,reduceMotion.matches,state.time-event.startedAt);
       return;
     }
     if(state.time>=nextFiddleLayout){

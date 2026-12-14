@@ -46,7 +46,7 @@ test('one natural cycle is varied, private, free, and saves its place without st
   let s=developed();s.gold=7000;advanceTownEventCycle(s,()=>.67);
   s.time=s.townEventCycle.nextAt;
   for(let i=0;i<roundKinds(s).length;i++){
-    const serial=s.townEventCycle.serial, want=townEventKind(s.townEventCycle.seed,serial);
+    const serial=s.townEventCycle.serial, want=townEventKind(s.townEventCycle.seed,serial,roundKinds(s));
     advanceTownEventCycle(s);
     if(s.townEventCycle.serial===serial){s.time=s.townEventCycle.nextAt+.01;advanceTownEventCycle(s);}
     assert.deepEqual(active(s),[want]);
