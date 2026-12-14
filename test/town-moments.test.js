@@ -94,7 +94,7 @@ test('the stage comes from the town, not from a fixed list that can run out',()=
 
 test('the live cycle stages a fiddler, not a meteor, in a built-out town',()=>{
   const state=snapshot('modern');
-  const seed=1234,serial=[0,1,2,3,4,5].find(i=>townEventKind(seed,i,roundKinds(state))==='fiddler');
+  const seed=1234,serial=Array.from({length:24},(_,i)=>i).find(i=>townEventKind(seed,i,roundKinds(state))==='fiddler');
   state.townMoment=state.santaVisit=state.ducklingVisit=state.townShow=state.modernTownEvent=null;
   state.townEventCycle={seed,serial,nextAt:state.time};
   advanceTownEventCycle(state);

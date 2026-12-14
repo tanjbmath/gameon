@@ -5,12 +5,14 @@ import {activeDucklingVisit,startDucklingVisit,ducklingRoute} from './duckling-v
 import {activeTownShow,tryTownShow} from './town-shows.js';
 import {activeModernTownEvent,tryModernTownEvent} from './modern-town-events.js';
 import {activeTownMoment,inviteTownMoment,startTownMoment,fiddlerClearing} from './town-moments.js';
+import {activeTownVisit,startTownVisit,townVisitKinds} from './town-visits.js';
 
 const baseKinds=Object.freeze(['santa','duckling','fiddler','star']);
 // The crossings join the round as the town grows: the carpet in every era, the
 // flying car once a district has reached Space. The round therefore changes
 // length when the town reaches Space, which reshuffles future slots.
 const crossingKinds=Object.freeze(['carpet']);
+const visitKinds=Object.freeze([...townVisitKinds]);
 const spaceKinds=Object.freeze(['car']);
 const kinds=baseKinds;
 const first=[75,125],later=[150,255];
@@ -49,7 +51,8 @@ export function townEventKind(seed,serial,list=kinds){
 // neither kind can be blocked by a crowded layout.
 export function roundKinds(state){
   const space=(state.buildings??[]).some(pose=>pose.era===spaceEra);
-  return space?[...kinds,...crossingKinds,...spaceKinds]:[...kinds,...crossingKinds];
+  const round=[...kinds,...visitKinds,...crossingKinds];
+  return space?[...round,...spaceKinds]:round;
 }
 
 export function restoreTownEventCycle(raw,time){
@@ -71,7 +74,7 @@ export function advanceTownEventCycle(state,random=Math.random){
     return;
   }
   // Active legacy encounters finish uninterrupted. No event stacks on them.
-  const legacyActive=Boolean(moment||activeSantaVisit(state)||activeDucklingVisit(state));
+  const legacyActive=Boolean(moment||activeSantaVisit(state)||activeDucklingVisit(state)||activeTownVisit(state));
   if(state.time<cycle.nextAt){
     const gap=delay(cycle.seed,cycle.serial,cycle.serial?later:first);
     tryModernTownEvent(state,cycle,gap,legacyActive||Boolean(activeTownShow(state)));
@@ -95,4 +98,5 @@ export function advanceTownEventCycle(state,random=Math.random){
   if(kind==='santa')startSantaVisit(state);
   if(kind==='duckling')startDucklingVisit(state);
   if(kind==='fiddler'||kind==='star'||kind==='carpet'||kind==='car')startTownMoment(state,kind,Math.floor(serial/4));
+  if(townVisitKinds.includes(kind))startTownVisit(state,kind);
 }

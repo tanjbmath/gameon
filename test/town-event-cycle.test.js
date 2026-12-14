@@ -6,6 +6,7 @@ import {activeDucklingVisit} from '../src/settlement/duckling-visit.js';
 import {activeTownMoment,inviteTownMoment} from '../src/settlement/town-moments.js';
 import {advanceTownEventCycle,roundKinds,townEventKind,fiddlerLeadIn,meteorFlights} from '../src/settlement/town-event-cycle.js';
 import {publicScene} from '../src/settlement/visit-protocol.js';
+import {activeTownVisit} from '../src/settlement/town-visits.js';
 
 function developed(){
   const s=newSettlement();
@@ -13,9 +14,9 @@ function developed(){
   return s;
 }
 const expected=['duckling','fiddler','santa','star'];
-const active=s=>[activeSantaVisit(s)&&'santa',activeDucklingVisit(s)&&'duckling',activeTownMoment(s)?.kind].filter(Boolean);
+const active=s=>[activeSantaVisit(s)&&'santa',activeDucklingVisit(s)&&'duckling',activeTownMoment(s)?.kind,activeTownVisit(s)&&activeTownVisit(s).kind].filter(Boolean);
 function setNext(s,kind){
-  const seed=1234,serial=[0,1,2,3,4,5].find(i=>townEventKind(seed,i,roundKinds(s))===kind);
+  const seed=1234,serial=Array.from({length:24},(_,i)=>i).find(i=>townEventKind(seed,i,roundKinds(s))===kind);
   s.townEventCycle={seed,serial,nextAt:s.time};
 }
 

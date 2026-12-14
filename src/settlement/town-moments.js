@@ -9,9 +9,11 @@ export const townMoments=Object.freeze({
   car:Object.freeze({window:18,crossing:'car'}),
 });
 export const momentKinds=Object.freeze(Object.keys(townMoments));
-// A crossing clears the tallest building in the game with room to spare; the
-// view adds the terrain under each point.
-export const crossingClearance=9;
+// A crossing clears the tallest building in the game: buildings are fitted to
+// their footprint, and none stands taller than about six, so seven leaves room
+// and still sits inside the frame at the game's own camera and pitch. At nine it
+// was in frame only for the middle third of its run, right at the top edge.
+export const crossingClearance=7;
 export const crossingSeconds=15;
 export const owlcrestSky=Object.freeze({x:sectors.education.badge[0],z:sectors.education.badge[1]});
 const mix=value=>{
@@ -131,7 +133,10 @@ export function crossingFor(event,state){
   }
   if(!Number.isFinite(left))return null;
   const centre={x:(left+right)/2,z:(top+bottom)/2};
-  const span=Math.max(right-left,bottom-top,12)+14;
+  // The path runs a little past the town at each end, not far past it: the game's
+  // own camera shows about 26 units across, so a much longer line spends most of
+  // its run outside the frame.
+  const span=Math.max(right-left,bottom-top,12)+6;
   const turn=mix((Math.round((event.startedAt??0)*1000)^Math.imul((event.ordinal??0)+1,0x9e3779b1))>>>0)%8;
   const angle=turn*Math.PI/4;
   const dx=Math.cos(angle),dz=Math.sin(angle);

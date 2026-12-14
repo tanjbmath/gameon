@@ -10,6 +10,8 @@ import {createHighlandView,ridgeBuilding} from './highland-view.js';
 import {activeTownShow,showGroundClear} from './town-shows.js';
 import {createTownShowVisual} from './town-show-art.js';
 import {createCrossingVisual} from './crossing-visual.js';
+import {createVisitVisual} from './visit-visual.js';
+import {activeTownVisit} from './town-visits.js';
 import {createMomentCue,screenSound} from './world-sounds.js';
 import {installModernDistrict,installDistrictStation} from './modern-district-view.js';
 import {plotRoads,plotRoadScenery} from './plot-roads.js';
@@ -1610,6 +1612,61 @@ export async function createSettlementView(container, state, village, {showPlaye
       return {x:riverAt(zz)+.42*Math.sin(t*.55-i*.64),z:zz,facing:.17,swim:1,moving:!still};
     })},t,still,false);
   }
+  let visitProp=null,visitPeople=null,visitId=null;
+  function visitPerson(id,model,tint){
+    const {group,mixer,clips}=makeActor(scene,{id,role:'play',model,tint,facing:0},assets);
+    group.scale.multiplyScalar(.86);
+    group.traverse(m=>{if(m.isMesh)m.castShadow=false;});
+    let playing;
+    return {
+      visible(value){group.visible=value;},
+      draw(x,y,z,angle,age,steady,revealed){
+        group.visible=revealed;
+        if(!revealed)return;
+        group.position.set(x,y,z);
+        group.rotation.y=angle;
+        const clip=steady?clips.idle:clips.talk;
+        if(clip!==playing){playing?.stop();clip.reset().play();playing=clip;}
+        mixer.setTime(steady?.42:age*.9+id.length*.31);
+      },
+      dispose(){mixer.stopAllAction();mixer.uncacheRoot(group);group.removeFromParent();
+        group.traverse(m=>{if(m.userData.ownsMaterial)m.material.dispose();});},
+    };
+  }
+  // One prop and the people a visit brings. Everything is world-anchored and
+  // drawn only while it projects inside the viewport, like the other visits.
+  function syncTownVisit(dt){
+    if(!showPlayerAvatar)return;
+    const visit=activeTownVisit(state), id=visit?visit.kind+':'+visit.startedAt:null;
+    if(id!==visitId){
+      visitProp?.dispose();visitProp=null;
+      visitPeople?.forEach(person=>person.dispose());visitPeople=null;
+      visitId=id;
+    }
+    if(!visit)return;
+    visitProp??=createVisitVisual(scene,visit.kind);
+    if(!visitPeople){
+      if(visit.kind==='pedlar')visitPeople=[visitPerson('pedlar','keeper','#e7d7bd')];
+      else if(visit.kind==='travellers')visitPeople=[
+        visitPerson('traveller-trader','hero','#f0d3a8'),
+        visitPerson('traveller-gardener','keeper','#cfe0bb'),
+      ];
+      else visitPeople=[];
+    }
+    const face=Math.atan2(-visit.x,-visit.z);
+    projection.set(visit.x,walkingHeight(visit.x,visit.z)+.9,visit.z).project(camera);
+    const seen=projection.z>=-1&&projection.z<=1&&Math.abs(projection.x)<1.25&&Math.abs(projection.y)<1.25;
+    visitProp.visible(seen);
+    if(!seen){visitPeople.forEach(person=>person.visible(false));return;}
+    const age=state.time-visit.startedAt, steady=reduceMotion.matches;
+    visitProp.draw(visit.x,elevation(visit.x,visit.z),visit.z,face,steady,age);
+    visitPeople.forEach((person,index)=>{
+      const side=visitPeople.length>1?(index?-.62:.62):0;
+      const x=visit.x+Math.sin(face)*side,z=visit.z+Math.cos(face)*side;
+      person.draw(x,elevation(x,z),z,face,age,steady,true);
+    });
+  }
+
   const buildingFx = createBuildingEffects(scene);
   const drawHighland=createHighlandView(scene,i=>makeActor(scene,{
     id:'highland-crew-'+i,model:i?'keeper':'guardian',role:'builder',facing:0,tint:i?'#f0c48c':'#d8e0b6',
@@ -1765,6 +1822,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     syncDuckling(dt);
     syncTownMoment(dt);
     syncModernEvent(dt);
+    syncTownVisit(dt);
     syncTownShow();
     syncPassingTraffic(dt,activeDt);
     syncEstuary();

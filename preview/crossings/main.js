@@ -49,11 +49,16 @@ eraPicker.addEventListener('change', () => {
 
 const village = createCitizens(state, () => .27);
 const view = await createSettlementView(document.getElementById('world'), state, village, {showReview:true});
+// The game's own framing: lookAt(x,z,true) is the default span of 23 on a phone
+// and 26 on a desktop, and the default pitch of .77 radians. A preview that
+// cannot see the sky cannot show a crossing, so this does not zoom in.
 const mid = {x:(crossing.from.x + crossing.to.x) / 2, z:(crossing.from.z + crossing.to.z) / 2};
-view.lookAt(mid.x, mid.z, matchMedia('(max-width: 540px)').matches ? 6.9 : 6.8);
-view.orbit(Number(params.get('yaw') ?? -8), Number(params.get('pitch') ?? -14));
+view.lookAt(mid.x, mid.z, true);
+if (params.has('span')) view.lookAt(mid.x, mid.z, Number(params.get('span')));
+if (params.has('yaw') || params.has('pitch'))
+  view.orbit(Number(params.get('yaw') ?? 0), Number(params.get('pitch') ?? 0));
 
-let age = Number(params.get('age') ?? crossing.seconds * .45), paused = capture, last = performance.now();
+let age = Number(params.get('age') ?? crossing.seconds * .5), paused = capture, last = performance.now();
 function draw() {
   state.time = start + age % townMoments[kind].window;
   view.invalidate();
@@ -62,6 +67,19 @@ function draw() {
 draw();
 await new Promise(resolve => setTimeout(resolve, 900));
 for (let i = 0; i < 3; i++) { draw(); await new Promise(resolve => setTimeout(resolve, 100)); }
+// Prove where the crossing actually is: the same projection the view uses, from
+// the real camera, printed into the page so it can be read without a debugger.
+function probe(age) {
+  const t = Math.max(0, Math.min(1, age / crossing.seconds));
+  const x = crossing.from.x + (crossing.to.x - crossing.from.x) * t;
+  const z = crossing.from.z + (crossing.to.z - crossing.from.z) * t;
+  const point = view.project(x, z, crossing.clearance);
+  return { t:+t.toFixed(3), world:[+x.toFixed(2), crossing.clearance, +z.toFixed(2)],
+    screen:[Math.round(point.x), Math.round(point.y)], visible:point.visible };
+}
+const samples = [0, 3, 7.5, 12, 15].map(age => probe(age));
+document.getElementById('status').textContent = 'crossing ' + JSON.stringify({ kind, era, samples,});
+
 window.crossingPreview = {
   kind, era, seconds:crossing.seconds, clearance:crossing.clearance,
   from:crossing.from, to:crossing.to, round:roundKinds(state),

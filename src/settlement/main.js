@@ -39,6 +39,7 @@ import { bindVisits } from './visit-ui.js';
 import { acceptSantaGift, activeSantaVisit } from './santa-visit.js';
 import { activeDucklingVisit, helpDuckling } from './duckling-visit.js';
 import {activeTownMoment, inviteTownMoment, owlcrestSky} from './town-moments.js';
+import {activeTownVisit, settleTownVisit} from './town-visits.js';
 import {shootingStarFact} from './shooting-star-facts.js';
 import {avatarGoods,avatarLook,chooseAvatarGood,normalizeAvatarName,meetChieftain,renameAvatar,restoreAvatar} from './avatar-profile.js';
 
@@ -1605,6 +1606,46 @@ function positionSantaGift(){
   if(visible)button.style.transform=`translate3d(${Math.round(point.x+5)}px,${Math.round(point.y-35)}px,0)`;
 }
 
+let settlingVisit=null;
+const visitButtons={pedlar:'trade-pedlar',dog:'call-dog',letter:'open-letter',travellers:'welcome-trader'};
+async function settleVisit(kind,choice=null){
+  const visit=activeTownVisit(state);
+  if(settlingVisit||!visit||visit.kind!==kind||visit.settledAt!=null)return;
+  if(design||dialog.open||visits?.visiting||document.hidden||leavingForFamily)return;
+  settlingVisit=visit.startedAt;
+  try{
+    const result=await storage.transact(village.snapshot,()=>settleTownVisit(state,kind,visit.startedAt,choice));
+    if(!result){return;}
+    if(result.nothing){notice('The pedlar has nothing worth carrying today.');return;}
+    const parts=[];
+    if(result.gold>0)parts.push(`${count(result.gold)} Gold`);
+    if(result.resource>0)parts.push(`${count(result.resource)} ${sectors[result.district].currency}`);
+    if(kind==='dog'){notice('The dog trots along with the crew. The next project here will go quicker.');chime([587,740]);}
+    else if(parts.length){notice(`A visit brought ${parts.join(' and ')}!`);chime([523,659,784]);}
+    updateStats();
+  }catch{
+    notice('That visit could not be saved.');
+  }finally{settlingVisit=null;}
+}
+function positionTownVisit(){
+  const visit=activeTownVisit(state),person=visit?view.project(visit.x,visit.z,1.35):null;
+  const available=!design&&!dialog.open&&!visits?.visiting&&!leavingForFamily&&visit?.settledAt==null;
+  const visible=Boolean(available&&person?.visible&&person.y>96&&person.y<world.clientHeight-82
+    &&person.x>18&&person.x<world.clientWidth-30);
+  for(const id of Object.values(visitButtons))el(id).hidden=true;
+  el('welcome-gardener').hidden=true;
+  if(!visible)return;
+  const place=(id,dx,dy)=>{
+    const button=el(id);
+    button.hidden=false;
+    button.style.transform=`translate3d(${Math.round(person.x+dx)}px,${Math.round(person.y+dy)}px,0)`;
+  };
+  if(visit.kind==='travellers'){
+    place('welcome-trader',-46,-42);
+    place('welcome-gardener',12,-42);
+  }else place(visitButtons[visit.kind],8,-42);
+}
+
 let watchingDuckling=null;
 function guideDuckling(){
   const visit=activeDucklingVisit(state),person=view.lostDuckling();
@@ -1729,6 +1770,7 @@ function viewLabels() {
   positionSantaGift();
   positionDuckling();
   positionTownMoments();
+  positionTownVisit();
   positionFernLeaf();
   positionEditControls();
   let hint;
@@ -1789,6 +1831,11 @@ async function start() {
   bind('help-duckling',guideDuckling);
   bind('invite-fiddler',()=>actOnTownMoment('fiddler'));
   bind('watch-star',()=>actOnTownMoment('star'));
+  bind('trade-pedlar',()=>{void settleVisit('pedlar');});
+  bind('call-dog',()=>{void settleVisit('dog');});
+  bind('open-letter',()=>{void settleVisit('letter');});
+  bind('welcome-trader',()=>{void settleVisit('travellers','trader');});
+  bind('welcome-gardener',()=>{void settleVisit('travellers','gardener');});
   bind('close-owlcrest-fact',()=>closeSkyNote(true));
   visits=bindVisits({root,view,state,village,dialog,setDialog,notice,getAvatar:()=>avatarLook(state.avatar),
     canAct:()=>!design&&!dialog.open&&!leavingForFamily&&!visits?.visiting&&!document.hidden,

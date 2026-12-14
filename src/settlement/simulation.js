@@ -24,6 +24,7 @@ import { activeSantaVisit, restoreSantaVisit } from './santa-visit.js';
 import { activeDucklingVisit, restoreDucklingVisit } from './duckling-visit.js';
 import { activeTownMoment, restoreTownMoment } from './town-moments.js';
 import {activeTownShow,restoreTownShow} from './town-shows.js';
+import {activeTownVisit,clearDogBoost,dogBoostPercent,restoreTownVisit} from './town-visits.js';
 import { activeModernTownEvent, restoreModernTownEvent } from './modern-town-events.js';
 import { advanceTownEventCycle, restoreTownEventCycle } from './town-event-cycle.js';
 
@@ -47,7 +48,7 @@ export function newSettlement() {
     buildings: allStarters.map(building => ({ ...building, level: 1 })),
     jobs: [], discoveries: [], lessons: [], recruits: {}, ownedPlots: [], unplacedLandmarks: [], storedBuildings: [], reserveTiers: {}, trade: newTrade(),
     townTrees: [], nextTreeAt: 66, landmarkBlueprints:[], chapterShows:{}, garden:null,
-    nextId: 1, citizens: null, crops: {}, cropField:null, cow:null, felledAt: null, forestMilestoneFloor: 0, incidents:null, santaVisit:null, ducklingVisit:null, townMoment:null, townEventCycle:null, modernTownEvent:null, townShow:null, highlandWorks:null, avatar:newAvatar(),
+    nextId: 1, citizens: null, crops: {}, cropField:null, cow:null, felledAt: null, forestMilestoneFloor: 0, incidents:null, santaVisit:null, ducklingVisit:null, townVisit:null, dogBoost:null, townMoment:null, townEventCycle:null, modernTownEvent:null, townShow:null, highlandWorks:null, avatar:newAvatar(),
   };
 }
 
@@ -157,6 +158,8 @@ export function decodeSettlement(raw) {
   state.santaVisit = restoreSantaVisit(state.santaVisit,state.time);
   state.ducklingVisit = restoreDucklingVisit(state.ducklingVisit,state.time);
   state.townMoment = restoreTownMoment(state.townMoment,state.time);
+  state.townVisit = restoreTownVisit(state.townVisit,state.time);
+  state.dogBoost = state.dogBoost && Object.hasOwn(sectors,state.dogBoost.district) && Number.isFinite(state.dogBoost.startedAt) ? {district:state.dogBoost.district,startedAt:state.dogBoost.startedAt} : null;
   state.townEventCycle = restoreTownEventCycle(state.townEventCycle,state.time);
   state.modernTownEvent = restoreModernTownEvent(state.modernTownEvent,state.time);
   state.townShow = restoreTownShow(state.townShow,state.time);
@@ -210,7 +213,7 @@ export function healthcareConditions(state) {
 // scheduler is told how many are already running before it adds one.
 function activeEventFamilies(state) {
   return [activeSantaVisit(state), activeDucklingVisit(state), activeTownMoment(state),
-    activeModernTownEvent(state), activeTownShow(state)].filter(Boolean).length;
+    activeModernTownEvent(state), activeTownShow(state), activeTownVisit(state)].filter(Boolean).length;
 }
 
 export function stepSettlement(state, seconds) {
@@ -232,7 +235,8 @@ export function stepSettlement(state, seconds) {
 
   const completed = [];
   for (const job of state.jobs) {
-    job.elapsed += dt * (1 + perks.construction / 100);
+    const dog = state.dogBoost?.district === job.pose.sector ? dogBoostPercent : 0;
+    job.elapsed += dt * (1 + (perks.construction + dog) / 100);
     if (job.elapsed < job.duration) continue;
     if (job.upgrade) {
       const previous=state.buildings.find(item=>item.id===job.pose.id),oldEra=previous.era;
@@ -240,6 +244,7 @@ export function stepSettlement(state, seconds) {
       registerChapterShow(state,oldEra,job.pose);
     } else state.buildings.push(job.pose);
     if (job.pose.kind === 'pasture' && !state.cow) state.cow = newCow();
+    clearDogBoost(state,job.pose.sector);
     if (Object.hasOwn(sectors,job.pose.sector)) {
       state.districts[job.pose.sector].level += 1;
       if (!state.discoveries.includes(job.pose.kind)) state.discoveries.push(job.pose.kind);

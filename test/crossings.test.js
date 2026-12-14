@@ -11,7 +11,7 @@ import {activeDucklingVisit} from '../src/settlement/duckling-visit.js';
 import {publicScene} from '../src/settlement/visit-protocol.js';
 import {createCrossingVisual} from '../src/settlement/crossing-visual.js';
 
-const KINDS=['santa','duckling','fiddler','star','carpet','car'];
+const KINDS=['santa','duckling','fiddler','star','pedlar','dog','letter','travellers','carpet','car'];
 const developed=(buildings=[])=>{
   const s=newSettlement();
   s.lessons.push({id:'lesson',activity:'arithmetic-practice'});
@@ -29,14 +29,15 @@ const cycleFor=(s,kind)=>{
 };
 
 test('the round deals the carpet in every era and the car only once Space is reached',()=>{
-  assert.deepEqual(roundKinds(newSettlement()),['santa','duckling','fiddler','star','carpet']);
+  const plain=roundKinds(newSettlement());
+  assert.deepEqual(plain,['santa','duckling','fiddler','star','pedlar','dog','letter','travellers','carpet']);
   const space=developed([{id:'pod',kind:'cottageRed',sector:'residential',era:'space',x:8,z:-6,angle:0,level:1}]);
-  assert.deepEqual(roundKinds(space),KINDS);
+  assert.deepEqual(roundKinds(space),[...KINDS]);
   // Five kinds deal every kind once a round and never repeat across a boundary.
   const list=roundKinds(newSettlement());
   for(const seed of [0,1,1234,123456,0xffffffff]){
     const rolls=Array.from({length:500},(_,i)=>townEventKind(seed,i,list));
-    for(let i=0;i<rolls.length;i+=list.length)
+    for(let i=0;i+list.length<=rolls.length;i+=list.length)
       assert.equal(new Set(rolls.slice(i,i+list.length)).size,list.length);
     for(let i=1;i<rolls.length;i++)assert.notEqual(rolls[i-1],rolls[i]);
   }
@@ -75,7 +76,7 @@ test('the line crosses the whole town, outside one edge to outside the other',()
     const inside=p=>p.x>left&&p.x<right&&p.z>top&&p.z<bottom;
     assert.equal(inside(crossing.from),false,'start is outside the built town');
     assert.equal(inside(crossing.to),false,'end is outside the built town');
-    assert.ok(crossing.clearance>=8,'clears the tallest building');
+    assert.ok(crossing.clearance>=6,'clears the tallest building, which is about six high');
     assert.equal(crossing.seconds,crossingSeconds);
     const mid={x:(crossing.from.x+crossing.to.x)/2,z:(crossing.from.z+crossing.to.z)/2};
     assert.ok(Math.abs(mid.x-(left+right)/2)<.001&&Math.abs(mid.z-(top+bottom)/2)<.001);

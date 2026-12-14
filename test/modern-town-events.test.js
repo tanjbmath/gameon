@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {snapshot} from '../preview/modern/fixture.js';
 import {decodeSettlement,stepSettlement} from '../src/settlement/simulation.js';
-import {advanceTownEventCycle,townEventKind} from '../src/settlement/town-event-cycle.js';
+import {advanceTownEventCycle,roundKinds,townEventKind} from '../src/settlement/town-event-cycle.js';
 import {activeSantaVisit,startSantaVisit} from '../src/settlement/santa-visit.js';
 import {activeTownMoment} from '../src/settlement/town-moments.js';
+import {activeTownVisit} from '../src/settlement/town-visits.js';
 import {publicScene} from '../src/settlement/visit-protocol.js';
 import {makeNavigation} from '../src/settlement/layout.js';
 import {activeModernTownEvent,modernEventDuration,modernEventKinds,modernTownEvents,stageModernTownEvent} from '../src/settlement/modern-town-events.js';
@@ -32,9 +33,11 @@ test('Modern events begin naturally through live ticking; they never replace the
   assert.equal(activeModernTownEvent(state),null);
   state.time=100;advanceTownEventCycle(state);
   assert.equal(state.townEventCycle.serial,before.serial+1);
-  const kind=townEventKind(before.seed,before.serial);
-  assert.equal(kind,'star');
-  assert.equal(activeTownMoment(state).kind,kind);
+  const kind=townEventKind(before.seed,before.serial,roundKinds(state));
+  assert.ok(roundKinds(state).includes(kind),'the slot holds a kind from the round');
+  const started=activeSantaVisit(state)?'santa':activeDucklingVisit(state)?'duckling'
+    :activeTownVisit(state)?.kind??activeTownMoment(state)?.kind??null;
+  assert.equal(started,kind,'the original cycle still deals its own event');
 });
 
 test('a mature Modern district is required; a live legacy encounter reserves its slot',()=>{
