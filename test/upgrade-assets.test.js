@@ -18,7 +18,7 @@ test('district upgrade library contains only catalogued, self-contained models w
     const hash=createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
     assert.equal(hash,asset.sha,asset.name);
     assert.equal(asset.license,'CC0-1.0');
-    if (asset.source.url) assert.match(asset.source.url,/^https:\/\/static\.poly\.pizza\/[a-f0-9-]+\.glb$/);
+    if (asset.source.url) assert.match(asset.source.url,/^https:\/\/(static\.poly\.pizza|cdn\.mint\.gg)\/[A-Za-z0-9._\/-]+(\.glb)?$/);
     else assert.match(asset.source.revision,/^[0-9a-f]{40}$/);
     let model;
     if (asset.file.endsWith('.glb')) {

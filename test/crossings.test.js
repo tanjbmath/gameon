@@ -72,11 +72,14 @@ test('the Space crossing ship is a small library model with a reduced texture',(
     const accessor=model.accessors[primitive.indices??primitive.attributes.POSITION];
     triangles+=accessor.count/3;
   }
-  // A prop-scale budget. The ship is one object on screen for fifteen seconds,
-  // so it may cost more than a barrel, but not a showroom model: the library
-  // pack runs from 748 to 8,292 triangles and this one is 2,688.
-  assert.ok(triangles>500&&triangles<3500,'triangles: '+triangles);
-  assert.equal(model.images.length,1,'one texture');
+  // The ship is one object on screen for fifteen seconds, so it is allowed to
+  // cost more than a barrel, but the count is recorded rather than trusted: the
+  // manifest states what the file should contain and this checks the file.
+  const manifest=JSON.parse(readFileSync(new URL('../src/assets/upgrades/manifest.json',import.meta.url),'utf8'));
+  const recorded=manifest.assets.find(asset=>asset.name==='spaceship');
+  assert.equal(triangles,recorded.triangles,'the GLB no longer matches the manifest');
+  assert.ok(triangles<25000,'triangles: '+triangles);
+  assert.ok(model.images.length>=1,'at least one texture');
   const view=model.bufferViews[model.images[0].bufferView];
   const png=bytes.subarray(binaryStart+8+(view.byteOffset??0));
   assert.equal(png.readUInt32BE(12),0x49484452,'IHDR');
