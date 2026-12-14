@@ -5,13 +5,30 @@ import {snapshot} from '../preview/modern/fixture.js';
 import {fullReserveTown} from '../preview/reserves/full-town.js';
 import {newSettlement,decodeSettlement,stepSettlement} from '../src/settlement/simulation.js';
 import {advanceTownEventCycle,roundKinds,townEventKind} from '../src/settlement/town-event-cycle.js';
-import {activeTownMoment,crossingFor,crossingSeconds,townMoments} from '../src/settlement/town-moments.js';
+import {activeTownMoment,crossingFor,crossingSeconds,restoreTownMoment,townMoments} from '../src/settlement/town-moments.js';
 import {activeSantaVisit} from '../src/settlement/santa-visit.js';
 import {activeDucklingVisit} from '../src/settlement/duckling-visit.js';
 import {publicScene} from '../src/settlement/visit-protocol.js';
 import {createCrossingVisual} from '../src/settlement/crossing-visual.js';
+import {readFileSync} from 'node:fs';
 
-const KINDS=['santa','duckling','fiddler','star','pedlar','dog','letter','travellers','carpet','car'];
+// The ship is a library model that arrives asynchronously, so the visual test
+// mounts a stand-in of the same shape: one group holding one mesh, added to the
+// crossing root exactly as extraObject adds the real one.
+const stubShip=()=>({
+  want(){},
+  has:()=>true,
+  make(name,size,parent){
+    const group=new THREE.Group();
+    const mesh=new THREE.Mesh(new THREE.BoxGeometry(1,.3,.4),new THREE.MeshStandardMaterial());
+    mesh.position.y=.15;group.add(mesh);
+    group.scale.setScalar(size);
+    parent.add(group);
+    return group;
+  },
+});
+
+const KINDS=['santa','duckling','fiddler','star','pedlar','dog','letter','travellers','carpet','ship'];
 const developed=(buildings=[])=>{
   const s=newSettlement();
   s.lessons.push({id:'lesson',activity:'arithmetic-practice'});
@@ -28,7 +45,7 @@ const cycleFor=(s,kind)=>{
   return serial;
 };
 
-test('the round deals the carpet in every era and the car only once Space is reached',()=>{
+test('the round deals the carpet in every era and the ship only once Space is reached',()=>{
   const plain=roundKinds(newSettlement());
   assert.deepEqual(plain,['santa','duckling','fiddler','star','pedlar','dog','letter','travellers','carpet']);
   const space=fullReserveTown(true);
@@ -42,6 +59,37 @@ test('the round deals the carpet in every era and the car only once Space is rea
       assert.equal(new Set(rolls.slice(i,i+list.length)).size,list.length);
     for(let i=1;i<rolls.length;i++)assert.notEqual(rolls[i-1],rolls[i]);
   }
+});
+
+test('the Space crossing ship is a small library model with a reduced texture',()=>{
+  const bytes=readFileSync(new URL('../src/assets/upgrades/spaceship.glb',import.meta.url));
+  assert.equal(bytes.readUInt32LE(0),0x46546c67);
+  const jsonLength=bytes.readUInt32LE(12);
+  const model=JSON.parse(bytes.subarray(20,20+jsonLength).toString('utf8'));
+  const binaryStart=20+jsonLength;
+  let triangles=0;
+  for(const mesh of model.meshes) for(const primitive of mesh.primitives){
+    const accessor=model.accessors[primitive.indices??primitive.attributes.POSITION];
+    triangles+=accessor.count/3;
+  }
+  // A duck-scale budget: the whole ship costs less than a thousand extra
+  // triangles over the props already in the town.
+  assert.ok(triangles>500&&triangles<2500,'triangles: '+triangles);
+  assert.equal(model.images.length,1,'one texture');
+  const view=model.bufferViews[model.images[0].bufferView];
+  const png=bytes.subarray(binaryStart+8+(view.byteOffset??0));
+  assert.equal(png.readUInt32BE(12),0x49484452,'IHDR');
+  assert.ok(png.readUInt32BE(16)<=256,'texture width: '+png.readUInt32BE(16));
+  assert.equal(png.readUInt32BE(16),png.readUInt32BE(20),'square texture');
+});
+
+test('a save taken during the old flying-car crossing resumes as the ship',()=>{
+  // The car was replaced by a library spaceship. A crossing keeps nothing, so
+  // an old save caught mid-crossing simply continues as the ship.
+  const restored=restoreTownMoment({kind:'car',ordinal:6,nextAt:0,startedAt:0,invitedAt:null},0);
+  assert.equal(restored.kind,'ship');
+  assert.equal(townMoments.ship.crossing,'ship');
+  assert.equal(townMoments.car,undefined);
 });
 
 test('a crossing arrives through the live cycle with nothing to tap',()=>{
@@ -86,7 +134,7 @@ test('the line crosses the whole town, outside one edge to outside the other',()
 
 test('a crowded town cannot block a crossing, and the path is the same on every replay',()=>{
   const town=fullReserveTown(true);
-  const event={kind:'car',ordinal:6,startedAt:812.5};
+  const event={kind:'ship',ordinal:6,startedAt:812.5};
   const once=crossingFor(event,town), twice=crossingFor({...event},town);
   assert.deepEqual(once,twice);
   assert.notDeepEqual(once,crossingFor({...event,ordinal:8},town));
@@ -122,9 +170,9 @@ test('an in-flight crossing survives a reload with its kind intact',()=>{
 });
 
 test('both crossing kinds build bounded art, stay still in reduced motion and release their meshes',()=>{
-  for(const kind of ['carpet','car']){
+  for(const kind of ['carpet','ship']){
     const scene=new THREE.Scene();
-    const visual=createCrossingVisual(scene,kind);
+    const visual=createCrossingVisual(scene,kind,kind==='ship'?stubShip():undefined);
     visual.draw(4,12,4,.6,false,2);
     const inspect=()=>{
       let meshes=0,triangles=0;
@@ -134,7 +182,7 @@ test('both crossing kinds build bounded art, stay still in reduced motion and re
         meshes++;triangles+=m.geometry.attributes.position.count/3;
         assert.ok(m.matrixWorld.elements.every(Number.isFinite),kind);
       });
-      assert.ok(meshes>=4&&meshes<=34,kind+': '+meshes);
+      assert.ok(meshes>=(kind==='ship'?1:4)&&meshes<=34,kind+': '+meshes);
       assert.ok(triangles>10&&triangles<6000,kind+': '+triangles);
       return scene.children[0].children.map(child=>child.position.y);
     };
@@ -158,7 +206,7 @@ test('a crossing never overlaps the four tap events in a live town',()=>{
   for(let i=0;i<4000;i++){
     stepSettlement(s,1);
     const moment=activeTownMoment(s);
-    if(moment&&(moment.kind==='carpet'||moment.kind==='car'))crossings++;
+    if(moment&&(moment.kind==='carpet'||moment.kind==='ship'))crossings++;
     if(moment)assert.ok(!activeSantaVisit(s)&&!activeDucklingVisit(s));
   }
   assert.ok(crossings>0,'a crossing should turn up in a live town');

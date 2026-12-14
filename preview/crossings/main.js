@@ -7,21 +7,21 @@ import {sectors} from '../../src/settlement/definitions.js';
 
 const params = new URLSearchParams(location.search), capture = params.has('capture');
 const wanted = params.get('crossing');
-const kind = wanted === 'car' ? 'car' : 'carpet';
+const kind = wanted === 'ship' ? 'ship' : 'carpet';
 let era = params.get('era');
-if (!['forest','medieval','industrial','modern','space'].includes(era)) era = kind === 'car' ? 'space' : 'space';
+if (!['forest','medieval','industrial','modern','space'].includes(era)) era = 'space';
 if (capture) document.documentElement.dataset.capture = '';
 
 const state = crossingFixture(era);
 const start = state.time;
-const ordinal = Number(params.get('ordinal') ?? (kind === 'car' ? 6 : 4));
+const ordinal = Number(params.get('ordinal') ?? (kind === 'ship' ? 6 : 4));
 state.townMoment = {kind, ordinal, nextAt:start, startedAt:start, invitedAt:null};
 const crossing = crossingFor({kind, ordinal, startedAt:start}, state);
 if (!crossing) throw Error('No crossing for ' + kind);
 
 const copy = {
   carpet:['Flying carpet','A woven rug crosses the town overhead, nobody steering it.'],
-  car:['Flying car','A little hover car crosses above the rooftops, lamps on.'],
+  ship:['Spaceship','A small ship crosses above the rooftops, hull lit from below.'],
 }[kind];
 document.querySelector('h1').textContent = copy[0];
 document.querySelector('p').textContent = copy[1];
@@ -29,7 +29,7 @@ document.querySelector('small').textContent =
   era + ' era · ' + crossing.seconds + 's crossing · ' + crossing.clearance + 'm above the ground';
 
 const crossingPicker = document.querySelector('#crossing');
-for (const [value,label] of [['carpet','Flying carpet'],['car','Flying car']])
+for (const [value,label] of [['carpet','Flying carpet'],['ship','Spaceship']])
   crossingPicker.append(new Option(label, value));
 crossingPicker.value = kind;
 crossingPicker.addEventListener('change', () => {

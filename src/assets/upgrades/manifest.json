@@ -713,6 +713,23 @@
         "CharacterArmature|Idle",
         "CharacterArmature|Walk"
       ]
+    },
+    {
+      "name": "spaceship",
+      "file": "spaceship.glb",
+      "creator": "Quaternius",
+      "license": "CC0-1.0",
+      "licenseSource": "https://quaternius.com/packs/spaceships.html",
+      "source": {
+        "repository": "trebeljahr/quaternius-showcase",
+        "revision": "0128ca510d653bb04d6d1e4885bd8890b5050b4f",
+        "path": "public/glb/spaceships_pack/Challenger.glb",
+        "blob": "16f223e937a7f25e3f05861509af97c391190092"
+      },
+      "sha": "411a7f5c7d3ae9c12653d40dd4c7bfbdb9599344",
+      "bytes": 196376,
+      "use": "Space-era town crossing",
+      "modifications": "The embedded 2048 px texture was resized to 256 px and re-embedded; geometry, materials and node transforms are unchanged."
     }
   ]
 }

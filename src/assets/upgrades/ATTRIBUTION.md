@@ -10,6 +10,7 @@ This library contains 31 selected CC0 models for future district rewards. Origin
 | Trade and harvest | berryBasket, appleCrate |
 | Infrastructure and public space | lanternPost, gardenBench, stonePath, gardenGazebo |
 | Social activity | villageBell, playBall (later epoch) |
+| Crossings | spaceship (Space-era town crossing) |
 
 Reuse the existing settlement wheelbarrow and tradeWagon; existing irrigationWheel, bridge, fences, plants, lanterns/torches and hand tools also remain available. The ball's modern styling is not approved for the Forest Epoch. Horse hitching, actual riding, cart pushing, farming, lighting, fishing, smithing, music, animal care and public-space activities need their own animation, simulation, scale, clearance and visual integration before being enabled as rewards. No new reward is made eligible merely because the model exists. Instruments and a standalone fountain remain sourcing gaps.
 

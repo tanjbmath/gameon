@@ -75,63 +75,43 @@ function carpet(root){
   };
 }
 
-// A child's hover car: a long low body with a real cabin, a windscreen and side
-// windows you can see through, and three lit thrusters under it. The first
-// version was an amber pod with a flat dark strip underneath and no glazing,
-// which read as a blimp rather than something flying under its own power.
-function car(root){
-  const shellGroup=bake(root,p=>{
-    // Longer than it is tall, and rounded at the nose.
-    p.box(shell,0,.30,0,1.02,.40,2.10);
-    p.box(shell,0,.30,.98,.86,.34,.42);
-    p.box(trimDark,0,.09,0,1.06,.10,2.06);
-    // Cabin: a roof, a dark frame, and glazing that is darker than the body.
-    p.box(shell,0,.66,-.16,.82,.34,.98);
-    p.box(cream,0,.84,-.16,.78,.07,.94);
-    p.box(trimDark,0,.66,-.66,.84,.34,.07);
-    for(const side of [-1,1]){
-      p.box(trimDark,side*.415,.66,-.16,.07,.34,.98);
-      p.box(glass,side*.425,.68,-.16,.03,.24,.80);
-    }
-    // A raked windscreen at the front of the cabin and a rear window.
-    p.face(glass,[-.36,.52,-.66],[.36,.52,-.66],[.30,.80,-.62]);
-    p.face(glass,[-.36,.52,-.66],[.30,.80,-.62],[-.30,.80,-.62]);
-    p.box(glass,0,.68,.33,.62,.22,.04);
-    // Lamps at the nose, fins at the tail.
-    for(const side of [-1,1]){
-      p.ball(cream,side*.30,.30,1.12,.12,.09,.09);
-      p.face(shell,[side*.51,.34,-.72],[side*.72,.34,-1.02],[side*.51,.16,-.96]);
-    }
-  });
-  // Three thrusters under the body, glowing, so it clearly lifts itself.
-  const thrusters=[];
-  for(const [x,z] of [[-.30,.62],[.30,.62],[0,-.58]]){
-    const jet=bake(root,p=>{
-      p.tube(trimDark,0,0,0,.16,.19,.10,12);
-      p.hoop(glow,0,-.05,0,.15,.028);
-      p.ball(cream,0,-.09,0,.12,.05,.12);
-    });
-    jet.position.set(x,.06,z);
-    thrusters.push(jet);
-  }
-  const skids=bake(root,p=>{
-    for(const side of [-1,1])p.box(trimDark,side*.36,.10,0,.10,.08,1.5);
-  });
+// The Space crossing is a spaceship, and it is not hand-built. Two rounds of
+// authored geometry read as an amber wedge with a slab on top at the game's own
+// camera, so this one is a CC0 Quaternius ship (credited in
+// assets/upgrades/ATTRIBUTION.md). The model loads asynchronously: until it
+// arrives the crossing is only its ground shadow, which is honest rather than a
+// stand-in shape that has to be judged and replaced again.
+const shipLength=5.4;
+function ship(root,assets){
+  let model=null,baseY=0;
   return (age,steady)=>{
+    if(!model&&assets){
+      assets.want('spaceship');
+      if(assets.has('spaceship')){
+        model=assets.make('spaceship',shipLength,root);
+        // assetObject stands a model on its own base; something in flight should
+        // ride about its middle, so lift it by half its height.
+        baseY=-new THREE.Box3().setFromObject(model).getCenter(new THREE.Vector3()).y;
+        model.position.y=baseY;
+        // The soft disc is the shadow this whole set uses, so the ship casts no
+        // second one, and the clone's buffers belong to the cached library asset.
+        model.userData.sharedAsset=true;
+        model.traverse(node=>{if(node.isMesh)node.castShadow=false;});
+      }
+    }
+    if(!model)return;
     const t=steady?0:age;
-    shellGroup.position.y=.03*Math.sin(t*1.9);
-    shellGroup.rotation.z=.035*Math.sin(t*1.3);
-    skids.position.y=.02*Math.sin(t*1.9);
-    thrusters.forEach((jet,index)=>{
-      const pulse=steady?1:.86+.18*Math.sin(t*6.5+index*2.1);
-      jet.scale.set(pulse,pulse,1);
-    });
+    model.position.y=baseY+.06*Math.sin(t*1.9);
+    model.rotation.z=.05*Math.sin(t*1.3);
+    model.rotation.x=.02*Math.sin(t*1.1+.7);
   };
 }
 
-const sizes={carpet:2.6,car:2.1};
+const sizes={carpet:2.6,ship:1};
+// The ship is longer than the rug, so the soft shadow under it spreads to match.
+const shadowScale={carpet:1,ship:1.25};
 
-export function createCrossingVisual(scene,kind){
+export function createCrossingVisual(scene,kind,assets){
   const root=new THREE.Group();
   root.name='Alderbrook crossing: '+kind;
   root.visible=false;
@@ -149,7 +129,7 @@ export function createCrossingVisual(scene,kind){
   shadow.name='Alderbrook crossing shadow: '+kind;
   shadow.visible=false;
   scene.add(shadow);
-  const update=(kind==='car'?car:carpet)(root);
+  const update=(kind==='ship'?ship:carpet)(root,assets);
   return {
     visible(value){root.visible=value;shadow.visible=value;},
     draw(x,y,z,facing,reduced=false,age=0,groundY=y-7){
@@ -161,9 +141,14 @@ export function createCrossingVisual(scene,kind){
       shadow.position.set(x,groundY+.03,z);
       shadow.rotation.y=facing;
       const sway=reduced?0:.06*Math.sin(age*1.7);
-      shadow.scale.setScalar(1+sway);
+      shadow.scale.setScalar((shadowScale[kind]??1)*(1+sway));
     },
     dispose(){
+      // The ship is a clone of a cached library model: its geometry and materials
+      // belong to the cache, so drop it without disposing them.
+      const shared=[];
+      root.traverse(node=>{if(node.userData?.sharedAsset)shared.push(node);});
+      shared.forEach(node=>node.removeFromParent());
       const geom=new Set(),mat=new Set();
       for(const group of [root,shadow]){
         group.removeFromParent();

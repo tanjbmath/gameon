@@ -1508,7 +1508,7 @@ export async function createSettlementView(container, state, village, {showPlaye
       const y=elevation(x,z)+crossing.clearance;
       projection.set(x,y,z).project(camera);
       const seen=projection.z>=-1&&projection.z<=1&&Math.abs(projection.x)<1.25&&Math.abs(projection.y)<1.25;
-      crossingVisual??=createCrossingVisual(scene,crossing.kind);
+      crossingVisual??=createCrossingVisual(scene,crossing.kind,{want:wantExtra,has:name=>extras.has(name),make:(name,size,parent)=>extraObject(name,size,parent)});
       crossingVisual.visible(seen);
       if(seen)crossingVisual.draw(x,y,z,crossing.angle,reduceMotion.matches,state.time-event.startedAt,elevation(x,z));
       return;

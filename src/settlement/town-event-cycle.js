@@ -9,11 +9,11 @@ import {activeTownVisit,startTownVisit,townVisitKinds} from './town-visits.js';
 
 const baseKinds=Object.freeze(['santa','duckling','fiddler','star']);
 // The crossings join the round as the town grows: the carpet in every era, the
-// flying car once a district has reached Space. The round therefore changes
+// spaceship once a district has reached Space. The round therefore changes
 // length when the town reaches Space, which reshuffles future slots.
 const crossingKinds=Object.freeze(['carpet']);
 const visitKinds=Object.freeze([...townVisitKinds]);
-const spaceKinds=Object.freeze(['car']);
+const spaceKinds=Object.freeze(['ship']);
 const kinds=baseKinds;
 const first=[75,125],later=[150,255];
 const maxSerial=8_000_000;

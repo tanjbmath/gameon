@@ -6,7 +6,7 @@ export const townMoments=Object.freeze({
   star:Object.freeze({window:32,scene:4}),
   // Crossings are spectacle: nothing to tap, nothing to claim, nothing kept.
   carpet:Object.freeze({window:18,crossing:'carpet'}),
-  car:Object.freeze({window:18,crossing:'car'}),
+  ship:Object.freeze({window:18,crossing:'ship'}),
 });
 export const momentKinds=Object.freeze(Object.keys(townMoments));
 // A crossing clears the tallest building in the game: buildings are fitted to
@@ -30,7 +30,9 @@ export function restoreTownMoment(raw,time){
   const {ordinal,nextAt,startedAt,invitedAt}=raw;
   // Saves written before the crossings existed carry no kind; theirs is the
   // ordinal's kind, exactly as before.
-  const kind=raw.kind==null?kindAt(ordinal):raw.kind;
+  // A save taken during the old flying-car crossing carries that kind; the
+  // crossing keeps nothing, so it resumes as the ship it became.
+  const kind=raw.kind==null?kindAt(ordinal):raw.kind==='car'?'ship':raw.kind;
   if(!Object.hasOwn(townMoments,kind))return null;
   if(startedAt==null)return {kind,ordinal,nextAt,startedAt:null,invitedAt:null};
   if(!Number.isFinite(startedAt)||startedAt<nextAt||startedAt>time)return null;
