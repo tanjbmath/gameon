@@ -12,7 +12,7 @@ This library contains 32 selected CC0 models for future district rewards. Origin
 | Social activity | villageBell, playBall (later epoch) |
 | Crossings | spaceship (Space-era town crossing) |
 
-The crossing ship is `Omen` from the [Quaternius Spaceships Pack](https://quaternius.com/packs/spaceships.html), CC0, 1,426 triangles, with the embedded 2048 px texture reduced to 256 px. All eleven ships in the pack were rendered at the game's own camera before choosing: Omen has the highest value contrast against the Space road colour of the eleven (1.28:1 against 1.16:1 for the next best alternative considered), and the boldest outline from directly above.
+The crossing ship is `Pancake` from the [Quaternius Spaceships Pack](https://quaternius.com/packs/spaceships.html), CC0, 2,688 triangles, with the embedded 2048 px texture reduced to 256 px. All eleven ships in the pack were rendered at the game's own camera at four headings before choosing, because the crossing travels in a random direction and half of those headings show a craft end-on. The fighters in the pack collapse to a torpedo at 90 degrees; this one keeps a broad, mass-centred outline at every heading.
 
 Reuse the existing settlement wheelbarrow and tradeWagon; existing irrigationWheel, bridge, fences, plants, lanterns/torches and hand tools also remain available. The ball's modern styling is not approved for the Forest Epoch. Horse hitching, actual riding, cart pushing, farming, lighting, fishing, smithing, music, animal care and public-space activities need their own animation, simulation, scale, clearance and visual integration before being enabled as rewards. No new reward is made eligible merely because the model exists. Instruments and a standalone fountain remain sourcing gaps.
 
