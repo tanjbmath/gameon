@@ -7,7 +7,7 @@ import {publicScene} from '../src/settlement/visit-protocol.js';
 import {snapshot} from '../preview/modern/fixture.js';
 import {fullReserveTown} from '../preview/reserves/full-town.js';
 import {townShowFixture} from '../preview/town-shows/fixture.js';
-import {advanceTownEventCycle,townEventKind} from '../src/settlement/town-event-cycle.js';
+import {advanceTownEventCycle,roundKinds,townEventKind} from '../src/settlement/town-event-cycle.js';
 
 function developed(){
   const s=newSettlement();
@@ -94,7 +94,7 @@ test('the stage comes from the town, not from a fixed list that can run out',()=
 
 test('the live cycle stages a fiddler, not a meteor, in a built-out town',()=>{
   const state=snapshot('modern');
-  const seed=1234,serial=[0,1,2,3].find(i=>townEventKind(seed,i)==='fiddler');
+  const seed=1234,serial=[0,1,2,3,4,5].find(i=>townEventKind(seed,i,roundKinds(state))==='fiddler');
   state.townMoment=state.santaVisit=state.ducklingVisit=state.townShow=state.modernTownEvent=null;
   state.townEventCycle={seed,serial,nextAt:state.time};
   advanceTownEventCycle(state);

@@ -4,7 +4,7 @@ import {newSettlement,decodeSettlement} from '../src/settlement/simulation.js';
 import {activeSantaVisit,startSantaVisit} from '../src/settlement/santa-visit.js';
 import {activeDucklingVisit} from '../src/settlement/duckling-visit.js';
 import {activeTownMoment,inviteTownMoment} from '../src/settlement/town-moments.js';
-import {advanceTownEventCycle,townEventKind,fiddlerLeadIn,meteorFlights} from '../src/settlement/town-event-cycle.js';
+import {advanceTownEventCycle,roundKinds,townEventKind,fiddlerLeadIn,meteorFlights} from '../src/settlement/town-event-cycle.js';
 import {publicScene} from '../src/settlement/visit-protocol.js';
 
 function developed(){
@@ -15,7 +15,7 @@ function developed(){
 const expected=['duckling','fiddler','santa','star'];
 const active=s=>[activeSantaVisit(s)&&'santa',activeDucklingVisit(s)&&'duckling',activeTownMoment(s)?.kind].filter(Boolean);
 function setNext(s,kind){
-  const seed=1234,serial=[0,1,2,3].find(i=>townEventKind(seed,i)===kind);
+  const seed=1234,serial=[0,1,2,3,4,5].find(i=>townEventKind(seed,i,roundKinds(s))===kind);
   s.townEventCycle={seed,serial,nextAt:s.time};
 }
 
@@ -45,7 +45,7 @@ test('saved shuffled sets include all four events with no duplicates at the boun
 test('one natural cycle is varied, private, free, and saves its place without stacking encounters',()=>{
   let s=developed();s.gold=7000;advanceTownEventCycle(s,()=>.67);
   s.time=s.townEventCycle.nextAt;
-  for(let i=0;i<4;i++){
+  for(let i=0;i<roundKinds(s).length;i++){
     const serial=s.townEventCycle.serial, want=townEventKind(s.townEventCycle.seed,serial);
     advanceTownEventCycle(s);
     if(s.townEventCycle.serial===serial){s.time=s.townEventCycle.nextAt+.01;advanceTownEventCycle(s);}

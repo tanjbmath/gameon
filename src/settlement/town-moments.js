@@ -4,8 +4,21 @@ import {makeNavigation} from './layout.js';
 export const townMoments=Object.freeze({
   fiddler:Object.freeze({window:50,scene:15}),
   star:Object.freeze({window:32,scene:4}),
+  // Crossings are spectacle: nothing to tap, nothing to claim, nothing kept.
+  carpet:Object.freeze({window:18,crossing:'carpet'}),
+  car:Object.freeze({window:18,crossing:'car'}),
 });
+export const momentKinds=Object.freeze(Object.keys(townMoments));
+// A crossing clears the tallest building in the game with room to spare; the
+// view adds the terrain under each point.
+export const crossingClearance=9;
+export const crossingSeconds=15;
 export const owlcrestSky=Object.freeze({x:sectors.education.badge[0],z:sectors.education.badge[1]});
+const mix=value=>{
+  value=Math.imul(value^(value>>>16),0x45d9f3b);
+  value=Math.imul(value^(value>>>16),0x45d9f3b);
+  return (value^(value>>>16))>>>0;
+};
 const legacyCheckpointSpan=325;
 const kindAt=ordinal=> ordinal%2 ? 'star' : 'fiddler';
 
@@ -13,17 +26,22 @@ export function restoreTownMoment(raw,time){
   if(!raw||!Number.isInteger(raw.ordinal)||raw.ordinal<0||raw.ordinal>1e7
     ||!Number.isFinite(raw.nextAt)||raw.nextAt<0||raw.nextAt>time+legacyCheckpointSpan)return null;
   const {ordinal,nextAt,startedAt,invitedAt}=raw;
-  if(startedAt==null)return {ordinal,nextAt,startedAt:null,invitedAt:null};
+  // Saves written before the crossings existed carry no kind; theirs is the
+  // ordinal's kind, exactly as before.
+  const kind=raw.kind==null?kindAt(ordinal):raw.kind;
+  if(!Object.hasOwn(townMoments,kind))return null;
+  if(startedAt==null)return {kind,ordinal,nextAt,startedAt:null,invitedAt:null};
   if(!Number.isFinite(startedAt)||startedAt<nextAt||startedAt>time)return null;
-  const {window}=townMoments[kindAt(ordinal)];
+  const {window}=townMoments[kind];
   if(invitedAt!=null&&(!Number.isFinite(invitedAt)||invitedAt<startedAt||invitedAt>time||invitedAt>=startedAt+window))return null;
-  return {ordinal,nextAt,startedAt,invitedAt:invitedAt??null};
+  return {kind,ordinal,nextAt,startedAt,invitedAt:invitedAt??null};
 }
 
 export function activeTownMoment(state){
   const active=state.townMoment;
   if(active?.startedAt==null)return null;
-  const kind=kindAt(active.ordinal), spec=townMoments[kind];
+  const kind=active.kind??kindAt(active.ordinal), spec=townMoments[kind];
+  if(!spec)return null;
   const end=kind==='star'||active.invitedAt==null?active.startedAt+spec.window:active.invitedAt+spec.scene;
   return state.time<end ? {...active,kind} : null;
 }
@@ -37,7 +55,7 @@ export function inviteTownMoment(state,kind,startedAt){
 
 export function startTownMoment(state,kind,round){
   const ordinal=round*2+(kind==='star'?1:0);
-  state.townMoment={ordinal,nextAt:state.time,startedAt:state.time,invitedAt:null};
+  state.townMoment={kind,ordinal,nextAt:state.time,startedAt:state.time,invitedAt:null};
 }
 
 // The fiddler's usual ground, by Lantern Green. Tried first so a small town keeps
@@ -95,4 +113,35 @@ export function fiddlerPose(path,visit,time){
   const progress=Math.min(1,legTime/walking), amount=fromA?progress:1-progress;
   return {x:a.x+(b.x-a.x)*amount,z:a.z+(b.z-a.z)*amount,moving,
     facing:!moving?.43:Math.atan2(b.x-a.x,b.z-a.z)+(fromA?0:Math.PI)};
+}
+
+// A crossing is a straight line from outside one edge of the built town to
+// outside the opposite edge. Direction, height and timing come from the moment
+// itself, so a save always produces the same crossing and a test can assert it.
+export function crossingFor(event,state){
+  const spec=event&&townMoments[event.kind];
+  if(!spec?.crossing)return null;
+  const poses=state.buildings??[];
+  if(!poses.length)return null;
+  let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;
+  for(const pose of poses){
+    if(!Number.isFinite(pose.x)||!Number.isFinite(pose.z))continue;
+    left=Math.min(left,pose.x);right=Math.max(right,pose.x);
+    top=Math.min(top,pose.z);bottom=Math.max(bottom,pose.z);
+  }
+  if(!Number.isFinite(left))return null;
+  const centre={x:(left+right)/2,z:(top+bottom)/2};
+  const span=Math.max(right-left,bottom-top,12)+14;
+  const turn=mix((Math.round((event.startedAt??0)*1000)^Math.imul((event.ordinal??0)+1,0x9e3779b1))>>>0)%8;
+  const angle=turn*Math.PI/4;
+  const dx=Math.cos(angle),dz=Math.sin(angle);
+  const half=span/2;
+  return {
+    kind:spec.crossing,
+    from:{x:centre.x-dx*half,z:centre.z-dz*half},
+    to:{x:centre.x+dx*half,z:centre.z+dz*half},
+    angle:Math.atan2(dx,dz),
+    clearance:crossingClearance,
+    seconds:crossingSeconds,
+  };
 }
