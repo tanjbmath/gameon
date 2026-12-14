@@ -1,7 +1,3 @@
-// VISUAL PREVIEW ONLY. Hand-placed coordinates, so no test may assert that a
-// full town fits because of this file; that is asserted in
-// test/district-capacity.test.js against the game's own placement search.
-//
 // Reproducible capacity fixture: all current civic sites, including the
 // optional Modern projects that remain visible in Space. Not a save import.
 import {snapshot} from '../modern/fixture.js';

@@ -5,11 +5,6 @@ import {districtModernProgress,eraPath,spaceReadiness} from '../../src/settlemen
 import {newCow} from '../../src/settlement/husbandry.js';
 import {marketCapacity,requestCollection,stockMarket} from '../../src/settlement/trade.js';
 
-// VISUAL PREVIEW ONLY. This town is hand-placed so it looks the way it looks;
-// do not assert capacity, placement validity or "everything fits" against it,
-// because that measures these coordinates rather than the game. Capacity is
-// asserted on the game's own placement path in test/district-capacity.test.js.
-//
 // Reproducible full-town fixture. The starting field was moved in this
 // fixture only to make room for every agricultural development at once.
 const placements=[
@@ -53,25 +48,14 @@ const placements=[
   ["restGarden","healthcare",22.9,42.6,0],
   ["apothecary","healthcare",18.7,30.2,0],
   ["careSpring","healthcare",6.7,29.4,0],
-  // New kinds sit in each district's first reserve lot, which is a legal
-  // clearing of its own, so the base plots stay exactly as they were.
-  ["limekiln","industry",-41,14.5,0.15,1],
-  ["washhouse","residential",10.8,-50.2,0.15,1],
-  ["dairy","agriculture",-14.8,29.4,0.15,1],
-  ["puppetTheatre","entertainment",36.7,30.1,0.15,1],
-  ["weatherStation","education",21.7,-50.2,0.15,1],
-  ["countingHouse","commerce",59.2,-18.2,0.15,1],
-  ["reedbeds","environment",48.7,29.25,0.15,1],
-  ["firstAid","healthcare",21.4,50.4,0.15,1],
 ];
 function town() {
   const state=newSettlement();
-  for(const [kind,sector,x,z,angle,reserve] of placements){
+  for(const [kind,sector,x,z,angle] of placements){
     if(kind==='field')Object.assign(state.buildings.find(p=>p.id==='barley'),{x,z,angle});
-    else state.buildings.push({id:'demo-'+kind,kind,sector,x,z,angle,...(reserve?{reserve}:{}),finish:state.buildings.length%6});
-    if(reserve)state.reserveTiers[sector]=Math.max(state.reserveTiers[sector]??0,reserve);
+    else state.buildings.push({id:'demo-'+kind,kind,sector,x,z,angle,finish:state.buildings.length%6});
   }
-  if(state.buildings.length!==56)throw Error('Preview does not contain the full 56-site set');
+  if(state.buildings.length!==48)throw Error('Preview does not contain the full 48-site set');
   for(const p of state.buildings){p.era=industrialEra;p.level=3;}
   for(const d of Object.values(state.districts)){d.level=9;d.activity=100;}
   state.cow=newCow();

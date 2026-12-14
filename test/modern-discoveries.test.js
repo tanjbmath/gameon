@@ -58,7 +58,7 @@ test('a mature town can build each unique Civic discovery on Easy with an unluck
     fund(state,sector);
     assert.equal(build(state,sector,0,`guaranteed-${sector}`),null,'Replay never grants another project');
   }
-  assert.equal(state.buildings.length,64);
+  assert.equal(state.buildings.length,56);
   const decoded=decodeScene(publicScene(state,createCitizens(state,()=>.27),true));
   assert.equal(decoded.state.buildings.filter(p=>Object.hasOwn(modernDiscoveries,p.kind)).length,8);
   const corrupt=structuredClone(state);
@@ -73,10 +73,8 @@ test('a full core district opens the next reserve for an eligible discovery',()=
   const job=build(state,'industry',.999);
   assert.equal(job.upgrade,false);
   assert.equal(job.pose.kind,'solarWorkshop');
-  // The district catalogue now holds five kinds plus its starter, so the plots
-  // and the first clearing are taken and the civic project opens the next one.
-  assert.equal(job.pose.reserve,2);
-  assert.equal(state.reserveTiers.industry,2);
+  assert.equal(job.pose.reserve,1);
+  assert.equal(state.reserveTiers.industry,1);
   assert.ok(!state.discoveries.includes('solarWorkshop'),'Only completion records the discovery');
 });
 
@@ -90,7 +88,5 @@ test('the second wave appears later without requiring a lucky first-wave discove
   const spare=state.buildings.find(p=>p.kind==='tradeStall');
   spare.era='modern';
   for(const p of state.buildings)if(['cottageRed','roseCottage','well','guestHouse'].includes(p.kind))p.era='industrial';
-  // The guarantee exists to stop a luck wall, so a bigger catalogue reaching
-  // the 24-kind threshold sooner is the guarantee working, not pacing drifting.
-  assert.deepEqual(modernDiscoveryProgress(state,advancedSector),{kind:'verticalFarm',guaranteed:true});
+  assert.deepEqual(modernDiscoveryProgress(state,advancedSector),{kind:'verticalFarm',guaranteed:false});
 });

@@ -33,10 +33,10 @@ test('36 distinct finished ordinary Modern sites, including three per district, 
   assert.equal(townSpaceProgress(state).ready,false);
   assert.equal(districtSpaceProgress(state,'education').ready,false);
   assert.equal(townSpaceProgress(state).goals[1].current,7);
-  assert.equal(townSpaceProgress(state).goals[0].current,52);
+  assert.equal(townSpaceProgress(state).goals[0].current,45);
 });
 
-test('normal quizzes convert all 56 sites in place, starting with Owlcrest and counting only completed work',()=>{
+test('normal quizzes convert all 48 sites in place, starting with Owlcrest and counting only completed work',()=>{
   let state=snapshot('modern');
   const before=Object.fromEntries(state.buildings.map(p=>[p.id,[p.kind,p.sector,p.x,p.z,p.angle,p.level]]));
   assert.equal(districtSpaceProgress(state,'education').first.kind,'school');
@@ -63,18 +63,18 @@ test('normal quizzes convert all 56 sites in place, starting with Owlcrest and c
     assert.equal(districtModernProgress(state,id).first,undefined);
     assert.ok(districtSpaceProgress(state,id).sites.every(p=>p.era===spaceEra));
   }
-  assert.equal(state.buildings.length,56);
+  assert.equal(state.buildings.length,48);
   for(const p of state.buildings){
     assert.deepEqual([p.kind,p.sector,p.x,p.z,p.angle],before[p.id].slice(0,5));
     assert.ok(p.level>before[p.id][5]);
     assert.equal(eraModel(p),'space/'+p.kind);
   }
   assert.equal(state.jobs.length,0);
-  assert.equal(load(state).buildings.filter(p=>p.era===spaceEra).length,56);
+  assert.equal(load(state).buildings.filter(p=>p.era===spaceEra).length,48);
   assert.ok(railServiceOpen(state));
   assert.ok(modernDiscoveryProgress(state,'education')?.kind);
   const visit=decodeScene(publicScene(state,createCitizens(state,()=>.3),true));
-  assert.equal(visit?.state.buildings.filter(p=>p.era===spaceEra).length,56);
+  assert.equal(visit?.state.buildings.filter(p=>p.era===spaceEra).length,48);
 });
 
 test('Space stations work while earlier services, natural events, and Modern progress remain intact',()=>{

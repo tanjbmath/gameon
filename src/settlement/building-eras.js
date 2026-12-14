@@ -35,15 +35,12 @@ const industrialModels = {
   readingRoom:'villa', owlArchive:'academy', mapmakersTower:'institute',
   tradersHall:'hotel', weighHouse:'warehouse', rangersLodge:'cottage',
   clinic:'clinic', apothecary:'storefront', birchInfirmary:'clinic', recoveryLodge:'hotel',
-  limekiln:'foundry', washhouse:'storefront', dairy:'warehouse', weatherStation:'institute',
-  countingHouse:'storefront', firstAid:'clinic',
 };
 const industrialOpenSites = {
   field:'field', secondField:'field', pasture:'pasture', orchard:'orchard', lanternPost:'lamp', smithYard:'smith',
   camp:'bandstand', market:'booth', festivalTent:'bandstand', storyPavilion:'bandstand',
   tradeStall:'market', greenMarket:'market', exchange:'market',
   nursery:'glasshouse', gardenGate:'gate', restGarden:'garden',
-  puppetTheatre:'bandstand', reedbeds:'garden',
 };
 const industrialNames = {
   joinery:'Timberworks Steam Sawmill', workshop:'Timber Dispatch Depot', sawmill:'Alder Timber Works',
@@ -55,9 +52,6 @@ const industrialNames = {
   school:'Owlcrest Technical School', studyTower:'Owlcrest Survey Institute', mapmakersTower:'Mapmakers’ Survey Institute',
   exchange:'Coppercross Freight Exchange', nursery:'Fernbank Glasshouse', gardenGate:'Fernbank Iron Gate',
   clinic:'Willowrest District Clinic', birchInfirmary:'Birch District Infirmary',
-  limekiln:'Flintfield Lime Works', washhouse:'Hearthside Steam Laundry', dairy:'Sunmeadow Creamery',
-  puppetTheatre:'Lantern Variety Stage', weatherStation:'Owlcrest Signal Station',
-  countingHouse:'Coppercross Counting House', reedbeds:'Fernbank Filter Beds', firstAid:'Willowrest Aid Post',
 };
 export const hasIndustrialModel = kind => Object.hasOwn(industrialModels,kind) || Object.hasOwn(industrialOpenSites,kind);
 export const industrialOpenSite = pose => pose.era === industrialEra ? industrialOpenSites[pose.kind] : undefined;
@@ -91,8 +85,6 @@ const medievalModels = {
   tradersHall:'Inn', weighHouse:'House_4', exchange:'MarketStand_1',
   nursery:'gardenGazebo', gardenGate:'WallEntranceBricks', rangersLodge:'House_1',
   restGarden:'stonePath', clinic:'House_2', apothecary:'House_3', birchInfirmary:'House_4', recoveryLodge:'Inn',
-  limekiln:'SmallSquareTower', washhouse:'House_3', dairy:'Stable', puppetTheatre:'MarketStand_2',
-  weatherStation:'PointyTower', countingHouse:'House_4', reedbeds:'gardenGazebo', firstAid:'House_1',
 };
 
 export const hasMedievalModel = kind => Object.hasOwn(medievalModels,kind);

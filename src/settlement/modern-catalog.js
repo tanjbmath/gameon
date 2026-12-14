@@ -40,12 +40,4 @@ export const modernSupport = {
   careSpring: ['Willowrest Hydration Pavilion', 'spring', '#98cbbc', '#559f99'],
   birchInfirmary: ['Birch Urgent Care', 'urgent', '#f1a085', '#659b9a'],
   recoveryLodge: ['Meadow Rehabilitation Centre', 'rehab', '#b9ca92', '#76a694'],
-  limekiln: ['Flintfield Heat Store', 'kiln', '#e9a469', '#4d7f7d'],
-  washhouse: ['Hearthside Steam Laundry', 'washhouse', '#e7c48d', '#4f8d8a'],
-  dairy: ['Sunmeadow Creamery', 'dairy', '#eecf8e', '#5c8f7b'],
-  puppetTheatre: ['Lantern Puppet Playhouse', 'puppet', '#e58ea3', '#7a5f9b'],
-  weatherStation: ['Owlcrest Weather Station', 'weather', '#a9c7e6', '#54788f'],
-  countingHouse: ['Coppercross Counting House', 'counting', '#e8b878', '#5b7492'],
-  reedbeds: ['Fernbank Filter Gardens', 'reedbed', '#a8cb8c', '#4f8b83'],
-  firstAid: ['Willowrest First-Aid Post', 'firstAid', '#f0b489', '#5b8f8b'],
 };

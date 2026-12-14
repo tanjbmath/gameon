@@ -15,9 +15,7 @@ function fill(state){while(state.trade.stock.length<marketCapacity(state))assert
 
 test('horse transport changes only future shipments, preserves cargo and settles payment once',()=>{
   const state=newSettlement();
-  // .5 lands on the rarest commerce development, which is the weigh house,
-  // whichever position the catalogue now gives it.
-  finish(state,lesson(state,'commerce','weigh',()=>.5));
+  finish(state,lesson(state,'commerce','weigh',()=>.999));
   assert.equal(lesson(state,'commerce','recruit').type,'recruitment');
   finish(state,lesson(state,'commerce','third'));
   fill(state);advanceTrade(state,.1);

@@ -30,9 +30,9 @@ test('each district has two optional landmarks; difficulty and mastery improve t
 test('a fully developed Space town can build all 16 with ordinary Easy quizzes, preserving usual routes and save/visit formats',()=>{
   const state=spaceSnapshot('landmarks');
   const ordinary=state.buildings.filter(spaceSite), rare=state.buildings.filter(spaceLandmark);
-  assert.equal(ordinary.length,56);
+  assert.equal(ordinary.length,48);
   assert.equal(rare.length,16);
-  assert.equal(townSpaceProgress(state).goals[0].current,56);
+  assert.equal(townSpaceProgress(state).goals[0].current,48);
   for(const p of rare){
     assert.equal(placementProblem(p,state.buildings,state.ownedPlots),'',p.kind);
     assert.ok(landmarkRoadClear(p,state.ownedPlots),p.kind);

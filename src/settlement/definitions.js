@@ -10,52 +10,52 @@ export const sectors = {
     bounds: [-21, -2.2, -26.5, -2.55], badge: [-14, -12],
     plots: [[-6, -12], [-17.5, -6], [-17.4, -13.4], [-7.1, -7.6], [-12, -13.8], [-5.08, -8.4]],
     extraPlots: [[-8,-22.2],[-16.3,-22.6],[-17.3,-15.8]],
-    developments: ['sawmill', 'forge', 'mine', 'brassForge', 'limekiln'], mature: 'joinery',
+    developments: ['sawmill', 'forge', 'mine', 'brassForge'], mature: 'joinery',
   },
   residential: {
     name: 'Hearthside', short: 'Homes', currency: 'Community', icon: 'home', color: '#eac480',
     bounds: [2.2, 26.5, -22.5, -2.55], badge: [9.8, -13.8],
     plots: [[14.6, -12.8], [17.3, -6.3], [4.8, -13.2], [11.7, -5.8], [18, -13.4]],
     extraPlots: [[21.2, -17.8], [10.8, -18.4]],
-    developments: ['cottageRed', 'cottageBlue', 'well', 'roseCottage', 'washhouse'], mature: 'guestHouse',
+    developments: ['cottageRed', 'cottageBlue', 'well', 'roseCottage'], mature: 'guestHouse',
   },
   agriculture: {
     name: 'Sunmeadow', short: 'Farms', currency: 'Growth', icon: 'wheat', color: '#c5da84',
     bounds: [-21, -2.2, 2.55, 22.5], badge: [-13, 4],
     plots: [[-5.6, 12.5], [-16.6, 12.9], [-17.7, 6.3], [-10.5, 13.8], [-4.8, 6]],
     extraPlots: [[-15.5, 18.4], [-7.2, 18.5]],
-    developments: ['mill', 'secondField', 'farmWell', 'cloverMill', 'dairy'], mature: 'granary',
+    developments: ['mill', 'secondField', 'farmWell', 'cloverMill'], mature: 'granary',
   },
   entertainment: {
     name: 'Lantern Green', short: 'Recreation', currency: 'Joy', icon: 'music', color: '#e9b0c9',
     bounds: [2.2, 26.5, 2.55, 22.5], badge: [13.5, 4.2],
     plots: [[5.6, 11], [15.5, 12.3], [16.4, 6.8], [7, 5.6], [10.5, 13.7]],
     extraPlots: [[21.3, 14], [11.5, 18.6]],
-    developments: ['market', 'festivalTent', 'lodge', 'hearthHall', 'puppetTheatre'], mature: 'storyPavilion',
+    developments: ['market', 'festivalTent', 'lodge', 'hearthHall'], mature: 'storyPavilion',
   },
   education: {
     name: 'Owlcrest', short: 'Education & research', currency: 'Knowledge', icon: 'guide', color: '#b6cfef',
     bounds: [2.2, 26.5, -45, -27.2], badge: [12, -33.5], supply: [17, -24.6],
     plots: [[19.5, -35.8], [7, -39.8], [12.4, -42], [22, -41.3]],
-    extraPlots: [[10.1, -32.7], [23.1, -30.6]], developments: ['studyTower', 'readingRoom', 'school', 'owlArchive', 'weatherStation'], mature: 'mapmakersTower',
+    extraPlots: [[10.1, -32.7], [23.1, -30.6]], developments: ['studyTower', 'readingRoom', 'school', 'owlArchive'], mature: 'mapmakersTower',
   },
   commerce: {
     name: 'Coppercross', short: 'Commerce', currency: 'Commerce', icon: 'shop', color: '#f2c486',
     bounds: [31.1, 53.5, -22.5, -2.55], badge: [39.2, -11.3], supply: [40, -1.5],
     plots: [[46.2, -8.5], [46.3, -16.3], [36, -16.7], [50, -13]],
-    extraPlots: [[50, -6], [41.4, -19]], developments: ['greenMarket', 'tradersHall', 'tradeStall', 'weighHouse', 'countingHouse'], mature: 'exchange',
+    extraPlots: [[50, -6], [41.4, -19]], developments: ['greenMarket', 'tradersHall', 'tradeStall', 'weighHouse'], mature: 'exchange',
   },
   environment: {
     name: 'Fernbank', short: 'Environment', currency: 'Nature', icon: 'sprout', color: '#a7d7a5',
     bounds: [31.1, 53.5, 2.55, 22.5], badge: [38.8, 7.25], supply: [40, 1.5],
     plots: [[46, 9.3], [38, 17.3], [47.5, 18.1], [34.6, 10.3]],
-    extraPlots: [[49.7, 6.4], [48, 13.2]], developments: ['greenWell', 'rangersLodge', 'nursery', 'gardenGate', 'reedbeds'], mature: 'orchard',
+    extraPlots: [[49.7, 6.4], [48, 13.2]], developments: ['greenWell', 'rangersLodge', 'nursery', 'gardenGate'], mature: 'orchard',
   },
   healthcare: {
     name: 'Willowrest', short: 'Healthcare', currency: 'Care', icon: 'care', color: '#d4d6a7',
     bounds: [2.3, 26.5, 27.4, 45.5], badge: [10.2, 31.9], supply: [1.9, 29.5],
     plots: [[7.7, 37.7], [18.8, 32.4], [19.7, 39.1], [9.3, 42.4]],
-    extraPlots: [[22.9, 42.6], [23.3, 34.6]], developments: ['apothecary', 'restGarden', 'careSpring', 'birchInfirmary', 'firstAid'], mature: 'recoveryLodge',
+    extraPlots: [[22.9, 42.6], [23.3, 34.6]], developments: ['apothecary', 'restGarden', 'careSpring', 'birchInfirmary'], mature: 'recoveryLodge',
   },
 };
 
@@ -133,14 +133,6 @@ export const buildings = {
   weighHouse: { name: 'Coppercross Weigh House', model: 'weighHouse', size: 5.85, width: 5.6, depth: 5.5, style: 'work', indoor: true },
   gardenGate: { name: 'Fernbank Garden Gate', model: 'gardenGate', size: 4.7, width: 5.0, depth: 2.9, style: 'frame' },
   birchInfirmary: { name: 'Birch Infirmary', model: 'birchInfirmary', size: 5.05, width: 4.55, depth: 4.55, style: 'frame', indoor: true },
-  limekiln: { name: 'Flintfield Limekiln', model: 'forge', size: 5.3, width: 4.7, depth: 4.4, style: 'work', indoor: true },
-  washhouse: { name: 'Hearthside Washhouse', model: 'well', size: 5.0, width: 4.3, depth: 4.4, style: 'frame', indoor: true },
-  dairy: { name: 'Sunmeadow Dairy', model: 'granary', size: 5.6, width: 5.0, depth: 4.7, style: 'work', indoor: true },
-  puppetTheatre: { name: 'Lantern Puppet Theatre', model: 'market', size: 5.2, width: 4.8, depth: 4.3, style: 'fair' },
-  weatherStation: { name: 'Owlcrest Weather Station', model: 'studyTower', size: 5.0, width: 4.4, depth: 4.2, style: 'work' },
-  countingHouse: { name: 'Coppercross Counting House', model: 'weighHouse', size: 5.3, width: 4.4, depth: 4.3, style: 'work', indoor: true },
-  reedbeds: { name: 'Fernbank Reed Beds', model: 'well', size: 5.6, width: 5.6, depth: 4.6, style: 'field' },
-  firstAid: { name: 'Willowrest First-Aid Post', model: 'clinic', size: 4.7, width: 4.2, depth: 4.0, style: 'frame', indoor: true },
   trailStone: { name: 'Trailkeepers’ Waystone', model: 'tent', size: 4.75, width: 5.35, depth: 4.55, style: 'fair' },
   irrigationWheel: { name: 'Sunmeadow Waterwheel', model: 'irrigationWheel', size: 6.1, width: 5.95, depth: 5.95, style: 'frame' },
   moonbellHall: { name: 'Moonbell Hall', model: 'moonbellHall', size: 7.65, width: 6.6, depth: 6.35, style: 'frame' },
@@ -226,10 +218,7 @@ export const tuning = {
   rewardRarity: {
     // Ordered catalogue slots: two common, one uncommon, one rare; township
     // landmark is also rare, but still requires its existing milestone.
-    // Indexed by catalogue position. The fifth slot holds the later-added kind
-    // per district, which sits at the uncommon tier so it does not crowd the
-    // common picks; the original four keep their tiers exactly.
-    developmentTiers: [0,0,1,2,1],
+    developmentTiers: [0,0,1,2],
     matureTier: 2,
     baseWeights: [1,.55,.18],
     difficultyBoost: { easy:.7, medium:1.6, hard:3.2 },

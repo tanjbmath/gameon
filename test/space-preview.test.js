@@ -25,7 +25,7 @@ test('Space preview fits eight distinct district concepts on their existing plot
   assert.equal(JSON.stringify(town),before);
 });
 
-test('the expanded Space preview replaces all 56 ordinary Modern footprints with distinct geometry',()=>{
+test('the expanded Space preview replaces all 48 ordinary Modern footprints with distinct geometry',()=>{
   const town=snapshot('modern'), observed=new Set(), shapes=new Set();
   const before=JSON.stringify(town);
   for(const pose of town.buildings){
@@ -45,8 +45,8 @@ test('the expanded Space preview replaces all 56 ordinary Modern footprints with
     assert.ok(draws<=5 && total<22_000,pose.kind);
     shapes.add(key.join('/'));
   }
-  assert.equal(observed.size,56);
-  assert.equal(shapes.size,56);
+  assert.equal(observed.size,48);
+  assert.equal(shapes.size,48);
   assert.deepEqual([...observed].sort(),Object.keys(spaceSites).sort());
   assert.equal(JSON.stringify(town),before);
 });
