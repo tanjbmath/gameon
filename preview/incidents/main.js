@@ -42,6 +42,14 @@ const {state, startedAt} = incidentFixture(kind, Number(params.get('elapsed') ??
 // Any season in one page load, so four seasons can be reviewed without playing
 // for a fortnight.
 if (params.has('season')) state.season = params.get('season');
+// The reserve fixture has none of the town's own planted trees, so blossom on that
+// second tree system cannot be reviewed without planting some. Fully grown, so a
+// review frame is not also a growth test.
+if (params.has('trees')) {
+  const spots=[[-4,4],[6,6],[-8,-2],[10,-4],[2,12],[-12,8],[14,2],[-2,-6]];
+  const count=Number(params.get('trees'))||spots.length;
+  state.townTrees=spots.slice(0,count).map(([x,z],i)=>({x,z,at:state.time-60,shape:i%3}));
+}
 // A comparison frame: same clock, same light, incident already over. Diffing this
 // against the live frame isolates the incident's own pixels instead of measuring
 // the day moving under it.

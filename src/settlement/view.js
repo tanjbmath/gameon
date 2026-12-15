@@ -235,6 +235,33 @@ export async function createSettlementView(container, state, village, {showPlaye
     blossomMesh.visible=false;
     scene.add(blossomMesh);
   }
+  // The town's own trees are separate objects rather than instances, so the
+  // instanced blossom above never reaches them. Each grown tree carries its own
+  // clusters, in the tree's own space, so they follow it as it grows and turn with
+  // it. Same rule as the instances: one colour per tree, from the tree's position.
+  function attachBlossom(item, tree){
+    const asset=assets[treeModel(tree.shape)];
+    if(!asset)return;
+    const base=item.userData.baseScale||item.scale.x||1;
+    const crownY=asset.size.y*.62;
+    const radius=Math.max(asset.size.x,asset.size.z)*.42;
+    const shade=blossomShades[Math.abs(Math.round(tree.x*7.3+tree.z*11.7))%blossomShades.length];
+    const material=new THREE.MeshStandardMaterial({color:shade,roughness:.94,metalness:0});
+    const group=new THREE.Group();
+    const size=Math.min(radius*.22,.42/base);
+    for(let k=0;k<16;k++){
+      const turn=k*2.39996+tree.x*.7+tree.z*.31;
+      const lift=.18+.82*((k+.5)/16);
+      const ring=Math.sqrt(Math.max(0,1-lift*lift));
+      const blob=new THREE.Mesh(blossomGeometry,material);
+      blob.position.set(Math.cos(turn)*ring*radius, crownY+lift*radius*.86, Math.sin(turn)*ring*radius);
+      blob.scale.setScalar(size);
+      group.add(blob);
+    }
+    group.visible=false;
+    item.add(group);
+    item.userData.blossom=group;
+  }
   buildBlossom();
   const deadBatches=[];
   const recordDeadTrees=mesh=>deadBatches.push(mesh);
@@ -267,7 +294,9 @@ export async function createSettlementView(container, state, village, {showPlaye
   }
   function dressBareTrees(on){
     bareTrees=on;
-    if(blossomMesh)blossomMesh.visible=!on&&seasonOf(state)==='spring';
+    const blossoming=!on&&seasonOf(state)==='spring';
+    if(blossomMesh)blossomMesh.visible=blossoming;
+    for(const [,item] of grownTrees)if(item.userData.blossom)item.userData.blossom.visible=blossoming;
     for(const {mesh} of treeBatches)mesh.visible=!on;
     for(const mesh of deadBatches)mesh.visible=on;
     // The town's own planted trees are separate objects rather than instances, so
@@ -342,7 +371,7 @@ export async function createSettlementView(container, state, village, {showPlaye
       const key=tree.x+','+tree.z+','+tree.at;keys.add(key);
       let item=grownTrees.get(key);
       if(!item){item=object(treeModel(tree.shape),2.65,scene,tree.x,tree.z,elevation(tree.x,tree.z),tree.x*1.18);
-        grownTrees.set(key,item);item.userData.baseScale=item.scale.x;shadowDirty=true;}
+        grownTrees.set(key,item);item.userData.baseScale=item.scale.x;attachBlossom(item,tree);shadowDirty=true;}
       const fraction=reduceMotion.matches?1:clamp((state.time-tree.at)/treeGrowthSeconds,0,1);
       const scale=item.userData.baseScale*(.29+.71*fraction);
       if(Math.abs(item.scale.x-scale)>.001){item.scale.setScalar(scale);if(dt)shadowDirty=true;}
