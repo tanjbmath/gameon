@@ -50,6 +50,18 @@ export const townIncidents = {
     title: 'Bee swarm', message: 'A swarm has settled on the green. A keeper is coaxing it into a skep.',
     recovery: 'The swarm is going into the skep. Herb gardens and rangers give bees somewhere better to settle.',
   },
+  // Frost on the homes, not on the fields. Every incident owns a sector, because
+  // readiness is per district and two incidents in one district would make an
+  // upgrade change the risk of a thing it has nothing to do with. Hearthside is
+  // the sector no incident had, and frost on cottages is what a cold snap looks
+  // like from the street. The colour is almost white rather than the blue a frost
+  // reads as, because value is what carries at 60 px.
+  coldSnap: {
+    site: 'home-east', sector: 'residential', duration: 44, icon: 'waves', chance: .05, severity:1.05,
+    support: ['well','washhouse'], cost: {gold:24,resource:20},
+    title: 'Cold snap', message: 'Frost is settling over Hearthside. Neighbours are bringing in fuel and covering what they can.',
+    recovery: 'The frost is lifting. A well and a washhouse help the homes through a cold night.',
+  },
   accident: {
     site: 'coppercross-market', sector: 'commerce', duration: 40, icon: 'storage', chance: .06, severity:.75,
     support: ['tradersHall','weighHouse','exchange'], cost: {gold:18,resource:0},

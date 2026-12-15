@@ -3,13 +3,16 @@ import { elevation, randomSource } from './landscape.js';
 import { activeTownIncident } from './town-incidents.js';
 import { incidentWorkerPose, planIncidentWorkers } from './town-incident-workers.js';
 
-const effects = {
+export const effects = {
   fire: { color:'#5d544b', count:24, spread:1.25, height:4.8, drift:2.15, cycle:3.5 },
   drought: { color:'#debc78', count:24, spread:4.5, height:.69, drift:4, cycle:3 },
   storm: { color:'#b4e3ff', count:42, spread:6.8, height:6.5, drift:1.5, cycle:1.11 },
+  // Frost: fewer, slower, rounder, and it falls. Snow that drifted upward would
+  // read as dust, which is the dry spell's weather, not this one.
+  coldSnap: { color:'#eef6fb', count:30, spread:4.2, height:2.4, drift:.55, cycle:5.4, falling:true },
 };
 const watering = { color:'#b4e3ff', count:12, spread:2.4, height:.65, drift:.5, cycle:1.2 };
-const props = {
+export const props = {
   outbreak: [['crate',.66,0,0,0],['mug',.22,.75,.1,0],['crate',.55,1,.5,.2]],
   drought: [['bucket',.66,0,0,0],['bucket',.51,.75,.16,0]],
   fire: [['bucket',.64,-.7,.36,0],['bucket',.56,.85,-.18,.16]],
@@ -18,6 +21,8 @@ const props = {
   // The skep the keeper is working the swarm into, set beside the cloud so the
   // two read together from the game camera.
   bees: [['bucket',.52,1.15,.2,0],['bucket',.44,1.55,-.35,.4]],
+  // Sacks laid over the rows: what a farmer actually does about frost.
+  coldSnap: [['sack',.62,0,0,0],['sack',.54,.92,.34,.24],['sack',.5,-.86,.3,-.3]],
 };
 
 function makeFlames(group) {
@@ -316,7 +321,8 @@ export function createTownIncidentScene(scene, object, makeWorker, dressWorker, 
     }
     pool.count = effect?.count ?? 0;
     if (!effect) return;
-    const falling = kind==='storm' || effect===watering;
+    // A spec says whether its weather falls; the kind name is not the fact.
+    const falling = effect===watering || Boolean(effects[kind]?.falling);
     for (let i=0;i<effect.count;i++) {
       const [rx,rz,offset] = seeds[i];
       const t = (motion/effect.cycle+offset)%1;
