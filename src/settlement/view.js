@@ -86,8 +86,11 @@ const tentPalettes = {
   nursery: ['#bfdc99','#b4dca9','#d1e5ad'],
 };
 
-export async function createSettlementView(container, state, village, {showPlayerAvatar=true,onWorldSound,onWorldSoundTrack,showReview=false,trafficPreview=null}={}) {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+export async function createSettlementView(container, state, village, {showPlayerAvatar=true,onWorldSound,onWorldSoundTrack,showReview=false,trafficPreview=null,keepFrame=false}={}) {
+  // keepFrame keeps the drawing buffer after a frame composites, which is what lets
+  // a preview page read back the pixels it just drew. Off by default: the game
+  // never reads its own frames.
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: keepFrame });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
@@ -194,8 +197,23 @@ export async function createSettlementView(container, state, village, {showPlaye
     if(bare.length)addInstances(group,bare,assets,recordDeadTrees);
     scene.add(group);
   }
-  let bareTrees=null;
+  let bareTrees=null, coldBark=null;
   const bareTwins=new Map();
+  // The dead tree model is a warm orange-brown, which is an autumn colour. A cold
+  // snap gives it a bark colour of its own rather than leaving it to argue with
+  // the light: grey-brown, so the trees follow the weather instead of contradicting
+  // it. Only the dead trees the incident brought are touched; building art is not.
+  function dressColdBark(on){
+    if(on===coldBark)return;
+    coldBark=on;
+    const bark=coldBarkColor;
+    for(const mesh of deadBatches){
+      if(!mesh.instanceColor)continue;
+      const count=mesh.count;
+      for(let i=0;i<count;i++)mesh.setColorAt(i,on?bark:white);
+      mesh.instanceColor.needsUpdate=true;
+    }
+  }
   function dressBareTrees(on){
     bareTrees=on;
     for(const {mesh} of treeBatches)mesh.visible=!on;
@@ -1739,7 +1757,8 @@ export async function createSettlementView(container, state, village, {showPlaye
   // Weather is carried by the ground and the light, not by a coloured object
   // sitting in a normal scene. The tint goes on the ground and the ambient first;
   // the trees follow it because they are lit by the same light.
-  const coldGround = new THREE.Color('#aebfc9'), coldSun = new THREE.Color('#dbe6f6'), coldSky = new THREE.Color('#8fa4b6');
+  const coldGround = new THREE.Color('#8b9a9e'), coldSun = new THREE.Color('#cfdcee'), coldSky = new THREE.Color('#7d93a8');
+  const coldBarkColor = new THREE.Color('#8d8177');
   const white = new THREE.Color('#ffffff');
   const groundMaterial = scene.children.find(item => item.isMesh && item.material?.vertexColors)?.material ?? null;
   const sunDay = new THREE.Color('#ffe0a0'), sunNight = new THREE.Color('#c9d9fe');
@@ -1913,7 +1932,8 @@ export async function createSettlementView(container, state, village, {showPlaye
     hemi.intensity = 1.52 + daylight * .66;
     const cold = Boolean(activeTownIncident(state)?.spec?.cold);
     if (groundMaterial) groundMaterial.color.copy(cold ? coldGround : white);
-    if (cold) { sky.lerp(coldSky, .42); sun.color.lerp(coldSun, .55); hemi.intensity *= .86; }
+    if (cold) { sky.lerp(coldSky, .55); sun.color.lerp(coldSun, .7); hemi.intensity *= .78; }
+    dressColdBark(cold);
     water.time.value = baseTime;
     water.light.value = .64 + daylight * .36;
     const medievalDistricts = new Set(state.buildings.filter(eraModel).map(pose=>pose.sector));

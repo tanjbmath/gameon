@@ -1,7 +1,7 @@
 import {incidentFixture} from './fixture.js';
 import {createSettlementView} from '../../src/settlement/view.js';
 import {createCitizens} from '../../src/settlement/citizens.js';
-import {townIncidents} from '../../src/settlement/town-incidents.js';
+import {townIncidents, activeTownIncident} from '../../src/settlement/town-incidents.js';
 
 const params = new URLSearchParams(location.search), capture = params.has('capture');
 if (capture) document.documentElement.dataset.capture = '';
@@ -26,6 +26,10 @@ const {state, startedAt} = incidentFixture(kind, Number(params.get('elapsed') ??
 // against the live frame isolates the incident's own pixels instead of measuring
 // the day moving under it.
 if (params.has('off')) state.incidents.active.startedAt = state.time - spec.duration - 1;
+// Move the incident forward in its own timeline without moving the clock, so a
+// difference between two frames is the incident's own motion and not the sun
+// crossing the sky.
+if (params.has('shift')) state.incidents.active.startedAt -= Number(params.get('shift'));
 const site = state.buildings.find(pose => pose.id === spec.site) ?? {x:0, z:0};
 const village = createCitizens(state, () => .27);
 const view = await createSettlementView(document.getElementById('world'), state, village, {showReview:true, keepFrame:true});
@@ -51,6 +55,8 @@ function survey() {
     world:[+site.x.toFixed(2), +site.z.toFixed(2)],
     screen:[Math.round(at.x), Math.round(at.y)], inFrame:inside(at),
     heightPixels:Math.round(at.y - top.y), elapsed:state.time - startedAt,
+    activeNow:Boolean(activeTownIncident(state)), specBare:activeTownIncident(state)?.spec?.bare ?? null,
+    activeRaw:state.incidents?.active?.kind ?? null,
   };
 }
 
@@ -104,7 +110,7 @@ if (params.has('measure')) {
   // Render both frames with no time step. A stepped render advances the whole
   // town between the two frames, and then the diff measures the town moving
   // rather than the incident.
-  const still = () => { view.invalidate(); view.render(0); };
+  const still = () => { view.invalidate(); view.render(.0001); };
   still();
   const live = grab();
   const firstBare = Boolean(document.querySelector('#world canvas'));
