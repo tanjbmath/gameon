@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {makeCareStation, makeFieldCareGround, makeSkep, makeWorkshopRecovery} from './incident-props.js';
-import { seasonLook } from './seasons.js';
+import { seasonVisual } from './seasonal-canopy.js';
 import { elevation, randomSource } from './landscape.js';
 import { activeTownIncident, incidentTiming } from './town-incidents.js';
 import { localLaneNetwork } from './local-lanes.js';
@@ -213,11 +213,11 @@ export const particleHeight = (effect,phase) => .12 + (effect.falling ? 1-phase 
 // its own snow above the season and melts it back to that baseline. A snowfall fills the season's ground in
 // while it runs and melts back to the season rather than to bare grass.
 export function snowCoverScale({seasonSnow = false, kind = null, recovering = false, elapsed = 0, duration = 0} = {}) {
-  const season = seasonSnow ? 1 : 0;
+  const season = THREE.MathUtils.clamp(Number(seasonSnow),0,1);
   const span = Math.max(.001, duration);
   const melted = recoveryProgress(elapsed,span);
   if (kind === 'coldSnap') {
-    const fresh = seasonSnow ? .09 : 1;
+    const fresh = THREE.MathUtils.lerp(1,.09,season);
     return season + fresh * (recovering ? 1-melted : THREE.MathUtils.clamp(elapsed/(span*.34),0,1));
   }
   if (kind === 'snowfall') {
@@ -437,7 +437,7 @@ export function createTownIncidentScene(scene, object, makeWorker, dressWorker, 
     if (sprays.count) sprays.instanceMatrix.needsUpdate = true;
   }
 
-  return (state, getPlacements, layout, medievalDistricts, dt) => {
+  return (state, getPlacements, layout, medievalDistricts, dt,snowBaseline=seasonVisual(state).snow)=>{
     const incident = activeTownIncident(state);
     group.visible = Boolean(incident);
     // Snow belongs to the season as well as to the cold snap, so it is drawn
@@ -473,18 +473,19 @@ export function createTownIncidentScene(scene, object, makeWorker, dressWorker, 
       townFall.count = count;
     }
     const snowKind = weatherKind === 'coldSnap';
-    const seasonSnow = Boolean(seasonLook(state).snow);
-    const snowing = !(terrainSnow && seasonSnow) && (seasonSnow || snowKind || weatherKind === 'snowfall');
+    const seasonSnow = snowBaseline;
+    const grow = snowCoverScale({
+      seasonSnow, kind: weatherKind,
+      recovering: Boolean(incident?.recovering),
+      elapsed: incident?.elapsed ?? 0,
+      duration: incident?.spec?.duration ?? 0,
+    });
+    // Tiny patches at the very start/end aren't visible, so skip their draws.
+    const snowing = !(terrainSnow && seasonSnow) && grow>.012;
     snowGroup.visible = snowing;
     if (snowing) {
       dressSnow(snowKind ? incident.site : null, state);
-      const grow = snowCoverScale({
-        seasonSnow, kind: weatherKind,
-        recovering: Boolean(incident?.recovering),
-        elapsed: incident?.elapsed ?? 0,
-        duration: incident?.spec?.duration ?? 0,
-      });
-      for (const mesh of snowGroup.children) mesh.scale.setScalar(Math.max(.001, mesh.userData.radius * grow));
+      for (const mesh of snowGroup.children) mesh.scale.setScalar(mesh.userData.radius * grow);
     }
     if (!incident) {
       updateWorkers(null,state,getPlacements,layout,medievalDistricts,dt);

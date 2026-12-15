@@ -1,5 +1,7 @@
 import {createFlowerWorld} from './flower-world.js';
-import { seasonLook, seasonOf } from './seasons.js';
+import { lookForSeason } from './seasons.js';
+import { canopyAt, canopyDuration, isDeciduous, seasonVisual, treeSeasonKey } from './seasonal-canopy.js';
+import { createSeasonalTreeMaterials } from './seasonal-tree-material.js';
 import { blossomShades, clustersFor, clusterSizeFor, orphanClusters, planBlossom, shadeFor } from './blossom.js';
 import {activeTownIncident} from './town-incidents.js';
 import {droughtCropHealth} from './incident-recovery.js';
@@ -93,7 +95,7 @@ const tentPalettes = {
   nursery: ['#bfdc99','#b4dca9','#d1e5ad'],
 };
 
-export async function createSettlementView(container, state, village, {showPlayerAvatar=true,onWorldSound,onWorldSoundTrack,showReview=false,trafficPreview=null,keepFrame=false,cameraHeadroom=0,dressGround,groundReviewTint}={}) {
+export async function createSettlementView(container, state, village, {showPlayerAvatar=true,onWorldSound,onWorldSoundTrack,showReview=false,trafficPreview=null,keepFrame=false,cameraHeadroom=0,dressGround,groundReviewTint,settledSeason=false}={}) {
   // keepFrame keeps the drawing buffer after a frame composites, which is what lets
   // a preview page read back the pixels it just drew. Off by default: the game
   // never reads its own frames.
@@ -178,8 +180,11 @@ export async function createSettlementView(container, state, village, {showPlaye
   const assets = Object.fromEntries(await Promise.all([...names].map(async name =>
     [name, prepareAsset(await loader.loadAsync(URLs[name]))])));
   const laneScenery=new Map(), staticScenery=[], treeBatches=[];
+  const seasonal=createSeasonalTreeMaterials();
   function recordSceneryTrees(mesh,objects){
-    treeBatches.push({mesh,objects,hidden:new Map()});
+    const name=objects[0].name, bare=name==='deadTree';
+    const style=bare||isDeciduous(name)?seasonal.tree(mesh,bare,objects.map(p=>treeSeasonKey(p.x,p.z))):null;
+    treeBatches.push({mesh,objects,hidden:new Map(),style,bare});
   }
   for(const item of decor){
     if(onFreightRightOfWay(item))continue;
@@ -189,11 +194,6 @@ export async function createSettlementView(container, state, village, {showPlaye
     if(!laneScenery.has(key))laneScenery.set(key,{lanes,reserve,decor:[],group:new THREE.Group()});
     laneScenery.get(key).decor.push(item);
   }
-  // A bare town is the same trees in a different season, not a different set: each
-  // dead tree is placed by the same code, from the same decor item, at the same
-  // position, rotation and size. Nothing is scaled or moved, so nothing pops when
-  // the season turns; the two sets simply trade places.
-  const treeNames=new Set(['pine','treeSmall','treeLarge']);
   // Spring is blossom on the trees that are already here rather than new tree art:
   // pale clusters sitting on the crown surface, and the colour is a property of the
   // tree, picked from the tree's own position, so a street is one species at
@@ -245,8 +245,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     const largest=Math.max(asset.size.x,asset.size.y,asset.size.z);
     return {y:asset.bounds.min.y+asset.size.y*.62, r:Math.max(asset.size.x,asset.size.z)*.42, largest, floor:asset.bounds.min.y};
   }
-  // Blossom belongs to the countryside rather than to the town: every scenery tree
-  // flowers in spring and none of the town's own trees do, planted or otherwise.
+  // Blossom belongs to deciduous scenery crowns, not conifers or planted saplings.
   //
   // Clusters sit on the tree's own geometry rather than on a sphere guessed from its
   // bounding box. A sphere at 0.62 of the model's height is wider than a pine's
@@ -307,8 +306,11 @@ export async function createSettlementView(container, state, village, {showPlaye
   // building, and that is the second way blossom outlived its tree.
   function drawnTrees(){
     const drawn=new Set();
-    for(const {mesh,objects} of treeBatches){
-      let node=mesh, visible=true;
+    for(const {mesh,objects,bare} of treeBatches){
+      if(bare)continue;
+      // Seasonal masks change later. The scene hierarchy still says if a
+      // lane/reserve or the freight right-of-way has hidden these crowns.
+      let node=mesh.parent??null, visible=true;
       while(node){ if(node.visible===false){visible=false;break;} node=node.parent; }
       if(!visible)continue;
       for(const item of objects)drawn.add(item);
@@ -320,13 +322,17 @@ export async function createSettlementView(container, state, village, {showPlaye
   function buildBlossom(){
     refreshHiddenTrees();
     const drawn=drawnTrees();
-    const candidates=decor.filter(item=>treeNames.has(item.name)&&crownOf(item.name));
+    const candidates=decor.filter(item=>isDeciduous(item.name)&&crownOf(item.name));
     const plan=planBlossom(candidates,{
       pointsFor:item=>crownPointsOf(item.name),
       radiusFor:item=>{const c=crownOf(item.name);return c.r*(item.size/c.largest);},
       hidden:hiddenTrees, drawn,
     });
-    if(blossomMesh){scene.remove(blossomMesh);blossomMesh.dispose();blossomMesh=null;}
+    for(const mesh of [blossomMesh,blossomFlowers])if(mesh){
+      scene.remove(mesh);mesh.material.dispose();mesh.dispose();
+      // Keep the vertex/index buffers belonging to the shared base geometry.
+    }
+    blossomMesh=blossomFlowers=null;
     blossomAudit={clusters:0,orphans:orphanClusters(plan,drawn),trees:plan.length,
       undrawn:candidates.filter(item=>!drawn.has(item)).length};
     blossomPlanSnapshot=plan;
@@ -337,7 +343,6 @@ export async function createSettlementView(container, state, village, {showPlaye
     for(const entry of plan)entry.near=near(entry);
     const flowerCount=plan.filter(near).reduce((sum,entry)=>sum+entry.points.length,0);
     const dotCount=plan.filter(entry=>!near(entry)).reduce((sum,entry)=>sum+entry.points.length,0);
-    if(blossomFlowers){scene.remove(blossomFlowers);blossomFlowers.dispose();blossomFlowers=null;}
     if(flowerCount){
       blossomFlowers=new THREE.InstancedMesh(flowerMeshGeometry,blossomMaterial,flowerCount);
       blossomFlowers.frustumCulled=false;
@@ -348,35 +353,39 @@ export async function createSettlementView(container, state, village, {showPlaye
     blossomMesh=new THREE.InstancedMesh(blossomGeometry,blossomMaterial,Math.max(1,capacity));
     blossomMesh.frustumCulled=false;
     const dummy=new THREE.Object3D(), tint=new THREE.Color();
+    const dotKeys=[], flowerKeys=[];
     let i=0, f=0;
     for(const entry of plan){
       const item=entry.item, asset=assets[item.name], crown=crownOf(item.name);
       const scale=item.size/crown.largest;
       const shade=entry.shade, seed=entry.seed;
       const ground=elevation(item.x,item.z);
+      const sine=Math.sin(item.rotation), cosine=Math.cos(item.rotation);
+      const phaseKey=treeSeasonKey(item.x,item.z);
       for(const point of entry.points){
-        dummy.position.set(
-          item.x+(point.x-asset.center.x)*scale,
-          ground+(point.y-asset.bounds.min.y)*scale,
-          item.z+(point.z-asset.center.z)*scale);
+        const u=(point.x-asset.center.x)*scale,v=(point.z-asset.center.z)*scale;
+        dummy.position.set(item.x+u*cosine+v*sine,
+          ground+(point.y-asset.bounds.min.y)*scale,item.z-u*sine+v*cosine);
         dummy.rotation.set(0,seed%628/100,0);
         if(entry.near){
           dummy.scale.setScalar(entry.size*1.5);
           dummy.updateMatrix();
           blossomFlowers.setMatrixAt(f,dummy.matrix);
           blossomFlowers.setColorAt(f,tint.set(shade));
+          flowerKeys.push(phaseKey);
           f++;
         }else{
           dummy.scale.setScalar(entry.size);
           dummy.updateMatrix();
           blossomMesh.setMatrixAt(i,dummy.matrix);
           blossomMesh.setColorAt(i,tint.set(shade));
+          dotKeys.push(phaseKey);
           i++;
         }
       }
     }
-    blossomMesh.count=i;
-    if(blossomFlowers)blossomFlowers.count=f;
+    blossomMesh.count=i; seasonal.flowers(blossomMesh,dotKeys);
+    if(blossomFlowers){blossomFlowers.count=f;seasonal.flowers(blossomFlowers,flowerKeys);}
     blossomAudit.clusters=i+f;
     blossomAudit.flowers=f;
     blossomAudit.dots=i;
@@ -386,58 +395,79 @@ export async function createSettlementView(container, state, village, {showPlaye
     blossomMesh.visible=false;
     scene.add(blossomMesh);
   }
-  buildBlossom();
-  const deadBatches=[];
-  const recordDeadTrees=mesh=>deadBatches.push(mesh);
-  const bareOf=items=>items.filter(item=>treeNames.has(item.name)).map(item=>({...item,name:'deadTree'}));
-  addInstances(scene,staticScenery,assets,recordSceneryTrees);
-  const bareStatic=bareOf(staticScenery);
-  if(bareStatic.length)addInstances(scene,bareStatic,assets,recordDeadTrees);
-  for(const {group,decor:items} of laneScenery.values()) {
+  // Use the same footprint mask and lane group for both versions of a
+  // deciduous tree. Keep pines year-round, including the distant treeline.
+  function addSeasonalScenery(group,items){
     addInstances(group,items,assets,recordSceneryTrees);
-    const bare=bareOf(items);
-    if(bare.length)addInstances(group,bare,assets,recordDeadTrees);
+    const bare=items.filter(item=>isDeciduous(item.name)).map(item=>({...item,name:'deadTree'}));
+    if(bare.length)addInstances(group,bare,assets,recordSceneryTrees);
+  }
+  addSeasonalScenery(scene,staticScenery);
+  for(const {group,decor:items} of laneScenery.values()){
+    addSeasonalScenery(group,items);
     scene.add(group);
   }
-  let bareTrees=null, coldBark=null;
-  const bareTwins=new Map();
-  // The dead tree model is a warm orange-brown, which is an autumn colour. A cold
-  // snap gives it a bark colour of its own rather than leaving it to argue with
-  // the light: grey-brown, so the trees follow the weather instead of contradicting
-  // it. Only the dead trees the incident brought are touched; building art is not.
-  function dressColdBark(on){
-    if(on===coldBark)return;
-    coldBark=on;
-    const bark=coldBarkColor;
-    for(const mesh of deadBatches){
-      if(!mesh.instanceColor)continue;
-      const count=mesh.count;
-      for(let i=0;i<count;i++)mesh.setColorAt(i,on?bark:white);
-      mesh.instanceColor.needsUpdate=true;
+  const bareTwins=new Map(), plantedStyles=new Map();
+  function plantedStyle(group,bare,key){
+    const parts=[];
+    group.traverse(mesh=>{if(mesh.isMesh)parts.push(seasonal.tree(mesh,bare,[key]));});
+    plantedStyles.set(group,parts);
+  }
+  function releaseTree(group){
+    for(const style of plantedStyles.get(group)??[])style.dispose();
+    plantedStyles.delete(group);
+    scene.remove(group);
+  }
+  function dressSeasonTrees(profile){
+    seasonal.update(profile);
+    const {season,age,storm}=profile;
+    const autumn=season==='autumn', spring=season==='spring';
+    const mayLose=(autumn&&age>12)||season==='winter'||(spring&&age<canopyDuration)||storm>0;
+    const mayKeep=season!=='winter'&&(!autumn||age<canopyDuration)&&(!spring||age>4)&&storm<1;
+    const transitional=mayLose&&mayKeep;
+    showSeasonBlossom(profile);
+    for(const {mesh,style,bare} of treeBatches)if(style){
+      mesh.visible=bare?mayLose:mayKeep;
+      // Outside a transition the leafy trees use the usual shader, and bare
+      // trees only need the bark's colour. The shadow map uses the same mask
+      // during a fade instead of leaving the ghost of a full leafy canopy.
+      if(mesh.visible)style.apply(transitional,bare||transitional||(autumn&&age>1));
+    }
+    for(const [id,item] of grownTrees){
+      if(!item.userData.seasonName)continue;
+      const twin=dressGrowingTree(item,bareTwins.get(id),profile);
+      if(twin)bareTwins.set(id,twin);
+    }
+    for(const [key,twin] of bareTwins)if(!grownTrees.has(key)){
+      releaseTree(twin);bareTwins.delete(key);
     }
   }
-  function dressBareTrees(on){
-    bareTrees=on;
-    const blooming=!on&&seasonOf(state)==='spring';
-    if(blossomMesh)blossomMesh.visible=blooming;
-    if(blossomFlowers)blossomFlowers.visible=blooming;
-    for(const {mesh} of treeBatches)mesh.visible=!on;
-    for(const mesh of deadBatches)mesh.visible=on;
-    // The town's own planted trees are separate objects rather than instances, so
-    // each gets a dead twin at its own position, rotation and current scale.
-    for(const [key,item] of grownTrees){
-      item.visible=!on;
-      let twin=bareTwins.get(key);
-      if(!twin){
-        twin=object('deadTree',2.65,scene,item.position.x,item.position.z,item.position.y,item.position.x*1.18);
-        bareTwins.set(key,twin);
-      }
-      twin.visible=on;
-      twin.position.copy(item.position);
-      twin.rotation.copy(item.rotation);
-      twin.scale.copy(item.scale);
+  function showSeasonBlossom(profile){
+    if(blossomMesh)blossomMesh.visible=profile.blossoms>0&&profile.age>=18&&profile.storm<1;
+    if(blossomFlowers)blossomFlowers.visible=Boolean(blossomMesh?.visible);
+  }
+  function dressGrowingTree(item,twin,profile,shown=true){
+    const {seasonName,seasonKey,baseScale,modelSize}=item.userData;
+    const stage=canopyAt(profile,seasonKey,seasonName);
+    const partial=stage.leaves>0&&stage.leaves<1;
+    item.visible=shown&&stage.leaves>0;
+    if(item.visible)for(const style of plantedStyles.get(item))style.apply(partial,partial||stage.colour>0);
+    if(shown&&!twin&&stage.leaves<1){
+      twin=object('deadTree',modelSize,scene);
+      twin.userData.baseScale=twin.scale.x;
+      plantedStyle(twin,true,seasonKey);
     }
-    for(const [key,twin] of bareTwins)if(!grownTrees.has(key)){scene.remove(twin);bareTwins.delete(key);}
+    if(twin){
+      twin.visible=shown&&stage.leaves<1;
+      if(twin.visible){
+        twin.position.copy(item.position);
+        twin.rotation.copy(item.rotation);
+        // Match growth by fraction, since the two GLBs have different scales.
+        twin.scale.setScalar(twin.userData.baseScale*item.scale.x/baseScale);
+        for(const style of plantedStyles.get(twin))style.apply(partial,true);
+      }
+    }
+    return twin;
   }
   let sceneryPlots=null, preparedReserves=null;
   function syncLaneScenery(paused){
@@ -456,7 +486,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     return true;
   }
   const railScenery=new THREE.Group();
-  addInstances(railScenery,decor.filter(onFreightRightOfWay),assets);
+  addSeasonalScenery(railScenery,decor.filter(onFreightRightOfWay));
   scene.add(railScenery);
   const sceneryOccluders = scene.children.filter(item => item.isInstancedMesh && item.castShadow);
 
@@ -500,13 +530,22 @@ export async function createSettlementView(container, state, village, {showPlaye
     for(const tree of state.townTrees??[]){
       const key=tree.x+','+tree.z+','+tree.at;keys.add(key);
       let item=grownTrees.get(key);
-      if(!item){item=object(treeModel(tree.shape),2.65,scene,tree.x,tree.z,elevation(tree.x,tree.z),tree.x*1.18);
-        grownTrees.set(key,item);item.userData.baseScale=item.scale.x;shadowDirty=true;}
+      if(!item){
+        const name=treeModel(tree.shape);
+        item=object(name,2.65,scene,tree.x,tree.z,elevation(tree.x,tree.z),tree.x*1.18);
+        grownTrees.set(key,item);item.userData.baseScale=item.scale.x;shadowDirty=true;
+        if(isDeciduous(name)){
+          item.userData.modelSize=2.65;
+          item.userData.seasonName=name;
+          const phaseKey=item.userData.seasonKey=treeSeasonKey(tree.x,tree.z);
+          plantedStyle(item,false,phaseKey);
+        }
+      }
       const fraction=reduceMotion.matches?1:clamp((state.time-tree.at)/treeGrowthSeconds,0,1);
       const scale=item.userData.baseScale*(.29+.71*fraction);
       if(Math.abs(item.scale.x-scale)>.001){item.scale.setScalar(scale);if(dt)shadowDirty=true;}
     }
-    for(const [key,item] of grownTrees)if(!keys.has(key)){scene.remove(item);grownTrees.delete(key);shadowDirty=true;}
+    for(const [key,item] of grownTrees)if(!keys.has(key)){releaseTree(item);grownTrees.delete(key);shadowDirty=true;}
     const fern=village.people.find(p=>p.id==='fern');
     const spot=fern?.treeSite?.point;
     plantingSoil.visible=Boolean(spot&&['treeDig','treeSet','treeWater'].includes(fern.phase));
@@ -569,7 +608,7 @@ export async function createSettlementView(container, state, village, {showPlaye
   }
 
   const freightCue=createMomentCue();
-  function renderTrade(dt) {
+  function renderTrade(dt,seasonalView) {
     const { stock,cart } = state.trade;
     const railOpen = railServiceOpen(state) || Boolean(cart?.rail);
     const operating = marketOpen(state);
@@ -584,6 +623,8 @@ export async function createSettlementView(container, state, village, {showPlaye
     const showScenery = !railway || !railOpen;
     if (railScenery.visible!==showScenery) {
       railScenery.visible=showScenery;
+      buildBlossom();
+      showSeasonBlossom(seasonalView);
       shadowDirty=true;
     }
     const crew = railway?.render(cart,state.time,operating);
@@ -635,6 +676,10 @@ export async function createSettlementView(container, state, village, {showPlaye
   const tree = object('treeLarge',6.75,scene);
   const treeScale = tree.scale.x;
   setPosition(tree, { ...workSites.chop, angle: -.34 });
+  Object.assign(tree.userData,{seasonName:'treeLarge',seasonKey:treeSeasonKey(tree.position.x,tree.position.z),
+    baseScale:treeScale,modelSize:6.75});
+  plantedStyle(tree,false,tree.userData.seasonKey);
+  let workTreeTwin;
   const stump = object('stump',1.08,scene);
   setPosition(stump, workSites.chop);
   const ore = object('rockTall',2.35,scene);
@@ -2040,8 +2085,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     if (!tints.has(hex)) tints.set(hex, new THREE.Color(hex));
     return tints.get(hex);
   };
-  const coldBarkColor = new THREE.Color('#8d8177');
-  const white = new THREE.Color('#ffffff');
+  const white = new THREE.Color('#ffffff'), groundBase=new THREE.Color(), sunBase=new THREE.Color(), skyBase=new THREE.Color();
   const groundMaterial = scene.children.find(item => item.isMesh && item.material?.vertexColors)?.material ?? null;
   const sunDay = new THREE.Color('#ffe0a0'), sunNight = new THREE.Color('#c9d9fe');
   const skyDay = new THREE.Color('#b8cfae'), skyNight = new THREE.Color('#4d6385');
@@ -2208,8 +2252,9 @@ export async function createSettlementView(container, state, village, {showPlaye
     renderTownTrees(dt);
     flowersView.sync(dt,reduceMotion.matches);
     if(syncLaneScenery(!dt))shadowDirty=true;
-    // The season is the baseline and the incident is weather on top of it.
-    dressBareTrees(Boolean(seasonLook(state).bare || activeTownIncident(state)?.spec?.bare));
+    const shownIncident=activeTownIncident(state);
+    const seasonalView=seasonVisual(state,shownIncident,settledSeason);
+    dressSeasonTrees(seasonalView);
     if(roads.sync(state,!reduceMotion.matches)){shadowDirty=true;roadTask=pavingScene(state);}
     syncRoadCrew(dt);
     if(doorstepLanes.sync(state,!reduceMotion.matches,incidentLayout+":"+state.ownedPlots.join(",")+":"+JSON.stringify(state.reserveTiers??{}),!dt))shadowDirty=true;
@@ -2233,36 +2278,34 @@ export async function createSettlementView(container, state, village, {showPlaye
     const day = Math.cos((baseTime / tuning.dayLength - .19) * Math.PI * 2);
     const daylight = THREE.MathUtils.smoothstep(day,-.68,.2);
     sky.copy(skyNight).lerp(skyDay, daylight);
-    scene.fog.color.copy(sky);
     sun.color.copy(sunNight).lerp(sunDay,daylight);
     sun.intensity = .66 + daylight * 1.48;
     hemi.intensity = 1.52 + daylight * .66;
-    // The season sets the tint and the incident adds to it. A season with a look of
-    // its own (autumn's warm ground, winter's cold one) is applied first; an
-    // incident that wants cold weather gets the cold palette even in summer.
-    const look = seasonLook(state);
-    const shownIncident = activeTownIncident(state);
-    const incidentCold = Boolean(shownIncident?.spec?.cold);
-    const cold = Boolean(look.cold || incidentCold);
-    const groundTint = groundReviewTint ? tintOf(groundReviewTint) : look.ground ? tintOf(look.ground) : (incidentCold ? coldGround : null);
-    const sunTint = look.sun ? tintOf(look.sun) : (incidentCold ? coldSun : null);
-    const skyTint = look.sky ? tintOf(look.sky) : (incidentCold ? coldSky : null);
-    if (groundMaterial) groundMaterial.color.copy(groundTint ?? white);
-    if (skyTint) sky.lerp(skyTint, .55);
-    if (sunTint) sun.color.lerp(sunTint, .7);
-    // A season may also lift the sun: spring's light comes from higher up, which is
-    // a tint's only way to read as a season rather than as a filter.
-    sun.position.y = 61 * (1 + (look.lift ?? 0));
-    if (cold) hemi.intensity *= .78;
-    dressColdBark(cold);
+    const {from,to,blend,cold,frost}=seasonalView;
+    const previous=lookForSeason(from), current=lookForSeason(to);
+    const skyTint=(look)=>look.sky?tintOf(look.sky):skyBase;
+    const sunTint=(look)=>look.sun?tintOf(look.sun):sunBase;
+    const groundTint=(look)=>look.ground?tintOf(look.ground):white;
+    // Mix the resolved looks rather than blending toward the new one for
+    // a single frame. A season label can change without a lighting flash.
+    skyBase.copy(sky);sunBase.copy(sun.color);
+    sky.copy(skyTint(previous)).lerp(skyTint(current),blend).lerp(coldSky,frost*.55)
+      .lerp(skyBase,.45);
+    sun.color.copy(sunTint(previous)).lerp(sunTint(current),blend).lerp(coldSun,frost*.55)
+      .lerp(sunBase,.30);
+    scene.fog.color.copy(sky);
+    if(groundMaterial)groundMaterial.color.copy(groundReviewTint?tintOf(groundReviewTint)
+      :groundBase.copy(groundTint(previous)).lerp(groundTint(current),blend).lerp(coldGround,frost*.55));
+    sun.position.y = 61*(1+THREE.MathUtils.lerp(previous.lift??0,current.lift??0,blend));
+    hemi.intensity *= 1-Math.max(cold,frost)*.22;
     water.time.value = baseTime;
     water.light.value = .64 + daylight * .36;
     const medievalDistricts = new Set(state.buildings.filter(eraModel).map(pose=>pose.sector));
     if (state.trade.cart) dressMedieval(carter,medievalDistricts);
-    renderTrade(dt);
+    renderTrade(dt,seasonalView);
     renderCow(dt);
     renderRoamingAnimals(dt);
-    renderIncident(state,incidentPlacements,incidentLayout,medievalDistricts,dt);
+    renderIncident(state,incidentPlacements,incidentLayout,medievalDistricts,dt,seasonalView.snow);
     renderBarrow(dt);
     if(state.cropField) for(const name of [...carrotModels,'carrotHarvest']) wantExtra(name);
     const flutter = Math.sin(baseTime * 12) * .062 + Math.sin(baseTime * 6) * .085;
@@ -2414,11 +2457,11 @@ export async function createSettlementView(container, state, village, {showPlaye
     lastEffect = effects;
     const cutter = village.people[0], miner = village.people[1];
     const regrowth = state.felledAt == null ? 1 : clamp((baseTime - state.felledAt - 5) / 5,.06,1);
-    tree.visible = regrowth > .1;
     tree.scale.setScalar(treeScale * regrowth);
     stump.visible = regrowth < .36;
     const strike = cutter.phase === 'work' && cutter.elapsed % 1.35;
     tree.rotation.z = strike ? Math.exp(-Math.abs(strike - .71) * 13) * Math.sin(strike * 33) * .1 : 0;
+    workTreeTwin=dressGrowingTree(tree,workTreeTwin,seasonalView,regrowth>.1);
     const tap = miner.phase === 'work' && miner.elapsed % 1.35;
     ore.rotation.z = tap ? Math.exp(-Math.abs(tap - .71) * 14) * Math.sin(tap * 37) * .16 : 0;
     for (const [worker, drop, site] of [[cutter,timber,workSites.chop],[miner,stone,workSites.mine]]) {
@@ -2444,7 +2487,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     blossomAudit.triangles=renderer.info.render.triangles;
     // The flower cut is a distance from the camera, so it follows the camera. Rebuilding
     // only when the view has moved a few units keeps it off the per-frame path.
-    if(seasonOf(state)==='spring'&&blossomMesh?.visible
+    if(seasonalView.season==='spring'&&blossomMesh?.visible
       &&(Math.hypot(camera.position.x-blossomCutAt.x,camera.position.z-blossomCutAt.z)>4
         ||Math.abs(pixelsPerUnit()-blossomCutScale)>blossomCutScale*.15)){
       blossomCutAt.set(camera.position.x,0,camera.position.z);
@@ -2517,9 +2560,9 @@ export async function createSettlementView(container, state, village, {showPlaye
     if (!candidates.length) return null;
 
     const occluders = [...sceneryOccluders];
-    for (const group of [railScenery,tree,stump,ore,bridgeDeck,...Array.from(houses.values(),entry=>entry.mesh),
+    for (const group of [railScenery,tree,workTreeTwin,stump,ore,bridgeDeck,...Array.from(houses.values(),entry=>entry.mesh),
       ...Array.from(projects.values(),entry=>entry.mesh)]) {
-      group.traverseVisible(item => { if (item.isMesh) occluders.push(item); });
+      group?.traverseVisible(item => { if (item.isMesh) occluders.push(item); });
     }
     const nearest = meshes => raycast.intersectObjects(meshes,false)[0]?.distance ?? Infinity;
     setRay(x,y);
@@ -2635,7 +2678,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     const bounds=container.getBoundingClientRect();
     setRay(clientX-bounds.left,clientY-bounds.top);
     const candidates=[...houses].filter(([,entry])=>entry.mesh.visible).map(([id,entry])=>({id,mesh:entry.mesh}));
-    const blockers=[...sceneryOccluders,railScenery,tree,stump,ore,bridgeDeck,...Array.from(projects.values(),entry=>entry.mesh)];
+    const blockers=[...sceneryOccluders,railScenery,tree,workTreeTwin,stump,ore,bridgeDeck,...Array.from(projects.values(),entry=>entry.mesh)].filter(Boolean);
     const hit=pickBuilding(raycast,candidates,blockers);
     if(hit)return hit.id?state.buildings.find(pose=>pose.id===hit.id):null;
     // Fields, yards and late-loaded models have selectable open ground inside

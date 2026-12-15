@@ -64,7 +64,7 @@ if (params.has('off')) state.incidents.active = null;
 if (params.has('shift')) state.incidents.active.startedAt -= Number(params.get('shift'));
 const site = state.buildings.find(pose => pose.id === spec.site) ?? {x:0, z:0};
 const village = createCitizens(state, () => .27);
-const view = await createSettlementView(document.getElementById('world'), state, village, {showReview:true, keepFrame:true});
+const view = await createSettlementView(document.getElementById('world'), state, village, {showReview:true, keepFrame:true, settledSeason:params.has("season")});
 view.resetCamera();
 if (params.has('span')) view.lookAt(site.x, site.z, Number(params.get('span')));
 function draw() { view.invalidate(); view.render(.08); }

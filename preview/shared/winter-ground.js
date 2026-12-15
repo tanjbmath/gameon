@@ -34,5 +34,9 @@ export function dressWinterGround(ground) {
 // The alternative winter treatment is for local review only. No gameplay page
 // imports it, and the normal season palette is unchanged in every other season.
 export function winterGroundOptions(state) {
-  return state.season==='winter' ? {dressGround:dressWinterGround, groundReviewTint:'#c5d3dc'} : {};
+  // The era galleries show each season at its settled look, independently of
+  // the fixture's short clock for daytime, reviews and running events.
+  return state.season==='winter'
+    ? {dressGround:dressWinterGround, groundReviewTint:'#c5d3dc', settledSeason:true}
+    : {settledSeason:true};
 }
