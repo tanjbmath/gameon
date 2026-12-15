@@ -3,6 +3,7 @@ import './style.css';
 import { createCitizens } from '../../src/settlement/citizens.js';
 import { bindWorldInput } from '../../src/settlement/input.js';
 import { industrialEra } from '../../src/settlement/building-eras.js';
+import { industrialAssets } from '../../src/settlement/industrial-view.js';
 import { freightRail, sectors } from '../../src/settlement/definitions.js';
 
 
@@ -86,6 +87,15 @@ async function showPreview() {
   });
   setPause();
   focus();
+  if(capture){
+    // Start the view's lazy loads, then wait for the same cached requests before
+    // marking a capture ready. Otherwise a fast screenshot records placeholder art.
+    view.render(0);
+    const assets=new Set(state.buildings.filter(p=>p.era===industrialEra).flatMap(industrialAssets));
+    await Promise.all([...assets].map(name=>view.loadUpgradeAsset(name)));
+    view.invalidate();
+  }
+  previous=performance.now();
   const frame=now=>{
     const dt=paused||capture||document.hidden?0:Math.min(.18,Math.max(0,(now-previous)/1000));
     previous=now;
