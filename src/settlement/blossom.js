@@ -77,10 +77,33 @@ export function planBlossom(items, {pointsFor, radiusFor, hidden = new Set(), dr
       size: clusterSizeFor(radius),
       shade: shadeFor(item),
       seed: seedFor(item),
-      points: pickSpread(points, clustersFor(radius), seedFor(item)),
+      points: scatterFor(points, clustersFor(radius), seedFor(item)),
     });
   }
   return plan;
+}
+
+// A smooth field over the crown, so the density varies organically from one part of a
+// crown to another instead of reading as a tiled pattern. It is smooth rather than
+// random on purpose: a random field at this density gives speckle, and a single dense
+// patch gives the lumping he complained about two passes ago. This varies over roughly
+// a third of a crown, which is the scale at which blossom actually clumps.
+export function densityAt(point, seed) {
+  const phase = seed * .0001;
+  const wave = Math.sin(point.x * 2.1 + phase) * Math.cos(point.z * 1.7 - phase)
+    + .6 * Math.sin(point.y * 2.6 + point.x * .9 + phase);
+  return Math.min(1, Math.max(0, .62 + wave * .3));
+}
+
+// Farthest-point sampling to 1.6 times the target, then thinned by the smooth field.
+// The sample is what keeps any side of a crown from going bare; the thinning is what
+// stops the result reading as a regular grid.
+export function scatterFor(points, count, seed) {
+  if (!points?.length || count < 1) return [];
+  const oversample = pickSpread(points, Math.round(count * 1.6), seed);
+  const kept = oversample.filter(point => densityAt(point, seed) > ((point.x * 31.7 + point.z * 17.3 + seed) % 1));
+  if (kept.length >= Math.max(3, Math.round(count * .6))) return kept;
+  return oversample.slice(0, Math.max(3, Math.round(count * .6)));
 }
 
 // The invariant, as a number: clusters belonging to trees that were not drawn.

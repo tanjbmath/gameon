@@ -193,6 +193,37 @@ export async function createSettlementView(container, state, village, {showPlaye
   // slightly different stages rather than confetti inside one crown.
   const blossomMaterial=new THREE.MeshStandardMaterial({roughness:.94,metalness:0});
   const blossomGeometry=new THREE.SphereGeometry(1,6,4);
+  // The flower itself, for crowns close enough to see one: five flat petals as ten
+  // triangles, instanced like the dots, so a near crown costs one draw call for all
+  // of its flowers rather than one per flower.
+  function flowerGeometry(){
+    const geometry=new THREE.BufferGeometry(), positions=[], indices=[];
+    for(let i=0;i<5;i++){
+      const angle=i/5*Math.PI*2, dirX=Math.cos(angle), dirZ=Math.sin(angle);
+      const sideX=-dirZ, sideZ=dirX, base=positions.length/3;
+      positions.push(0,0,0,
+        dirX*.35+sideX*.30,.10,dirZ*.35+sideZ*.30,
+        dirX*.95,.05,dirZ*.95,
+        dirX*.35-sideX*.30,.10,dirZ*.35-sideZ*.30);
+      indices.push(base,base+1,base+2,base,base+2,base+3);
+    }
+    geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    return geometry;
+  }
+  const flowerMeshGeometry=flowerGeometry();
+  let blossomFlowers=null;
+  // A crown gets the flower model when its blossom is big enough on screen to show a
+  // petal, and keeps the dot below that: the cut is in screen pixels rather than world
+  // distance, so it follows the zoom instead of the camera's position.
+  const flowerPixels=9;
+  const blossomCutAt=new THREE.Vector3(1e9,0,1e9);
+  let blossomCutScale=0;
+  function pixelsPerUnit(){
+    const height=Math.abs(camera.top-camera.bottom)||1;
+    return (renderer.domElement.clientHeight||844)/height;
+  }
   let blossomMesh=null;
   function crownOf(name){
     const asset=assets[name];
@@ -270,7 +301,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     }
     return drawn;
   }
-  let blossomAudit={clusters:0,orphans:0,trees:0,undrawn:0};
+  let blossomAudit={clusters:0,orphans:0,trees:0,undrawn:0,flowers:0,dots:0,calls:0,triangles:0};
   function buildBlossom(){
     refreshHiddenTrees();
     const drawn=drawnTrees();
@@ -284,11 +315,24 @@ export async function createSettlementView(container, state, village, {showPlaye
     blossomAudit={clusters:0,orphans:orphanClusters(plan,drawn),trees:plan.length,
       undrawn:candidates.filter(item=>!drawn.has(item)).length};
     if(!plan.length)return;
-    const capacity=plan.reduce((sum,entry)=>sum+entry.points.length,0);
+    const scale=pixelsPerUnit();
+    blossomCutScale=scale;
+    const near=entry=>entry.radius*scale>=flowerPixels;
+    for(const entry of plan)entry.near=near(entry);
+    const flowerCount=plan.filter(near).reduce((sum,entry)=>sum+entry.points.length,0);
+    const dotCount=plan.filter(entry=>!near(entry)).reduce((sum,entry)=>sum+entry.points.length,0);
+    if(blossomFlowers){scene.remove(blossomFlowers);blossomFlowers.dispose();blossomFlowers=null;}
+    if(flowerCount){
+      blossomFlowers=new THREE.InstancedMesh(flowerMeshGeometry,blossomMaterial,flowerCount);
+      blossomFlowers.frustumCulled=false;
+      blossomFlowers.visible=false;
+      scene.add(blossomFlowers);
+    }
+    const capacity=Math.max(1,dotCount);
     blossomMesh=new THREE.InstancedMesh(blossomGeometry,blossomMaterial,Math.max(1,capacity));
     blossomMesh.frustumCulled=false;
     const dummy=new THREE.Object3D(), tint=new THREE.Color();
-    let i=0;
+    let i=0, f=0;
     for(const entry of plan){
       const item=entry.item, asset=assets[item.name], crown=crownOf(item.name);
       const scale=item.size/crown.largest;
@@ -299,16 +343,27 @@ export async function createSettlementView(container, state, village, {showPlaye
           item.x+(point.x-asset.center.x)*scale,
           ground+(point.y-asset.bounds.min.y)*scale,
           item.z+(point.z-asset.center.z)*scale);
-        dummy.scale.setScalar(entry.size);
         dummy.rotation.set(0,seed%628/100,0);
-        dummy.updateMatrix();
-        blossomMesh.setMatrixAt(i,dummy.matrix);
-        blossomMesh.setColorAt(i,tint.set(shade));
-        i++;
+        if(entry.near){
+          dummy.scale.setScalar(entry.size*1.5);
+          dummy.updateMatrix();
+          blossomFlowers.setMatrixAt(f,dummy.matrix);
+          blossomFlowers.setColorAt(f,tint.set(shade));
+          f++;
+        }else{
+          dummy.scale.setScalar(entry.size);
+          dummy.updateMatrix();
+          blossomMesh.setMatrixAt(i,dummy.matrix);
+          blossomMesh.setColorAt(i,tint.set(shade));
+          i++;
+        }
       }
     }
     blossomMesh.count=i;
-    blossomAudit.clusters=i;
+    if(blossomFlowers)blossomFlowers.count=f;
+    blossomAudit.clusters=i+f;
+    blossomAudit.flowers=f;
+    blossomAudit.dots=i;
     blossomMesh.visible=false;
     scene.add(blossomMesh);
   }
@@ -344,7 +399,9 @@ export async function createSettlementView(container, state, village, {showPlaye
   }
   function dressBareTrees(on){
     bareTrees=on;
-    if(blossomMesh)blossomMesh.visible=!on&&seasonOf(state)==='spring';
+    const blooming=!on&&seasonOf(state)==='spring';
+    if(blossomMesh)blossomMesh.visible=blooming;
+    if(blossomFlowers)blossomFlowers.visible=blooming;
     for(const {mesh} of treeBatches)mesh.visible=!on;
     for(const mesh of deadBatches)mesh.visible=on;
     // The town's own planted trees are separate objects rather than instances, so
@@ -2273,6 +2330,16 @@ export async function createSettlementView(container, state, village, {showPlaye
       shadowsAt = baseTime;
     }
     renderer.render(scene,camera);
+    blossomAudit.calls=renderer.info.render.calls;
+    blossomAudit.triangles=renderer.info.render.triangles;
+    // The flower cut is a distance from the camera, so it follows the camera. Rebuilding
+    // only when the view has moved a few units keeps it off the per-frame path.
+    if(seasonOf(state)==='spring'&&blossomMesh?.visible
+      &&(Math.hypot(camera.position.x-blossomCutAt.x,camera.position.z-blossomCutAt.z)>4
+        ||Math.abs(pixelsPerUnit()-blossomCutScale)>blossomCutScale*.15)){
+      blossomCutAt.set(camera.position.x,0,camera.position.z);
+      buildBlossom();
+    }
   }
   function updateCamera() {
     if (!dirty) return;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {blossomShades, clustersFor, clusterSizeFor, coverageFor, orphanClusters, pickSpread, planBlossom, shadeFor, seedFor} from '../src/settlement/blossom.js';
+import {blossomShades, clustersFor, clusterSizeFor, coverageFor, densityAt, orphanClusters, pickSpread, planBlossom, scatterFor, shadeFor, seedFor} from '../src/settlement/blossom.js';
 
 function point(x, y, z) {
   return {x, y, z, distanceToSquared(other) { return (x - other.x) ** 2 + (y - other.y) ** 2 + (z - other.z) ** 2; }};
@@ -48,6 +48,23 @@ test('the same tree blossoms the same way every time, and neighbours differ', ()
   const shades = new Set([a, c, {x: -4, z: 9}, {x: 18, z: 2}, {x: 6, z: 6}].map(shadeFor));
   assert.ok(shades.size > 1, 'every tree in a town must not be the same colour');
   for (const shade of shades) assert.ok(blossomShades.includes(shade));
+});
+
+test('the scatter is uneven in density but never bare on one side', () => {
+  const points = crown(240, 1);
+  const chosen = scatterFor(points, 60, 4242);
+  const sectors = new Array(8).fill(0);
+  for (const point of chosen) {
+    const turn = Math.atan2(point.z, point.x);
+    sectors[Math.floor(((turn + Math.PI) / (2 * Math.PI)) * 8) % 8]++;
+  }
+  // Uneven means natural variation, not one dense patch and a bare side: every sector
+  // carries something, and the spread between the busiest and the quietest is real.
+  assert.ok(Math.min(...sectors) >= 1, `a sector was bare: ${sectors.join(',')}`);
+  assert.ok(Math.max(...sectors) - Math.min(...sectors) >= 3, `too even: ${sectors.join(',')}`);
+  // And the density field itself varies rather than being a constant.
+  const values = points.map(point => densityAt(point, 4242));
+  assert.ok(Math.max(...values) - Math.min(...values) > .3, 'the field is flat');
 });
 
 test('a cluster is never drawn without its tree', () => {
