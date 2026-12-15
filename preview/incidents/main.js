@@ -55,14 +55,14 @@ function survey() {
 }
 
 const numbers = survey();
-document.getElementById('probe').textContent = JSON.stringify(numbers, null, 1);
+if (!params.has('measure')) document.getElementById('probe').textContent = JSON.stringify(numbers, null, 1);
 document.querySelector('h1').textContent = spec.title;
 document.querySelector('small').textContent =
   `${kind} · ${spec.site} · ${spec.sector} · ${spec.duration}s · ${(state.time - startedAt).toFixed(0)}s in`;
 document.getElementById('status').textContent =
   `site ${numbers.screen} in-frame ${numbers.inFrame} · ${numbers.heightPixels}px tall · frame ${numbers.frame.width}x${numbers.frame.height}`;
 
-if (capture) {
+if (capture && !params.has('measure')) {
   draw();
   const canvas = document.querySelector('#world canvas');
   const still = document.createElement('canvas');
@@ -82,6 +82,70 @@ if (capture) {
   document.getElementById('world').replaceWith(still);
   document.documentElement.dataset.frameReady = '1';
   window.frameReady = true;
+}
+
+// Measure the incident against the same town at the same clock, in one page
+// load. Two captures from two runs cannot be trusted to differ: they have come
+// back pixel-identical before, which turns a measurement into a zero that means
+// nothing. Here the only thing that changes between the two frames is the
+// incident itself.
+if (params.has('measure')) {
+  const grab = () => {
+    const canvas = document.querySelector('#world canvas');
+    const shot = document.createElement('canvas');
+    shot.width = canvas.width; shot.height = canvas.height;
+    const context = shot.getContext('2d');
+    context.drawImage(canvas, 0, 0);
+    return context.getImageData(0, 0, shot.width, shot.height).data;
+  };
+  const linear = c => { c /= 255; return c <= .03928 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; };
+  const luminance = (r, g, b) => .2126 * linear(r) + .7152 * linear(g) + .0722 * linear(b);
+
+  // Render both frames with no time step. A stepped render advances the whole
+  // town between the two frames, and then the diff measures the town moving
+  // rather than the incident.
+  const still = () => { view.invalidate(); view.render(0); };
+  still();
+  const live = grab();
+  state.incidents.active.startedAt = state.time - spec.duration - 1;
+  still();
+  const quiet = grab();
+
+  const changed = [];
+  let grass = 0, samples = 0;
+  for (let i = 0; i < live.length; i += 4) {
+    const dr = Math.abs(live[i] - quiet[i]), dg = Math.abs(live[i + 1] - quiet[i + 1]), db = Math.abs(live[i + 2] - quiet[i + 2]);
+    grass += luminance(quiet[i], quiet[i + 1], quiet[i + 2]);
+    samples++;
+    if (dr + dg + db > 45) {
+      const width = Math.round(Math.sqrt((live.length / 4) / (frame().height / frame().width)));
+      const index = i / 4;
+      changed.push({l: luminance(live[i], live[i + 1], live[i + 2]), x: index % width, y: Math.floor(index / width)});
+    }
+  }
+  changed.sort((a, b) => b.l - a.l);
+  const grassL = grass / samples;
+  const top = changed.slice(0, Math.max(1, Math.floor(changed.length / 10)));
+  const frostL = top.reduce((sum, c) => sum + c.l, 0) / Math.max(1, top.length);
+  const xs = changed.map(c => c.x), ys = changed.map(c => c.y);
+  const canvas = document.querySelector('#world canvas');
+  const result = {
+    frame: frame(), kind,
+    // What the device actually is, stated next to the number: a diff at ratio 1
+    // answers a question about a phone that does not exist.
+    viewport: {cssWidth: frame().width, cssHeight: frame().height,
+      devicePixelRatio: window.devicePixelRatio,
+      bufferWidth: canvas.width, bufferHeight: canvas.height,
+      rendererPixelRatio: +(canvas.width / Math.max(1, canvas.clientWidth)).toFixed(2)},
+    changedPixels: changed.length,
+    box: changed.length ? [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] : null,
+    boxSize: changed.length ? [Math.max(...xs) - Math.min(...xs) + 1, Math.max(...ys) - Math.min(...ys) + 1] : null,
+    grassLuminance: +grassL.toFixed(3), frostLuminance: +frostL.toFixed(3),
+    contrast: +(((Math.max(frostL, grassL) + .05) / (Math.min(frostL, grassL) + .05))).toFixed(2),
+  };
+  document.getElementById('probe').textContent = JSON.stringify(result, null, 1);
+  document.getElementById('status').textContent =
+    `${result.changedPixels}px changed · ${result.boxSize?.[0]}x${result.boxSize?.[1]} · contrast ${result.contrast}:1`;
 }
 
 const kindPicker = document.querySelector('#kind');
