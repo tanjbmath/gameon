@@ -173,7 +173,9 @@ function butterflyWing(side){
 }
 
 function prismFair(root){
-  const spectrum=['#f18b81','#ffc678','#f6df71','#8ddbb4','#7bb7e4','#b898dc'];
+  const spectrum=['#ff6866','#ff9c48','#ffe65c','#65e598','#65c7ff','#ba88ff'];
+  const screenX=.98,screenY=1.37;
+  const rayTargets=spectrum.map((_,i)=>[screenX,screenY+.25-i*.10,.63-i*.214]);
   bake(root,({box,tube,ball,line,face})=>{
     const desk=box(cream,0,.076,0,2.39,.16,1.48);desk.rotation.y=-.08;
     box(teal,-.06,.55,0,1.71,.17,.69);
@@ -196,12 +198,12 @@ function prismFair(root){
     box(plum,-.79,.44,.64,.48,.49,.078);
     tube(wood,-.79,.18,.64,.042,.042,.31,8);
     for(const [i,color] of spectrum.entries()){
-      const z=.532-i*.132,y=.88+i*.033;
-      box(color,.763,y,z,.027,.097,.081);
+      const [x,y,z]=rayTargets[i];
+      box(color,x-.025,y,z,.032,.105,.139).rotation.x=.48;
       ball(color,-1.01+i*.089,.43,.696,.038,.048,.02);
     }
   });
-  const beamShape=new THREE.CylinderGeometry(.027,.038,1,5).translate(0,.5,0);
+  const beamShape=new THREE.CylinderGeometry(.038,.027,1,6).translate(0,.5,0);
   const lightRoot=moveGroup(root,'split white light');
   function beam(c,a,b){
     const dir=new THREE.Vector3(...b).sub(new THREE.Vector3(...a));
@@ -212,11 +214,11 @@ function prismFair(root){
     return mat;
   }
   const white=beam('#fff3bb',[-.455,.91,0],[-.102,.91,0]);
-  const rays=spectrum.map((c,i)=>beam(c,[.121,.91,.033],[.751,.88+i*.033,.532-i*.132]));
+  const rays=spectrum.map((c,i)=>beam(c,[.121,.95,.033],rayTargets[i]));
   return (age,steady)=>{
     const timing=steady?1:smoothstep(age,1.3,2.9)*(1-smoothstep(age,22,24));
     white.opacity=.86*timing;
-    for(const [i,mat] of rays.entries())mat.opacity=timing*(steady?.87:.86+Math.sin(age*2.5+i*.3)*.13);
+    for(const [i,mat] of rays.entries())mat.opacity=timing*(steady?.92:.92+Math.sin(age*2.5+i*.3)*.08);
   };
 }
 

@@ -1,6 +1,6 @@
 import {chapterShowKey} from './chapter-rewards.js';
 import {buildings,sectors,riverAt,riverHalfWidth,freightRail} from './definitions.js';
-import {entrance,makeNavigation,roadPaths,branchRoadPaths} from './layout.js';
+import {entrance,footprint,makeNavigation,roadPaths,branchRoadPaths} from './layout.js';
 import {plotRoads} from './plot-roads.js';
 import {showEras,showPools,townShows} from './town-show-catalog.js';
 
@@ -45,16 +45,36 @@ const baseGuard=(state,all=occupied(state))=>{
     && !plotSegments.some(segment=>roadGap(point,segment)<radius+.7);
 };
 
-function lookForSpot(state,spec,clear,seed){
+// Favor clear sightlines from the game's initial isometric camera. The
+// scheduler is camera-independent so orbiting never moves an ongoing show.
+function readableFromDefault(all){
+  const yaw=.18, pitch=.77, dx=Math.sin(yaw), dz=Math.cos(yaw);
+  const occluders=all.map(pose=>({box:footprint(pose,.18),height:buildings[pose.kind].size*.90}));
+  return point=>!occluders.some(({box,height})=>{
+    let enter=0, exit=Math.max(0,(height-.43)/Math.tan(pitch));
+    for(const [[x,z],i] of box.axes.map((axis,i)=>[axis,i])){
+      const from=(point.x-box.x)*x+(point.z-box.z)*z;
+      const toward=dx*x+dz*z, half=box.half[i]+.52;
+      if(Math.abs(toward)<1e-8){if(Math.abs(from)>half)return false;continue;}
+      const a=(-half-from)/toward,b=(half-from)/toward;
+      enter=Math.max(enter,Math.min(a,b));exit=Math.min(exit,Math.max(a,b));
+      if(enter>exit)return false;
+    }
+    return exit>0;
+  });
+}
+
+function lookForSpot(state,spec,clear,seed,readable){
   const district=state.buildings.filter(p=>p.sector===spec.sector&&venue(p));
   const era=showEras[eraOf(district)];
   if(!district.length||(spec.era!=='shared'&&era!==spec.era))return null;
   const sites=spec.era==='shared'?district:district.filter(p=>(p.era??'forest')===era);
-  const candidates=[];
+  let fallback=null;
   for(const pose of sites){
     const {width,depth}=buildings[pose.kind];
     const shift=seed%offsets.length;
     for(const distance of [.6,1.55,2.7,4.2,5.3]){
+      const candidates=[];
       for(const angle of [...offsets.slice(shift),...offsets.slice(0,shift)]){
         const angleWorld=angle+pose.angle, sin=Math.sin(angle),cos=Math.cos(angle);
         // Ray reaches the nearest edge of the rectangle, then clears a buffer.
@@ -64,20 +84,34 @@ function lookForSpot(state,spec,clear,seed){
         if(fitsDistrict({x,z},spec.sector)&&clear({x,z}))candidates.push({x,z,siteId:pose.id,
           siteX:pose.x,siteZ:pose.z,siteAngle:pose.angle,era,angle:angleWorld});
       }
-      if(candidates.length)return candidates[seed%candidates.length];
+      const good=candidates.filter(readable);
+      if(good.length)return good[seed%good.length];
+      if(candidates.length)fallback??=candidates[seed%candidates.length];
     }
   }
-  return null;
+  return fallback;
 }
 const record=(state,spec,spot)=>({id:spec.id,startedAt:state.time,...spot});
 export function stageTownShow(state,id,seed=0){
   const spec=specFor(id);
   const all=occupied(state);
-  const spot=spec&&lookForSpot(state,spec,baseGuard(state,all),seed);
+  const spot=spec&&lookForSpot(state,spec,baseGuard(state,all),seed,readableFromDefault(all));
   return spot?record(state,spec,spot):null;
 }
 export function showGroundClear(state,show){
   return baseGuard(state)(show);
+}
+// A stored, already-running show may predate sightline selection. Re-stage
+// its presentation (not its saved identity, age or scheduler state) at most
+// once per layout revision, only if there is a clearer safe site.
+export function townShowViewSite(state,event){
+  if(!event)return null;
+  const all=occupied(state), clear=baseGuard(state,all), readable=readableFromDefault(all);
+  if(clear(event)&&readable(event))return event;
+  const spec=specFor(event.id);
+  const other=spec&&lookForSpot(state,spec,clear,0,readable);
+  if(other&&readable(other))return {...event,...other};
+  return clear(event)?event:null;
 }
 export function activeTownShow(state){
   const event=state.townShow?.event;
@@ -132,11 +166,11 @@ export function tryTownShow(state,cycle,originalGap,legacyActive){
   }
   if(draw&1)pools.unshift('shared');
   else pools.splice(1,0,'shared');
-  const all=occupied(state),clear=baseGuard(state,all);
+  const all=occupied(state),clear=baseGuard(state,all),readable=readableFromDefault(all);
   const spots=new Map();
   function spotFor(spec){
     const key=spec.era+':'+spec.sector;
-    if(!spots.has(key))spots.set(key,lookForSpot(state,spec,clear,draw));
+    if(!spots.has(key))spots.set(key,lookForSpot(state,spec,clear,draw,readable));
     return spots.get(key);
   }
   function play(spec,spot){

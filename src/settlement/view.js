@@ -10,10 +10,10 @@ import { openReserveLots, reserveRoads, reserveScenery } from './district-reserv
 import {createLandmarkPerformance,landmarkSoundMix} from './landmark-sounds.js';
 import {installLocalLaneVisual} from './local-lane-view.js';
 import {createHighlandView,ridgeBuilding} from './highland-view.js';
-import {activeTownShow,showGroundClear} from './town-shows.js';
+import {activeTownShow,townShowViewSite} from './town-shows.js';
 import {createTownShowVisual} from './town-show-art.js';
 import {createCrossingVisual} from './crossing-visual.js';
-import {createVisitVisual} from './visit-visual.js';
+import {createVisitVisual,visitGuestPosition} from './visit-visual.js';
 import {activeTownVisit} from './town-visits.js';
 import {createMomentCue,screenSound} from './world-sounds.js';
 import {installModernDistrict,installDistrictStation} from './modern-district-view.js';
@@ -1739,6 +1739,23 @@ export async function createSettlementView(container, state, village, {showPlaye
 
   let fiddleActor=null,starVisual=null,crossingVisual=null,momentId=null,fiddlePath=null,nextFiddleLayout=0,fiddleLayout='';
   const fiddler={id:'travelling-fiddler',avatarKind:'fiddler',x:0,z:0,moving:false,facing:0};
+  function carpetRider(parent,index,x,z){
+    const {group,mixer,clips}=makeActor(parent,{
+      id:'carpet-rider-'+index,role:'play',model:index?'keeper':'hero',
+      tint:index?'#fff2cf':'#e6fbeb',facing:index?-.23:.15,
+    },assets);
+    group.scale.multiplyScalar(.36);
+    group.position.set(x,.038,z);
+    group.traverse(node=>{if(node.isMesh)node.castShadow=false;});
+    group.userData.sharedAsset=true;
+    group.userData.disposeActor=()=>{
+      mixer.stopAllAction();
+      mixer.uncacheRoot(group);
+      group.traverse(node=>{if(node.userData.ownsMaterial)node.material.dispose();});
+    };
+    clips.sit.play();
+    return (age,still)=>mixer.setTime(still?.4:age*.6+index*.36);
+  }
   function syncTownMoment(dt){
     if(!showPlayerAvatar)return;
     const event=activeTownMoment(state), id=event?.startedAt??null;
@@ -1768,7 +1785,7 @@ export async function createSettlementView(container, state, village, {showPlaye
       const y=elevation(x,z)+crossing.clearance;
       projection.set(x,y,z).project(camera);
       const seen=projection.z>=-1&&projection.z<=1&&Math.abs(projection.x)<1.25&&Math.abs(projection.y)<1.25;
-      crossingVisual??=createCrossingVisual(scene,crossing.kind,{want:wantExtra,has:name=>extras.has(name),make:(name,size,parent)=>extraObject(name,size,parent)});
+      crossingVisual??=createCrossingVisual(scene,crossing.kind,{want:wantExtra,has:name=>extras.has(name),make:(name,size,parent)=>extraObject(name,size,parent),rider:carpetRider});
       crossingVisual.visible(seen);
       if(seen)crossingVisual.draw(x,y,z,crossing.angle,reduceMotion.matches,state.time-event.startedAt,elevation(x,z));
       return;
@@ -1811,7 +1828,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     }
   }
 
-  let showVisual=null, showKey=null, showLayout=-1;
+  let showVisual=null, showSite=null, showKey=null, showLayout=-1;
   function showPerformer(index,spec){
     const {group,mixer,clips}=makeActor(scene,{
       id:'town-show-'+index,role:'play',model:index?'keeper':'hero',
@@ -1843,13 +1860,14 @@ export async function createSettlementView(container, state, village, {showPlaye
     if(!showPlayerAvatar)return;
     const event=activeTownShow(state), key=event?event.id+':'+event.startedAt:null;
     if(key!==showKey||showLayout!==incidentLayout){
-      const clear=event&&showGroundClear(state,event);
-      if(!clear||key!==showKey){showVisual?.dispose();showVisual=null;}
-      if(clear&&!showVisual)showVisual=createTownShowVisual(scene,event,elevation,showPerformer,!showReview);
+      const site=townShowViewSite(state,event);
+      if(!site||key!==showKey||site.x!==showSite?.x||site.z!==showSite?.z){showVisual?.dispose();showVisual=null;}
+      if(site&&!showVisual)showVisual=createTownShowVisual(scene,site,elevation,showPerformer,!showReview);
+      showSite=site;
       showKey=key;showLayout=incidentLayout;
     }
     if(showVisual&&event){
-      projection.set(event.x,elevation(event.x,event.z)+1,event.z).project(camera);
+      projection.set(showSite.x,elevation(showSite.x,showSite.z)+1,showSite.z).project(camera);
       showVisual.draw(state.time-event.startedAt,reduceMotion.matches,
         Math.abs(projection.x)<1.55&&Math.abs(projection.y)<1.55);
     }
@@ -1913,9 +1931,8 @@ export async function createSettlementView(container, state, village, {showPlaye
       wantExtra('villageDog');
       const asset=extras.get('villageDog');
       if(asset){
-        // The same size the roaming Hearthside dog is drawn at, so the stray is
-        // visibly the same animal rather than a bigger one.
-        const group=extraObject('villageDog',1.15,scene);
+        // A small readability boost helps the optional stray stand out from passing feet.
+        const group=extraObject('villageDog',1.28,scene);
         const mixer=new THREE.AnimationMixer(group);
         const clipName=clip=>clip.name.split('|').at(-1);
         const clip=asset.animations.find(c=>clipName(c)==='Idle')??asset.animations.find(c=>clipName(c)==='Idle_2_HeadLow');
@@ -1936,6 +1953,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     projection.set(visit.x,walkingHeight(visit.x,visit.z)+.9,visit.z).project(camera);
     const seen=projection.z>=-1&&projection.z<=1&&Math.abs(projection.x)<1.25&&Math.abs(projection.y)<1.25;
     visitProp.visible(seen);
+    if(visitDogActor)visitDogActor.group.visible=seen;
     if(!seen){visitPeople.forEach(person=>person.visible(false));return;}
     const age=state.time-visit.startedAt, steady=reduceMotion.matches;
     visitProp.draw(visit.x,elevation(visit.x,visit.z),visit.z,face,steady,age);
@@ -1949,8 +1967,7 @@ export async function createSettlementView(container, state, village, {showPlaye
       }
     }
     visitPeople.forEach((person,index)=>{
-      const side=visitPeople.length>1?(index?-.62:.62):0;
-      const x=visit.x+Math.sin(face)*side,z=visit.z+Math.cos(face)*side;
+      const {x,z}=visitGuestPosition(visit,index,face);
       person.draw(x,elevation(x,z),z,face,age,steady,true);
     });
   }

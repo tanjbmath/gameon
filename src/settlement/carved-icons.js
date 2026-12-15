@@ -17,6 +17,7 @@ const drawn = {
   shop: '<path fill="#e6be78" d="M5 10h14v11H5z"/><path fill="#a97046" d="M10 21v-7h5v7"/><path fill="#f9d5a0" d="m3 10 3-6h12l3 6c0 5-4 5-4.5 2-1 3-3.5 3-4.5 0-.7 3-3.6 3-4.5 0C6 15 3 14 3 10Z"/><path fill="#ca6c50" stroke="none" d="M7 5h2l-1 7H5zm8 0h2l2 7h-3z"/>',
   care: '<path fill="#db7e6e" d="M12 21 4 13c-5-6 2-12 8-7 6-5 13 1 8 7z"/><path stroke="#fff1d2" stroke-width="2.2" d="M9 11h6m-3-3v6"/><path stroke="#f9aa8b" d="M5.6 8.5c.5-1.1 1.3-1.7 2.4-1.8"/>',
   spark: '<path fill="#f4bd59" d="M11 2.5 13.6 8l6.3 2.3-6 2.8-2.9 6.2-2.6-6-5.7-2.8L8.9 8Z"/><path fill="#ffedaa" stroke="none" d="M11 4.4v6.4l-6.2-.4 4.4-1.8z"/><path stroke="#f7cb79" stroke-width="1.7" d="M19 17v4m-2-2h4"/>',
+  envelope: '<rect x="2.5" y="5.5" width="19" height="14" rx="2" fill="#fff0cb"/><path d="m3.5 17.8 6.7-6m10.3 6-6.7-6" stroke="#c99865"/><path fill="#f8d697" d="m3.4 6.5 8.6 7.2 8.6-7.2"/><path fill="#bd604b" d="m12 10.9 2.1 2-2.1 2-2.1-2z"/>',
   storage: '<path fill="#bc8450" d="m3 8 9-5 9 5v9l-9 5-9-5z"/><path fill="#f0c983" d="m3 8 9-5 9 5-9 5z"/><path fill="#d5a363" d="M12 13v9l9-5V8z"/><path d="m5 14 5 3m4 1 5-3M8 5l9 5"/>',
 };
 export const carvedSymbol = id => drawn[id]

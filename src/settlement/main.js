@@ -40,6 +40,7 @@ import { acceptSantaGift, activeSantaVisit } from './santa-visit.js';
 import { activeDucklingVisit, helpDuckling } from './duckling-visit.js';
 import {activeTownMoment, inviteTownMoment, owlcrestSky} from './town-moments.js';
 import {activeTownVisit, settleTownVisit} from './town-visits.js';
+import {createTownVisitControls} from './town-visit-controls.js';
 import {shootingStarFact} from './shooting-star-facts.js';
 import {avatarGoods,avatarLook,chooseAvatarGood,normalizeAvatarName,meetChieftain,renameAvatar,restoreAvatar} from './avatar-profile.js';
 
@@ -90,6 +91,7 @@ const storageDomains={
 let leavingForFamily = false, allowUnsyncedExit = false, avatarPurchasePending=false;
 
 fillSymbols();
+const townVisitControls=createTownVisitControls(root);
 let lastCloudSavedAt = null;
 let currentSaveStatus = 'local';
 function relativeSaveTime(timestamp) {
@@ -1594,20 +1596,7 @@ async function claimSanta(){
   }finally{santaPending=false;}
 }
 
-function positionSantaGift(){
-  const button=el('santa-gift'),visit=activeSantaVisit(state),person=view.santaVisitor();
-  let point;
-  if(person&&visit?.claimedAt===null&&!design&&!dialog.open&&!visits?.visiting&&!leavingForFamily){
-    point=view.project(person.x,person.z,2.13);
-  }
-  const visible=Boolean(point?.visible && point.y>88 && point.y<world.clientHeight-92
-    && point.x>32 && point.x<world.clientWidth-54);
-  button.hidden=!visible;
-  if(visible)button.style.transform=`translate3d(${Math.round(point.x+5)}px,${Math.round(point.y-35)}px,0)`;
-}
-
 let settlingVisit=null;
-const visitButtons={pedlar:'trade-pedlar',dog:'call-dog',letter:'open-letter',travellers:'welcome-trader'};
 async function settleVisit(kind,choice=null){
   const visit=activeTownVisit(state);
   if(settlingVisit||!visit||visit.kind!==kind||visit.settledAt!=null)return;
@@ -1627,23 +1616,35 @@ async function settleVisit(kind,choice=null){
     notice('That visit could not be saved.');
   }finally{settlingVisit=null;}
 }
+function currentVisitor(){
+  if(design||dialog.open||visits?.visiting||leavingForFamily||document.hidden)return null;
+  const visit=activeTownVisit(state);
+  if(visit&&visit.settledAt==null)return {...visit,lift:1.35};
+  const santa=activeSantaVisit(state)?.claimedAt===null?view.santaVisitor():null;
+  if(santa)return {kind:'santa',x:santa.x,z:santa.z,lift:2.13};
+  const duck=activeDucklingVisit(state)?.helpedAt===null?view.lostDuckling():null;
+  return duck?{kind:'duckling',x:duck.x,z:duck.z,lift:1.25}:null;
+}
+
 function positionTownVisit(){
-  const visit=activeTownVisit(state),person=visit?view.project(visit.x,visit.z,1.35):null;
-  const available=!design&&!dialog.open&&!visits?.visiting&&!leavingForFamily&&visit?.settledAt==null;
-  const visible=Boolean(available&&person?.visible&&person.y>96&&person.y<world.clientHeight-82
-    &&person.x>18&&person.x<world.clientWidth-30);
-  for(const id of Object.values(visitButtons))el(id).hidden=true;
-  el('welcome-gardener').hidden=true;
-  if(!visible)return;
-  const place=(id,dx,dy)=>{
-    const button=el(id);
-    button.hidden=false;
-    button.style.transform=`translate3d(${Math.round(person.x+dx)}px,${Math.round(person.y+dy)}px,0)`;
-  };
-  if(visit.kind==='travellers'){
-    place('welcome-trader',-46,-42);
-    place('welcome-gardener',12,-42);
-  }else place(visitButtons[visit.kind],8,-42);
+  const visitor=currentVisitor();
+  townVisitControls.update(visitor?.kind,visitor&&view.project(visitor.x,visitor.z,visitor.lift));
+}
+
+function locateTownVisitor(){
+  const visitor=currentVisitor();
+  if(!visitor)return;
+  const moveFocus=document.activeElement===el('locate-town-visitor');
+  clearCitizen(false);
+  if(selected)clearDistrict();
+  view.lookAt(visitor.x,visitor.z,12,1);
+  view.render(0);
+  positionTownVisit();
+  // Moving keyboard focus to an actionable button isn't the same as claiming it.
+  if(moveFocus){
+    const next=townVisitControls.firstAction(visitor.kind);
+    (next&&!next.hidden?next:world).focus({preventScroll:true});
+  }
 }
 
 let watchingDuckling=null;
@@ -1661,18 +1662,14 @@ function guideDuckling(){
   void save();
 }
 
-function positionDuckling(){
-  const visit=activeDucklingVisit(state),person=view.lostDuckling(),button=el('help-duckling');
+function checkDucklingReunion(){
+  const visit=activeDucklingVisit(state),person=view.lostDuckling();
   if(watchingDuckling!=null&&visit?.startedAt!==watchingDuckling)watchingDuckling=null;
   if(watchingDuckling!=null&&person?.reunited){
     watchingDuckling=null;
     notice('The duckling found its family!');
     chime([587,740,880]);
   }
-  const point=person&&visit?.helpedAt===null&&!design&&!dialog.open&&!visits?.visiting&&!leavingForFamily
-    ? view.project(person.x,person.z,1.25) : null;
-  button.hidden=!(point?.visible&&point.y>96&&point.y<world.clientHeight-82&&point.x>18&&point.x<world.clientWidth-30);
-  if(!button.hidden)button.style.transform=`translate3d(${Math.round(Math.min(world.clientWidth-48,point.x+8))}px,${Math.round(point.y-42)}px,0)`;
 }
 
 let playedFiddlerAt=null;
@@ -1767,8 +1764,7 @@ function playFiddlerTune(){
 
 function viewLabels() {
   visits?.labels();
-  positionSantaGift();
-  positionDuckling();
+  checkDucklingReunion();
   positionTownMoments();
   positionTownVisit();
   positionFernLeaf();
@@ -1827,6 +1823,7 @@ function moveDraftTo(x,y,offset = { x: 0, z: 0 }) {
 async function start() {
   view = await createSettlementView(world,state,village,{onWorldSound:worldSounds.play,onWorldSoundTrack:worldSounds.track});
   view.render(0);
+  bind('locate-town-visitor',locateTownVisitor);
   bind('santa-gift',()=>{void claimSanta();});
   bind('help-duckling',guideDuckling);
   bind('invite-fiddler',()=>actOnTownMoment('fiddler'));

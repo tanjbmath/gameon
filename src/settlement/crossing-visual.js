@@ -1,86 +1,75 @@
 import * as THREE from 'three';
+import {bakeModernArt} from './modern-art/batch.js';
 
-// A crossing is spectacle: something passes overhead and is gone. Both kinds are
-// built from primitives the way the Modern town events are, so they cost no asset
-// load and stay inside the same draw and triangle budget.
-const cloth='#b7472f', clothDeep='#8c3223', trim='#f2cb6f', cream='#fff1cd',
-  teal='#2f6f74', glass='#bfe9f6', shell='#e8a63c', trimDark='#8a5a1c', tyre='#333a41', glow='#7fd6c8';
-const tau=Math.PI*2, {smoothstep}=THREE.MathUtils;
-
-function author(group){
-  const materials=new Map();
-  const put=(geo,color,x,y,z)=>{
-    if(!materials.has(color))materials.set(color,new THREE.MeshStandardMaterial({color,roughness:.82,side:THREE.DoubleSide}));
-    const mesh=new THREE.Mesh(geo,materials.get(color));
-    mesh.position.set(x,y,z);group.add(mesh);
-    return mesh;
-  };
-  const box=(c,x,y,z,w,h,d)=>put(new THREE.BoxGeometry(w,h,d),c,x,y,z);
-  const tube=(c,x,y,z,a,b,h,n=8)=>put(new THREE.CylinderGeometry(a,b,h,n),c,x,y,z);
-  const ball=(c,x,y,z,sx,sy,sz)=>{
-    const m=put(new THREE.SphereGeometry(1,9,6),c,x,y,z);m.scale.set(sx,sy,sz);return m;
-  };
-  const hoop=(c,x,y,z,r,h=.035,horizontal=true)=>{
-    const m=put(new THREE.TorusGeometry(r,h,6,16),c,x,y,z);
-    if(horizontal)m.rotation.x=Math.PI/2;
-    return m;
-  };
-  const face=(c,...pts)=>{
-    const geo=new THREE.BufferGeometry();
-    geo.setAttribute('position',new THREE.Float32BufferAttribute(pts.flat(),3));
-    geo.computeVertexNormals();
-    put(geo,c,0,0,0);
-  };
-  return {box,tube,ball,hoop,face};
-}
-
-function bake(parent,build){
-  const source=new THREE.Group();build(author(source));
-  source.traverse(node=>{if(node.isMesh)node.castShadow=false;});
-  parent.add(source);
-  return source;
-}
-
-// A woven rug, rolled at the leading edge, with two crew sitting cross-legged and
-// tassels that trail. It ripples along its length as it flies.
-function carpet(root){
-  const rug=bake(root,p=>{
-    p.box(cloth,0,0,0,1.5,.045,2.6);
-    p.box(clothDeep,0,.024,0,1.1,.012,2.3);
-    p.box(trim,0,.026,1.18,.42,.014,.2);
-    p.box(trim,0,.026,-1.18,.42,.014,.2);
-    for(const side of [-1,1])for(const z of [-.7,.2])
-      p.box(trim,side*.72,.02,z,.06,.01,.34);
-    p.tube(clothDeep,0,.06,1.32,.075,.075,1.4).rotation.z=Math.PI/2;
-    for(const [x,z] of [[-.24,.24],[.26,.28]]){
-      p.ball(cream,x,.16,z,.15,.13,.15);
-      p.ball(clothDeep,x,.29,z,.12,.10,.12);
-    }
-  });
-  const tassels=[];
-  for(const side of [-1,1])for(let i=0;i<3;i++){
-    const tassel=bake(root,p=>p.box(trim,0,0,0,.035,.30,.035));
-    tassel.position.set(side*.76,-.16,-.95+i*.62);
-    tassels.push(tassel);
+// Weave the patterns and the edge into a single small static mesh. The curved
+// ends and trailing fringe read as cloth from the high town camera.
+function carpet(root, assets){
+  const rug=new THREE.Group();
+  root.add(rug);
+  const source=new THREE.Group();
+  const colors={edge:'#df9953',field:'#326c77',border:'#b45e5b',rule:'#f7dda0',petal:'#d8e6c3',rose:'#df887c'};
+  const material=new Map(Object.entries(colors).map(([key,color])=>[
+    key,new THREE.MeshStandardMaterial({color,side:THREE.DoubleSide,roughness:.99}),
+  ]));
+  const lift=z=>.17*Math.pow(Math.abs(z)/1.31,7);
+  function patch(color, points, height=0) {
+    const geometry=new THREE.BufferGeometry();
+    geometry.setAttribute('position',new THREE.Float32BufferAttribute(points.flatMap(([x,z])=>[x,lift(z)+height,z]),3));
+    geometry.setAttribute('uv',new THREE.Float32BufferAttribute(points.flat(),2));
+    geometry.setIndex(points.slice(2).flatMap((_,i)=>[0,i+1,i+2]));
+    geometry.computeVertexNormals();
+    source.add(new THREE.Mesh(geometry,material.get(color)));
   }
+  // Segment the cloth length so long seams follow the raised ends too.
+  for(let i=0;i<16;i++){
+    const starts=-1.31+i*(2.62/16),ends=starts+2.62/16;
+    for(const [width,color,height] of [[.77,'edge',0],[.725,'border',.005],[.61,'rule',.01],[.57,'field',.015]]){
+      const start=width<.72?Math.max(starts,-1.155):starts;
+      const end=width<.72?Math.min(ends,1.155):ends;
+      if(end>start)patch(color,[[-width,start],[-width,end],[width,end],[width,start]],height);
+    }
+  }
+  const diamond=(color,x,z,rx,rz,height)=>patch(color,[[x-rx,z],[x,z+rz],[x+rx,z],[x,z-rz]],height);
+  for(const z of [-.76,0,.76]){
+    diamond('rule',0,z,.43,.29,.023);
+    diamond('field',0,z,.365,.24,.029);
+    diamond('rose',0,z,.24,.16,.038);
+    diamond('petal',0,z,.10,.065,.044);
+    for(const x of [-.495,.495])diamond('petal',x,z,.04,.058,.035);
+  }
+  for(const z of [-1.20,1.20])for(const x of [-.52,-.26,0,.26,.52]){
+    diamond('rule',x,z,.064,.031,.022);
+  }
+  bakeModernArt(source,rug);
+  rug.traverse(node=>{if(node.isMesh)node.castShadow=node.receiveShadow=false;});
+  const fringe=new THREE.InstancedMesh(new THREE.CylinderGeometry(.015,.029,.26,5),
+    new THREE.MeshStandardMaterial({color:'#f4ca78',roughness:.99}),18);
+  rug.add(fringe);
+  const tassel=new THREE.Object3D();
+  // Animation uses the same seated KayKit pose the village uses at its picnics.
+  // The crossing group owns rider transforms, but not cached character buffers.
+  const riders=assets?.rider?[
+    assets.rider(rug,0,-.29,.39),assets.rider(rug,1,.29,-.09),
+  ]:[];
   return (age,steady)=>{
     const t=steady?0:age;
-    rug.rotation.z=.05*Math.sin(t*1.6);
-    rug.rotation.x=.03*Math.sin(t*1.1+.7);
-    rug.position.y=.02*Math.sin(t*2.2);
-    tassels.forEach((tassel,i)=>{
-      tassel.rotation.x=(steady?0:.42*Math.sin(t*3.1+i*.8));
-      tassel.position.y=-.16+(steady?0:.06*Math.cos(t*2.6+i));
-    });
+    rug.rotation.z=steady?0:.105*Math.sin(t*1.6);
+    rug.rotation.x=steady?.10:.10+.08*Math.sin(t*1.1+.7);
+    rug.position.y=steady?0:.025*Math.sin(t*2.2);
+    for(let i=0;i<18;i++){
+      const end=i<9?-1:1;
+      tassel.position.set(((i%9)-4)*.163,.12,end*1.37);
+      tassel.rotation.set(end*(1.07+(steady?0:.22*Math.sin(t*3.6+i*.52))),0,.11*Math.sin(i*2));
+      tassel.updateMatrix();
+      fringe.setMatrixAt(i,tassel.matrix);
+    }
+    fringe.instanceMatrix.needsUpdate=true;
+    for(const pose of riders)pose(t,steady);
   };
 }
 
-// The Space crossing is a spaceship, and it is not hand-built. Two rounds of
-// authored geometry read as an amber wedge with a slab on top at the game's own
-// camera, so this one is a CC0 Quaternius ship (credited in
-// assets/upgrades/ATTRIBUTION.md). The model loads asynchronously: until it
-// arrives the crossing is only its ground shadow, which is honest rather than a
-// stand-in shape that has to be judged and replaced again.
+// The bright orange-and-white Space crossing reuses the CC0 Quaternius model.
+// Only its shadow appears while the asset is loading.
 export const shipLength=5.4;
 // The lift that centres a loaded model on its crossing root. The box arrives in
 // world space and already carries the root's height, so the root comes out
@@ -163,7 +152,10 @@ export function createCrossingVisual(scene,kind,assets){
       // belong to the cache, so drop it without disposing them.
       const shared=[];
       root.traverse(node=>{if(node.userData?.sharedAsset)shared.push(node);});
-      shared.forEach(node=>node.removeFromParent());
+      shared.forEach(node=>{
+        node.userData.disposeActor?.();
+        node.removeFromParent();
+      });
       const geom=new Set(),mat=new Set();
       for(const group of [root,shadow]){
         group.removeFromParent();

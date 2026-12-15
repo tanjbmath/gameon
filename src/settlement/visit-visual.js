@@ -36,7 +36,7 @@ function bake(parent,build){
 // load showing above the rim, and two long shafts pointing where the pedlar
 // stands, so the person is the first thing you see and the cart is what he pulls.
 function cart(root){
-  const body=bake(root,p=>{
+  bake(root,p=>{
     p.box(wood,0,.30,0,.94,.24,1.30);
     p.box(woodDeep,0,.19,0,.84,.09,1.18);
     for(const side of [-1,1])p.box(woodDeep,side*.49,.36,0,.05,.20,1.28);
@@ -48,29 +48,21 @@ function cart(root){
     p.box(cloth,.02,.42,.50,.30,.16,.22);
     p.ball(leaf,.16,.53,.34,.13,.10,.13);
   });
-  const wheels=[];
   for(const side of [-1,1]){
     const wheel=bake(root,p=>{
       p.cup(woodDeep,0,0,0,.20,.20,.05,14).rotateX(Math.PI/2);
       p.hoop(brass,0,0,0,.20,.022);
       p.cup(brass,0,0,0,.045,.045,.07).rotateX(Math.PI/2);
     });
-    wheel.position.set(side*.46,.20,-.10);
-    wheels.push(wheel);
+    wheel.position.set(side*.48,.20,-.10);
   }
-  const shafts=[];
   for(const side of [-1,1]){
     const shaft=bake(root,p=>p.box(wood,0,0,0,.05,.05,.86));
     shaft.position.set(side*.34,.34,.92);
     shaft.rotation.x=-.10;
-    shafts.push(shaft);
   }
-  return (age,steady)=>{
-    const t=steady?0:age;
-    wheels.forEach(wheel=>{wheel.rotation.z=-t*.55;});
-    body.position.y=.02*Math.sin(t*2.4);
-    shafts.forEach(shaft=>{shaft.rotation.x=-.10+(steady?0:.02*Math.sin(t*2.2));});
-  };
+  // This cart is parked. It should not roll or jostle while customers browse.
+  return ()=>{};
 }
 
 // The envelope used to be about twenty pixels at game zoom, so only its ring was
@@ -133,18 +125,26 @@ function marker(root){
 // The dog is not built here. The game already ships a low-poly village dog that
 // roams Hearthside, so the visit draws that model instead: it matches the ducks
 // and the other animals by construction rather than by imitation.
+// Keep actors in the same local frame as the props. The market cart owns the
+// center; travellers stand in front of their packs, not inside them.
+const visitorOffsets = {
+  pedlar:[[-.99,-.10]],
+  travellers:[[-.58,.55],[.58,.55]],
+};
+export function visitGuestPosition(visit,index,facing){
+  const [right,forward]=visitorOffsets[visit.kind][index];
+  const sin=Math.sin(facing),cos=Math.cos(facing);
+  return {x:visit.x+cos*right+sin*forward,z:visit.z-sin*right+cos*forward};
+}
+
 const builders={pedlar:cart,letter,travellers:packs,dog:()=>()=>{}};
-const visitSizes={};
 
 export function createVisitVisual(scene,kind){
   const root=new THREE.Group();
   root.name='Alderbrook visit: '+kind;
   root.visible=false;
   scene.add(root);
-  // Only the prop takes the size bump; the marker stays the same size for every
-  // visit, so a child learns one language rather than one per visitor.
   const prop=new THREE.Group();
-  prop.scale.setScalar(visitSizes[kind]??1);
   root.add(prop);
   const update=(builders[kind]??cart)(prop);
   const attention=marker(root);

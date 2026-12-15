@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {bakeModernArt} from './modern-art/batch.js';
 import {showDuration} from './town-shows.js';
+import {detailedTownProp} from './town-show-details.js';
 import {townShows} from './town-show-catalog.js';
 
 const tau=Math.PI*2, sin=Math.sin, cos=Math.cos, {smoothstep}=THREE.MathUtils;
@@ -163,7 +164,7 @@ function propKit(root,spec,palette){
     flags(){const gs=trio((p,i)=>{p.cup(wood,0,.55,0,.032,.046,1.1);sail(p,i%2?a:c,.15,.99,0,.20,.14);
       p.face(cream,[.05,.92,.027],[.19,1.08,.027],[.33,.92,.027]);},.57);
       gs.forEach((g,i)=>track(g,(m,t)=>{m.rotation.y=sin(t*1.9+i)*.61;m.rotation.z=sin(t*1.24+i)*.09;}));},
-    berries(){const gs=trio((p,i)=>{p.cup(wood,0,.12,0,.21,.16,.23);for(let j=0;j<7;j++)
+    berries(){lanes(3,false);const gs=trio((p,i)=>{p.cup(wood,0,.12,0,.21,.16,.23);for(let j=0;j<7;j++)
       ballRelief(p,j%2?a:blue,.093,.128*cos(j),.26,.128*sin(j));});roundTrip(gs);},
     bell(){stage(p=>{for(const x of [-.69,.69])p.cup(base,x,.66,0,.054,.075,1.29);p.beam(wood,[-.75,1.27,0],[.75,1.27,0],.08);});
       for(const [i,x] of [-.36,.36].entries()){
@@ -198,8 +199,8 @@ function propKit(root,spec,palette){
         m.position.x=(i-4)*(.11+.051*wave(t));}));},
     fireflies(){stage(p=>{p.cup(wood,0,.25,0,.34,.42,.50);p.cup(soft,0,.505,0,.31,.33,.05);});
       orbitItems(8,(p,i)=>p.ball(i%2?gold:cream,0,0,0,.049),.5,1);},
-    acorns(){const gs=trio((p,i)=>{p.ball(soft,0,.19,0,.174,.211,.17);p.cup(wood,0,.32,0,.11,.176,.108);
-      p.beam(wood,[0,.32,0],[.055,.48,0],.034);});roundTrip(gs);},
+    acorns(){lanes(2,false);const gs=[-.45,.45].map((x,i)=>set(x,0,0,p=>{p.ball(soft,0,.19,0,.174,.211,.17);p.cup(wood,0,.32,0,.11,.176,.108);
+      p.beam(wood,[0,.32,0],[.055,.48,0],.034);}));roundTrip(gs,false,.45,.055);},
     leafboats(){stage(p=>{p.cup(wood,0,.12,0,.61,.53,.24);p.cup(water,0,.255,0,.57,.56,.037);});
       const gs=trio((p,i)=>{p.ball(i%2?c:leaf,0,.045,0,.17,.044,.08);p.beam(wood,[0,.05,0],[0,.28,0],.014);
         p.face(soft,[0,.06,0],[0,.28,0],[.15,.06,0]);},.31);
@@ -236,7 +237,7 @@ function propKit(root,spec,palette){
     roots(){const gs=trio((p,i)=>{p.ball(soft,0,.2,0,.12,.25,.102);
       for(const d of [-1,1]){p.ball(a,d*.072,.07,0,.067,.132,.068).rotation.z=d*.48;p.ball(leaf,d*.051,.45,0,.041,.14,.039).rotation.z=d*.45;}
       });rise(gs,.29);},
-    gourds(){const gs=trio((p,i)=>{for(let j=0;j<6;j++)p.ball(i%2?a:soft,.075*cos(j*tau/6),.20,.075*sin(j*tau/6),.119,.197,.118);
+    gourds(){lanes(3,false);const gs=trio((p,i)=>{for(let j=0;j<6;j++)p.ball(i%2?a:soft,.075*cos(j*tau/6),.20,.075*sin(j*tau/6),.119,.197,.118);
       p.beam(leaf,[0,.35,0],[.06,.47,0],.037);});roundTrip(gs);},
     beads(){stage(p=>{for(let i=0;i<2;i++)p.hoop(brass,0,.46,-.20+i*.39,.38,.025);});
       for(let i=0;i<6;i++){const g=set(0,0,0,p=>p.ball([gold,soft,c][i%3],0,0,0,.072));
@@ -304,8 +305,8 @@ function propKit(root,spec,palette){
       gs.forEach((g,i)=>track(g,(m,t)=>m.rotation.y=.68*sin(t*2+i*1.2)));ringMotion();},
     conveyor(){rail();for(const x of [-.62,0,.62])set(x,.14,0,p=>p.cup(ink,0,0,0,.10,.10,.60).rotateX(Math.PI/2));
       const gs=trio(stack);gs.forEach((g,i)=>track(g,(m,t)=>m.position.x=-.74+1.48*cycle(t*.27+i/3)));},
-    barrels(){const gs=trio((p,i)=>{p.cup(wood,0,.21,0,.20,.20,.37).rotateX(Math.PI/2);
-      for(const z of [-.13,.13])p.hoop(brass,0,.21,z,.198,.022);});roundTrip(gs);},
+    barrels(){lanes(3,true);const gs=trio((p,i)=>{p.cup(wood,0,.21,0,.20,.20,.37).rotateX(Math.PI/2);
+      for(const z of [-.13,.13])p.hoop(brass,0,.21,z,.198,.022);});roundTrip(gs,false,.50,.06);},
     mist(){cases.sprout();waterDemo('droplets');},
     solar(){const oven=spec.id==='solar-oven-picnic';
       if(oven)stage(p=>{
@@ -401,13 +402,36 @@ function propKit(root,spec,palette){
   };
   function frameColor(){return spec.era==='industrial'?ink:base;}
   function kiteTube(p,col,x,r1,r2){p.cup(col,x,0,0,r2,r1,.166,11).rotateZ(-Math.PI/2);}
-  function roundTrip(gs,bob=false){
-    gs.forEach((g,i)=>track(g,(m,t)=>{
-      const phase=t*1.8+i*1.15;
-      m.position.x=(i-1)*.50+.16*sin(phase);m.position.z=.43*cos(phase);
-      if(bob){m.position.y=y+.10*wave(phase*2);m.rotation.y=phase;}
-      else m.rotation.x=phase*1.87;
-    }));
+  function lanes(count,board){
+    stage(p=>{
+      for(let i=0;i<count;i++){
+        const x=(i-(count-1)/2)*(count===2?.90:.50);
+        p.box(board?base:wood,x,.027,0,.38,.054,1.58);
+        for(const d of [-1,1])p.beam(board?brass:soft,[x+d*.173,.064,-.77],[x+d*.173,.064,.77],.021);
+        for(let j=0;j<4;j++)p.box(board?ink:base,x,.056,(j-1.5)*.36,.30,.015,.045);
+      }
+    });
+  }
+  function roundTrip(gs,bob=false,spacing=.50,board=.054){
+    gs.forEach((g,i)=>{
+      const origin=g.position.clone();
+      if(bob){track(g,(m,t)=>{
+        const phase=t*1.8+i*1.15;
+        m.position.set((i-1)*.50+.16*sin(phase),y+.10*wave(phase*2),.43*cos(phase));m.rotation.y=phase;
+      });return;}
+      // Bake an actual center pivot; the stage and artwork stay independent.
+      const bounds=new THREE.Box3().setFromObject(g,true).translate(origin.clone().negate());
+      const center=bounds.getCenter(new THREE.Vector3());
+      const half=bounds.getSize(new THREE.Vector3()).multiplyScalar(.5);
+      for(const mesh of g.children)mesh.position.sub(center);
+      g.name='rolling-prop';
+      track(g,(m,t)=>{
+        const phase=t*1.8+i*1.15, travel=.50*cos(phase);
+        m.rotation.x=travel/Math.max(half.z,half.y);
+        const support=half.y*Math.abs(cos(m.rotation.x))+half.z*Math.abs(sin(m.rotation.x));
+        m.position.set((i-(gs.length-1)/2)*spacing,y+board+support,travel);
+      });
+    });
   }
   function ringMotion(){
     for(const [i,r] of [.23,.37].entries()){
@@ -505,7 +529,7 @@ function propKit(root,spec,palette){
       p.face(col,[0,0,.04],[R*cos(a),R*sin(a),0],[S*cos(b),S*sin(b),0]);
     }
   }
-  cases[kind]();
+  if(!detailedTownProp(spec,{stage,set,track,trio,rise,spin,sail,plant,ballRelief,ringMotion,boil,star,waterDemo,c,a,soft,blue,base,wood,cream,ink,leaf,water,gold,brass,y}))cases[kind]();
   return t=>moves.forEach(move=>move(t));
 }
 
@@ -536,6 +560,12 @@ export function createTownShowVisual(scene,event,elevation,actor,markMoment=fals
         const d=i?1:-1, track=spec.scene==='parade';
         const x=event.x+d*(track?1.26:1.13)+(track&&!reduced?.22*sin(age*2+i*2):0);
         const z=event.z+(i?.48:.62)+(track&&!reduced?.38*cos(age*2+i*2):0);
+        if(spec.id==='ribbon-relay'){
+          const phase=reduced?0:age*1.1+i*Math.PI;
+          visitor.draw(event.x+1.23*cos(phase),elevation(event.x+1.23*cos(phase),event.z+.63*sin(phase))+.023,
+            event.z+.63*sin(phase),Math.atan2(-1.23*sin(phase),.63*cos(phase)),age,reduced,reveal>.45);
+          continue;
+        }
         visitor.draw(x,elevation(x,z)+.023,z,Math.atan2(event.x-x,event.z-z),age,reduced,reveal>.45);
       }
     },

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {makeCareStation, makeFieldCareGround, makeSkep} from './incident-props.js';
 import { seasonLook } from './seasons.js';
 import { elevation, randomSource } from './landscape.js';
 import { activeTownIncident, incidentTiming } from './town-incidents.js';
@@ -8,8 +9,8 @@ import { incidentWorkerPose, planIncidentWorkers } from './town-incident-workers
 
 export const effects = {
   fire: { color:'#5d544b', count:24, spread:1.25, height:4.8, drift:2.15, cycle:3.5 },
-  drought: { color:'#debc78', count:24, spread:4.5, height:.69, drift:4, cycle:3 },
-  storm: { color:'#b4e3ff', count:42, spread:6.8, height:6.5, drift:1.5, cycle:1.11 },
+  drought: { color:'#b17b3f', count:28, spread:4.8, height:1.05, drift:4, cycle:3.4, opacity:.68 },
+  storm: { color:'#a7d9ff', count:46, spread:5.6, height:5.4, drift:.9, cycle:.91, falling:true, flake:.082, opacity:.77 },
   // Snow falls, slowly, and the flakes are opaque: a translucent flake on grass is
   // a tint, not a shape.
   coldSnap: { color:'#f4f8fb', count:44, spread:7.4, height:4.2, drift:.7, cycle:6.2, falling:true, solid:true },
@@ -18,16 +19,14 @@ export const effects = {
   // getting denser.
   snowfall: { color:'#fbfdff', count:60, spread:13, height:9, drift:1.2, cycle:2.4, falling:true, solid:true, flake:.4 },
 };
-const watering = { color:'#b4e3ff', count:12, spread:2.4, height:.65, drift:.5, cycle:1.2 };
+const watering = { color:'#6dcbfa', count:14, spread:1.4, height:.63, drift:0, cycle:1.5, falling:true, flake:.084, opacity:.73 };
 export const props = {
-  outbreak: [['crate',.66,0,0,0],['mug',.22,.75,.1,0],['crate',.55,1,.5,.2]],
+  outbreak: [],
   drought: [['bucket',.66,0,0,0],['bucket',.51,.75,.16,0]],
   fire: [['bucket',.64,-.7,.36,0],['bucket',.56,.85,-.18,.16]],
   accident: [['crate',.8,0,0,.9],['crate',.66,-.96,.35,-.66],
     ['crate',.65,.83,.26,.48],['sack',.65,.47,-.77,.56]],
-  // The skep the keeper is working the swarm into, set beside the cloud so the
-  // two read together from the game camera.
-  bees: [['bucket',.52,1.15,.2,0],['bucket',.44,1.55,-.35,.4]],
+  bees: [],
   // Sacks by the door: what people actually do when the cold comes.
   coldSnap: [['sack',.62,0,0,0],['sack',.54,.92,.34,.24],['sack',.5,-.86,.3,-.3]],
   // Nothing stands at the site of a snowfall: the weather is the event, and a prop
@@ -40,7 +39,7 @@ export const props = {
 // incident, so every kind needs one and a test says so.
 export const incidentPlacements = {
   outbreak:[.45,3.15], drought:[.4,3.2], fire:[1.35,2.9], storm:[0,0], accident:[.7,2.65],
-  bees:[0,0],
+  bees:[.37,1.45],
   coldSnap:[0,0], snowfall:[0,0],
 };
 
@@ -197,20 +196,28 @@ function workerAlertMaterial() {
   return new THREE.SpriteMaterial({map,depthWrite:false,toneMapped:false});
 }
 
+function recoveryProgress(elapsed,duration) {
+  return THREE.MathUtils.clamp(
+    (elapsed-duration*incidentTiming.recoveryStart)/(Math.max(.001,duration)*(1-incidentTiming.recoveryStart)),0,1);
+}
+
+export function incidentWeatherStrength(elapsed,duration) {
+  const progress = recoveryProgress(elapsed,duration);
+  return 1 - THREE.MathUtils.smoothstep(progress,0,1);
+}
+export const particleHeight = (effect,phase) => .12 + (effect.falling ? 1-phase : phase)*effect.height;
+
 // How much snow stands on the ground, as a multiple of the season's own dusting.
 // A season with snow in it is 1, so winter never renders bare. A cold snap grows
-// its own snow from nothing and melts it back to nothing, which is what it has
-// always done and is left alone here. A snowfall fills the season's ground in
+// its own snow above the season and melts it back to that baseline. A snowfall fills the season's ground in
 // while it runs and melts back to the season rather than to bare grass.
 export function snowCoverScale({seasonSnow = false, kind = null, recovering = false, elapsed = 0, duration = 0} = {}) {
   const season = seasonSnow ? 1 : 0;
   const span = Math.max(.001, duration);
-  const melted = Math.min(1, Math.max(0,
-    (elapsed - span * incidentTiming.recoveryStart) / (span * (1 - incidentTiming.recoveryStart))));
+  const melted = recoveryProgress(elapsed,span);
   if (kind === 'coldSnap') {
-    return recovering
-      ? Math.max(0, 1 - (elapsed - span * incidentTiming.recoveryStart) / (span * (1 - incidentTiming.recoveryStart)))
-      : Math.min(1, elapsed / (span * .34));
+    const fresh = seasonSnow ? .09 : 1;
+    return season + fresh * (recovering ? 1-melted : THREE.MathUtils.clamp(elapsed/(span*.34),0,1));
   }
   if (kind === 'snowfall') {
     const peak = season + .15;
@@ -262,6 +269,17 @@ export function createTownIncidentScene(scene, object, makeWorker, dressWorker, 
     const models = placements.map(([name,size,x,z,angle]) => object(name,size,holder,x,z,.05,angle));
     return [kind,{holder,models,placements}];
   }));
+  const station = makeCareStation();
+  station.position.set(-.18,.06,.12);
+  station.scale.setScalar(1.12);
+  items.outbreak.holder.add(station);
+  object('mug',.26,station,-.07,.17,.67);
+  const fieldCare = makeFieldCareGround();
+  items.drought.holder.add(fieldCare.dry,fieldCare.wet);
+  const skep = makeSkep();
+  skep.position.set(-.18,.05,.19);
+  skep.scale.setScalar(.95);
+  items.bees.holder.add(skep);
   const flames = makeFlames(group);
   const fireGlow = new THREE.PointLight('#ff8b29',0,5.4,2);
   fireGlow.position.set(0,.9,0);
@@ -289,18 +307,17 @@ export function createTownIncidentScene(scene, object, makeWorker, dressWorker, 
   // few big ones, so the edge is textured instead of lobed, with a handful of warm
   // specks inside it for life. It sits in the scene's lighting like everything
   // else in this town: no unlit flat colour, nothing emissive enough to glow.
-  const swarmCount = 56;
-  const swarmSparkCount = 6;
-  const swarmBody = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,1),
+  const swarmCount = 32;
+  const swarmBody = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,0),
     new THREE.MeshStandardMaterial({color:'#2b2119',roughness:.95}),swarmCount);
   swarmBody.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   swarmBody.frustumCulled = false;
   group.add(swarmBody);
-  const swarmSparks = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,1),
-    new THREE.MeshStandardMaterial({color:'#c98a2e',roughness:.7,emissive:'#4a2a08',emissiveIntensity:.4}),swarmSparkCount);
-  swarmSparks.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  swarmSparks.frustumCulled = false;
-  group.add(swarmSparks);
+  const swarmBands = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,0),
+    new THREE.MeshStandardMaterial({color:'#edb044',roughness:.7}),swarmCount);
+  swarmBands.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  swarmBands.frustumCulled = false;
+  group.add(swarmBands);
   const swarmDummy = new THREE.Object3D();
   const puddles = new THREE.Group();
   const puddleGeometry = new THREE.CircleGeometry(1,14);
@@ -330,10 +347,10 @@ export function createTownIncidentScene(scene, object, makeWorker, dressWorker, 
   // pool above puts an incident's weather at its own site, which for a snowfall is
   // a school off the north edge of the camera: the ground filled in and no flake
   // was ever in frame. This emitter covers the settlement's own bounds instead.
-  const townFallCount = 900;
+  const townFallCount = 700;
   const townFallSeeds = Array.from({length:townFallCount},()=>[random(),random(),random()]);
   const townFall = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,0),
-    new THREE.MeshBasicMaterial({color:effects.snowfall.color,depthWrite:false}),townFallCount);
+    new THREE.MeshBasicMaterial({color:effects.snowfall.color,transparent:true,depthWrite:false}),townFallCount);
   townFall.frustumCulled = false;
   townFall.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   townFall.count = 0;
@@ -370,6 +387,14 @@ export function createTownIncidentScene(scene, object, makeWorker, dressWorker, 
         actor.incidentBadge.scale.setScalar(.7/actor.group.scale.y);
         actor.group.add(actor.incidentBadge);
       }
+      if (pose.tool==='skep' && !actor.tools.has('skep')) {
+        const basket=makeSkep();
+        basket.scale.setScalar(.6/actor.group.scale.x);
+        basket.rotation.x=Math.PI/2;
+        basket.position.y=-.31/actor.group.scale.x;
+        actor.hand.add(basket);
+        actor.tools.set('skep',basket);
+      }
       actor.person.sector = incident.spec.sector;
       dressWorker(actor,medievalDistricts);
       actor.group.visible = true;
@@ -398,7 +423,7 @@ export function createTownIncidentScene(scene, object, makeWorker, dressWorker, 
           dummy.position.set(THREE.MathUtils.lerp(waterOrigin.x,toX,t),
             THREE.MathUtils.lerp(waterOrigin.y,toY,t)+Math.sin(t*Math.PI)*.23,
             THREE.MathUtils.lerp(waterOrigin.z,toZ,t)+(seeds[i][1]-.5)*t*.45);
-          dummy.scale.setScalar(.045+(1-t)*.033);
+          dummy.scale.setScalar((fire?1:1.42)*(.045+(1-t)*.033));
           dummy.updateMatrix();
           sprays.setMatrixAt(sprays.count++,dummy.matrix);
         }
@@ -414,9 +439,10 @@ export function createTownIncidentScene(scene, object, makeWorker, dressWorker, 
     // before the incident path returns: a winter with nothing happening is still
     // a winter with snow on the ground.
     const weatherKind = incident?.active?.kind ?? null;
+    const strength = incident ? incidentWeatherStrength(incident.elapsed,incident.spec.duration) : 0;
     // The flurry across the town: the same flakes, placed by the settlement's own
     // bounds rather than by the incident's site.
-    const townFlurry = weatherKind === 'snowfall';
+    const townFlurry = weatherKind === 'snowfall' && strength > 0;
     townFall.visible = townFlurry;
     if (townFlurry) {
       const flurry = effects.snowfall;
@@ -425,18 +451,21 @@ export function createTownIncidentScene(scene, object, makeWorker, dressWorker, 
       const cz = (settlementBounds.top + settlementBounds.bottom) / 2;
       const width = (settlementBounds.right - settlementBounds.left) * .8;
       const depth = (settlementBounds.bottom - settlementBounds.top) * .8;
-      for (let i = 0; i < townFallCount; i++) {
+      const count = Math.ceil(townFallCount*strength);
+      townFall.material.opacity = .9*strength;
+      for (let i = 0; i < count; i++) {
         const [rx, rz, offset] = townFallSeeds[i];
         const t = (fallMotion / flurry.cycle + offset) % 1;
         dummy.position.set(cx + (rx - .5) * width + t * flurry.drift,
           .2 + (1 - t) * flurry.height, cz + (rz - .5) * depth);
-        dummy.scale.set(.9, .9 * .77, .9);
+        const flake=(.21 + .24*rx) * (.7 + .30*strength);
+        dummy.scale.set(flake,flake*.77,flake);
         dummy.rotation.z = -.22;
         dummy.updateMatrix();
         townFall.setMatrixAt(i, dummy.matrix);
       }
       townFall.instanceMatrix.needsUpdate = true;
-      townFall.count = townFallCount;
+      townFall.count = count;
     }
     const snowKind = weatherKind === 'coldSnap';
     const seasonSnow = Boolean(seasonLook(state).snow);
@@ -469,6 +498,10 @@ export function createTownIncidentScene(scene, object, makeWorker, dressWorker, 
       for (const [id,{holder}] of Object.entries(items)) holder.visible = id === kind;
       currentKind = kind;
     }
+    if (kind === 'drought') {
+      fieldCare.dry.visible = !recovering;
+      fieldCare.wet.visible = recovering;
+    }
     if (kind === 'accident') {
       items.accident.models.forEach((model,i) => {
         const [, ,x,z] = items.accident.placements[i];
@@ -494,38 +527,31 @@ export function createTownIncidentScene(scene, object, makeWorker, dressWorker, 
     }
     if (burning) embers.instanceMatrix.needsUpdate = true;
     const fade = recovering ? Math.max(.08,(1-elapsed/spec.duration)/.35) : 1;
-    swarmBody.visible = kind==='bees';
-    swarmSparks.visible = kind==='bees';
+    swarmBody.visible = swarmBands.visible = kind==='bees';
     if (swarmBody.visible) {
-      // Settle is 0 while the swarm is loose and 1 once it is in the skep, so the
-      // cloud tightens and drops rather than blinking out.
-      const settle = recovering ? Math.min(1,Math.max(0,(elapsed-spec.duration*incidentTiming.recoveryStart))/(spec.duration*(1-incidentTiming.recoveryStart))) : 0;
-      const pull = 1-.62*settle;
-      for (let i=0;i<swarmCount;i++) {
-        const spread = Math.sqrt((i+.5)/swarmCount)*1.38*pull;
-        const angle = i*2.39996+motion*(.55+.9*(i%5)/5);
-        swarmDummy.position.set(1.15*(1-settle)+Math.cos(angle)*spread,
-          1.85-.85*settle+.6*Math.sin(i*1.7+motion*1.05),
-          .12*Math.sin(angle)*spread);
-        const size = (.17+.05*Math.sin(i*2.3))*(1-.15*settle);
-        swarmDummy.scale.setScalar(size);
+      // Guide fewer, distinct striped silhouettes into the basket mouth rather
+      // than squeezing an opaque knot around it at full count.
+      const settle=1-strength, pull=1-.74*settle;
+      const count=Math.ceil(swarmCount*strength);
+      swarmBands.count=swarmBody.count=count;
+      for (let i=0;i<count;i++) {
+        const spread=Math.sqrt((i+.5)/swarmCount)*1.46*pull;
+        const angle=i*2.39996+motion*(.55+.9*(i%5)/5);
+        const size=(.15+.035*Math.sin(i*2.3))*(1-.22*settle);
+        swarmDummy.position.set(.84*(1-settle)-.18*settle+Math.cos(angle)*spread,
+          1.67-1.35*settle+.41*pull*Math.sin(i*1.7+motion*1.05),
+          .28+.41*settle+Math.sin(angle)*spread*.53);
+        swarmDummy.scale.set(size*1.24,size*.83,size);
         swarmDummy.rotation.set(i*.7+motion*.8,i*1.1-motion*.6,i*.3);
         swarmDummy.updateMatrix();
         swarmBody.setMatrixAt(i,swarmDummy.matrix);
-      }
-      swarmBody.instanceMatrix.needsUpdate = true;
-      for (let i=0;i<swarmSparkCount;i++) {
-        const spread = (.55+.5*(i%3)/2)*pull;
-        const angle = i*2.39996*1.7+motion*(1.9+i*.22);
-        swarmDummy.position.set(1.15*(1-settle)+Math.cos(angle)*spread,
-          1.9-.85*settle+.3*Math.sin(i*2.1+motion*1.4),
-          .12*Math.sin(angle)*spread);
-        swarmDummy.scale.setScalar(.1);
-        swarmDummy.rotation.set(0,angle,0);
+        swarmDummy.scale.x*=.51;
+        swarmDummy.scale.y*=1.07;
+        swarmDummy.scale.z*=1.09;
         swarmDummy.updateMatrix();
-        swarmSparks.setMatrixAt(i,swarmDummy.matrix);
+        swarmBands.setMatrixAt(i,swarmDummy.matrix);
       }
-      swarmSparks.instanceMatrix.needsUpdate = true;
+      swarmBody.instanceMatrix.needsUpdate = swarmBands.instanceMatrix.needsUpdate = true;
     }
     stormCloud.visible = kind==='storm';
     stormCloud.position.set(-.6+Math.sin(motion*.51)*.65,5.25,0);
@@ -540,20 +566,22 @@ export function createTownIncidentScene(scene, object, makeWorker, dressWorker, 
     pool.count = Math.min(effect?.count ?? 0, seeds.length);
     if (!effect) return;
     // A spec says whether its weather falls; the kind name is not the fact.
-    const falling = effect===watering || Boolean(effects[kind]?.falling);
-    for (let i=0;i<effect.count;i++) {
+    const weatherFade=kind==='storm'||kind==='snowfall' ? strength : effect===watering ? 1 : fade;
+    pool.count=Math.ceil(pool.count*(kind==='snowfall'?strength:1));
+    for (let i=0;i<pool.count;i++) {
       const [rx,rz,offset] = seeds[i];
       const t = (motion/effect.cycle+offset)%1;
       dummy.position.set((rx-.5)*effect.spread + t*effect.drift,
-        .12 + (falling ? 1-t : t)*effect.height,(rz-.5)*effect.spread);
-      const size = (falling ? (effect.flake ?? .065) : .15+t*.34)*fade;
-      dummy.scale.set(size,kind==='storm' ? size*6.6 : size*.77,size);
+        particleHeight(effect,t),(rz-.5)*effect.spread);
+      const size=(effect.falling ? (effect.flake ?? .065) : .15+t*.34)*weatherFade;
+      const length=kind==='storm' ? size*(3.4+rx*2.1) : size*.77;
+      dummy.scale.set(size,length,size);
       if (kind === 'coldSnap') dummy.scale.setScalar(size * 1.7);
-      dummy.rotation.z = falling ? -.22 : 0;
+      dummy.rotation.z = effect.falling ? .16 : 0;
       dummy.updateMatrix();
       pool.setMatrixAt(i,dummy.matrix);
     }
     pool.instanceMatrix.needsUpdate = true;
-    pool.material.opacity = (effect?.solid ? 1 : .48) * fade;
+    pool.material.opacity = (effect.solid ? 1 : effect.opacity ?? .48) * weatherFade;
   };
 }

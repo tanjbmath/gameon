@@ -6,12 +6,9 @@ export const incidentActions = {
   accident: { alarm:true, tool:'crate', work:'drop', cleanup:'pick' },
   drought: { alarm:false, tool:'bucket', work:'water', cleanup:'water' },
   outbreak: { alarm:false, tool:'mug', work:'pour', cleanup:'drop' },
-  // A swarm needs no alarm and no bucket: the keeper carries the skep over and
-  // settles it, then the second pair clears the loose cluster.
-  // Alarm is on for the swarm: the warning badge only exists for alarm
-  // incidents, and at 25 px that badge is most of what tells a player something
-  // is happening at the green at all.
-  bees: { alarm:true, tool:'sack', work:'drop', cleanup:'pick' },
+  // Like other alarm incidents, the swarm gets an initial warning badge.
+  // The keeper then carries an actual woven skep, not an unrelated supply sack.
+  bees: { alarm:true, tool:'skep', work:'drop', cleanup:'pick' },
   // Frost is quiet but it is urgent, and the badge is most of what tells a player
   // something is happening at the field at all.
   coldSnap: { alarm:true, tool:'sack', work:'drop', cleanup:'pick' },

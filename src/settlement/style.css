@@ -419,6 +419,31 @@ button svg, [data-symbol] svg { display: block; pointer-events: none }
 .santa-gift svg,.santa-gift img {width:24px;height:24px}
 .santa-gift:focus-visible {outline:3px solid #365f64;outline-offset:2px}
 
+/* Keep the visible tap targets, including a paired welcome, inside the safe area. */
+.town-visit-actions {
+  position:absolute;z-index:3;display:flex;gap:var(--visit-gap);
+  --visit-size:44px;--visit-gap:14px;--visit-group:var(--visit-size);
+  left:0;right:0;top:0;bottom:0;pointer-events:none;
+  --visit-left:max(8px,env(safe-area-inset-left));
+  --visit-right:max(8px,env(safe-area-inset-right));
+  --visit-top:max(97px,calc(env(safe-area-inset-top) + 75px));
+  --visit-bottom:max(86px,calc(env(safe-area-inset-bottom) + 68px));
+}
+.town-visit-actions .santa-gift {position:relative;pointer-events:auto;width:var(--visit-size);height:var(--visit-size);flex:0 0 var(--visit-size);}
+.town-visit-actions .santa-gift {
+  top:clamp(var(--visit-top),var(--visit-y,0px),calc(100% - var(--visit-bottom) - var(--visit-size)));
+  left:clamp(var(--visit-left),var(--visit-x,0px),calc(100% - var(--visit-right) - var(--visit-group)));
+}
+.town-visit-actions:has(#welcome-trader:not([hidden])) {
+  --visit-group:calc(2 * var(--visit-size) + var(--visit-gap));
+}
+.town-visit-shortcut {
+  left:max(12px,env(safe-area-inset-left));
+  top:max(112px,calc(env(safe-area-inset-top) + 96px));
+  width:auto;grid-auto-flow:column;gap:2px;padding:4px 8px;border-radius:15px;
+}
+.town-visit-shortcut span {display:grid;place-items:center;}
+.town-visit-shortcut span+span svg {width:19px;height:19px;}
 .duckling-help {background:#fff2ba;border-color:#83633b;box-shadow:0 3px #996b3f;}
 .town-moment {min-width:44px;min-height:44px}
 .moment-fiddler {background:#ffd5a6;border-color:#884d37;box-shadow:0 3px #a1583d}
