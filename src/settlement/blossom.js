@@ -14,14 +14,16 @@ export const blossomReference = .52;
 // gets a few small ones so it still reads as a tree with green showing through.
 export function clustersFor(radius) {
   if (!Number.isFinite(radius) || radius <= 0) return 0;
-  return Math.max(4, Math.min(64, Math.round(16 * (radius / blossomReference) ** 2)));
+  return Math.max(4, Math.min(140, Math.round(16 * (radius / blossomReference) ** 2)));
 }
 
 // A cluster is a fixed fraction of the crown's own radius, capped so a large crown
-// does not grow lumps.
+// reads as many small flowers rather than a few big balls. The cap is low enough that
+// a belt crown is a mass of blossom; the count cap above is high enough that lowering
+// the size does not leave the big crowns sparse.
 export function clusterSizeFor(radius) {
   if (!Number.isFinite(radius) || radius <= 0) return 0;
-  return Math.min(radius * .22, .42);
+  return Math.min(radius * .22, .26);
 }
 
 // The fraction of a crown's disc the clusters cover, for saying what the rule intends.

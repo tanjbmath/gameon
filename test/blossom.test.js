@@ -24,7 +24,9 @@ test('a small crown keeps green showing through and a large one is covered', () 
   assert.ok(clusterSizeFor(.4) < clusterSizeFor(.8));
   assert.ok(clustersFor(.4) < clustersFor(.8));
   assert.ok(clustersFor(.2) >= 4, 'never so few that a crown is bare');
-  assert.ok(clustersFor(20) <= 64, 'and never so many that a big crown is a lump');
+  assert.ok(clustersFor(20) <= 140, 'and never so many that a big crown is a lump');
+  assert.ok(clusterSizeFor(3) <= .26, 'a large crown still gets small flowers');
+  assert.equal(coverageFor(2), 1, 'and stays covered now the flowers are smaller');
 });
 
 test('the scatter is even: no two clusters crowd, and the count is what was asked', () => {
