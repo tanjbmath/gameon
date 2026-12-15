@@ -41,7 +41,13 @@ export const incidentPlacements = {
 // the cold tint works. The patches are derived from the town's own extent, with the
 // same rejections as before: off the lanes, clear of the buildings, off the water.
 // Nothing is placed by hand, so a different layout gets its own snow.
-const snowLanding = Object.freeze({ step:2.9, laneGap:.75, buildingGap:.9, waterGap:1.6, radius:[.8,1,1.2], most:140 });
+const snowLanding = Object.freeze({
+  step:2.4, laneGap:.75, buildingGap:.9, waterGap:1.6, most:280,
+  // A dusting is mostly small. The radius is drawn from a curve that favours the
+  // small end, so the biggest patch is about three and a half times the smallest
+  // and there are far more small ones than big ones.
+  radius:[.42,1.45], gap:[.8,2.6],
+});
 
 function distanceToSegment(x,z,a,b) {
   const dx=b.x-a.x, dz=b.z-a.z;
@@ -78,18 +84,31 @@ export function snowPatches(site,lanes,buildings) {
   const out=[];
   for(let x=minX;x<=maxX;x+=snowLanding.step){
     for(let z=minZ;z<=maxZ;z+=snowLanding.step){
-      const px=x+(random()-.5)*snowLanding.step*.7, pz=z+(random()-.5)*snowLanding.step*.7;
-      const radius=snowLanding.radius[out.length%snowLanding.radius.length];
+      const px=x+(random()-.5)*snowLanding.step*1.4, pz=z+(random()-.5)*snowLanding.step*1.4;
       if(onLane(px,pz)||onBuilding(px,pz)||onWater(px,pz))continue;
-      if(out.some(p=>Math.hypot(p.x-px,p.z-pz)<1.15))continue;
-      out.push({x:+px.toFixed(2),z:+pz.toFixed(2),radius});
+      const small=random()**2.4;
+      const radius=snowLanding.radius[0]+(snowLanding.radius[1]-snowLanding.radius[0])*small;
+      // Snow drifts: some patches sit close enough to touch and others leave bare
+      // ground between them, so the gap each patch demands is drawn, not fixed.
+      const gap=snowLanding.gap[0]+(snowLanding.gap[1]-snowLanding.gap[0])*random();
+      // About a third of the patches are allowed to land on one already there, so
+      // two of them merge into a drift. A drift is the thing that stops a snowfall
+      // reading as a pattern of dots.
+      const merged=random()<.35;
+      if(!merged&&out.some(p=>Math.hypot(p.x-px,p.z-pz)<gap))continue;
+      out.push({x:+px.toFixed(2),z:+pz.toFixed(2),radius:+radius.toFixed(2),
+        shade:+(.86+random()*.18).toFixed(3), turn:+(random()*Math.PI*2).toFixed(3)});
     }
   }
-  // Thin the field evenly rather than stopping when the budget runs out, or the
-  // snow lands in one corner of the town and nowhere else.
+  // Thin by shuffling rather than by striding: an even stride is what made the
+  // first version read as a pattern of white dots on a lawn.
   if(out.length<=snowLanding.most)return out;
-  const stride=out.length/snowLanding.most;
-  return Array.from({length:snowLanding.most},(_,i)=>out[Math.floor(i*stride)]);
+  const shuffled=out.slice();
+  for(let i=shuffled.length-1;i>0;i--){
+    const j=Math.floor(random()*(i+1));
+    [shuffled[i],shuffled[j]]=[shuffled[j],shuffled[i]];
+  }
+  return shuffled.slice(0,snowLanding.most);
 }
 
 // How much of the town's own ground the snow covers, as a fraction of the box the
@@ -176,8 +195,12 @@ export function createTownIncidentScene(scene, object, makeWorker, dressWorker, 
   // the town's own lanes and buildings rather than on the site's frame.
   const snowGroup = new THREE.Group();
   scene.add(snowGroup);
-  const snowMaterial = new THREE.MeshStandardMaterial({ color:'#f6fafd', roughness:.95, metalness:0 });
-  const snowGeometry = new THREE.CircleGeometry(1, 14);
+  // Four shades rather than one, and a seven-sided patch rather than a circle:
+  // identical white ellipses at identical angles are what made the first version
+  // read as decoration. The shape is still a disc of snow, just not a tidy one.
+  const snowShades = ['#f6fafd','#eef4f8','#e4ecf2','#f9fcff'].map(color =>
+    new THREE.MeshStandardMaterial({ color, roughness:.95, metalness:0 }));
+  const snowGeometry = new THREE.CircleGeometry(1, 7);
   let snowSiteId = null;
 
   function dressSnow(site, state) {
@@ -186,9 +209,11 @@ export function createTownIncidentScene(scene, object, makeWorker, dressWorker, 
     while (snowGroup.children.length) snowGroup.remove(snowGroup.children[0]);
     const lanes = localLaneNetwork(state).routes ?? {};
     for (const patch of snowPatches(site, lanes, state.buildings)) {
-      const mesh = new THREE.Mesh(snowGeometry, snowMaterial);
+      const shade = snowShades[Math.min(snowShades.length - 1, Math.floor((patch.shade ?? 1) * 3.2))];
+      const mesh = new THREE.Mesh(snowGeometry, shade);
       mesh.position.set(patch.x, elevation(patch.x, patch.z) + .045, patch.z);
       mesh.rotation.x = -Math.PI / 2;
+      mesh.rotation.z = patch.turn ?? 0;
       mesh.userData.radius = patch.radius;
       mesh.scale.setScalar(.001);
       snowGroup.add(mesh);
