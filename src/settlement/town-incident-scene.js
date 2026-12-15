@@ -16,7 +16,7 @@ export const effects = {
   // The flurry: more flakes than the cold snap, bigger, faster and spread wider,
   // because what has to read here is snow coming down rather than the dusting
   // getting denser.
-  snowfall: { color:'#f8fbff', count:120, spread:12, height:5.6, drift:1.1, cycle:2.2, falling:true, solid:true, flake:.085 },
+  snowfall: { color:'#fbfdff', count:150, spread:13, height:6.2, drift:1.2, cycle:2, falling:true, solid:true, flake:.4 },
 };
 const watering = { color:'#b4e3ff', count:12, spread:2.4, height:.65, drift:.5, cycle:1.2 };
 export const props = {
@@ -213,7 +213,7 @@ export function snowCoverScale({seasonSnow = false, kind = null, recovering = fa
       : Math.min(1, elapsed / (span * .34));
   }
   if (kind === 'snowfall') {
-    const peak = season + .7;
+    const peak = season + .5;
     if (!recovering) return season + (peak - season) * Math.min(1, elapsed / (span * .5));
     return peak + (season - peak) * melted;
   }
@@ -313,16 +313,18 @@ export function createTownIncidentScene(scene, object, makeWorker, dressWorker, 
     puddles.add(puddle);
   }
   group.add(puddles);
+  // Long enough for the busiest weather in the table, whatever that is: an
+  // instance the pool never writes keeps its identity matrix and draws a unit
+  // icosahedron at the site, which is a white blob over half the town.
+  const seedCount = Math.max(42, ...Object.values(effects).map(effect => effect.count), watering.count);
   const pool = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,0),
-    new THREE.MeshBasicMaterial({transparent:true,opacity:.42,depthWrite:false}),42);
+    new THREE.MeshBasicMaterial({transparent:true,opacity:.42,depthWrite:false}),seedCount);
   pool.count = 0;
   pool.frustumCulled = false;
   pool.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   group.add(pool);
   const random = randomSource(775);
-  // Long enough for the busiest weather in the table, whatever that is: a short
-  // array is a crash inside the render loop, which blanks the whole view.
-  const seedCount = Math.max(42, ...Object.values(effects).map(effect => effect.count), watering.count);
+  // A short array is a crash inside the render loop, which blanks the whole view.
   const seeds = Array.from({length:seedCount},()=>[random(),random(),random()]);
   const dummy = new THREE.Object3D();
   const waterOrigin = new THREE.Vector3();
@@ -499,7 +501,7 @@ export function createTownIncidentScene(scene, object, makeWorker, dressWorker, 
       if (effect) pool.material.color.set(effect.color);
       currentEffect = effect;
     }
-    pool.count = effect?.count ?? 0;
+    pool.count = Math.min(effect?.count ?? 0, seeds.length);
     if (!effect) return;
     // A spec says whether its weather falls; the kind name is not the fact.
     const falling = effect===watering || Boolean(effects[kind]?.falling);
@@ -508,7 +510,7 @@ export function createTownIncidentScene(scene, object, makeWorker, dressWorker, 
       const t = (motion/effect.cycle+offset)%1;
       dummy.position.set((rx-.5)*effect.spread + t*effect.drift,
         .12 + (falling ? 1-t : t)*effect.height,(rz-.5)*effect.spread);
-      const size = (falling ? .065 : .15+t*.34)*fade;
+      const size = (falling ? (effect.flake ?? .065) : .15+t*.34)*fade;
       dummy.scale.set(size,kind==='storm' ? size*6.6 : size*.77,size);
       if (kind === 'coldSnap') dummy.scale.setScalar(size * 1.7);
       dummy.rotation.z = falling ? -.22 : 0;
