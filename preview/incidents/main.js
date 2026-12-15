@@ -66,10 +66,25 @@ const village = createCitizens(state, () => .27);
 const view = await createSettlementView(document.getElementById('world'), state, village, {showReview:true, keepFrame:true});
 view.resetCamera();
 if (params.has('span')) view.lookAt(site.x, site.z, Number(params.get('span')));
-
 function draw() { view.invalidate(); view.render(.08); }
 draw();
 await new Promise(resolve => setTimeout(resolve, 900));
+// Point the camera at a flowering crown rather than at the incident's site, because the
+// two blossom paths have to be judged separately and the belt is not where the site is.
+// This runs after the first draws: the blossom plan is only built once the scenery
+// exists, so asking for its crowns at construction time finds none.
+if (params.has('look')) {
+  const all = view.blossomCrowns?.() ?? [];
+  // A crown inside the town rather than one on the map edge, where the camera would end
+  // up inside the boundary terrain.
+  const crowns = params.get('look') === 'town'
+    ? all.filter(c => Math.hypot(c.x, c.z) < 30).sort((a, b) => b.radius - a.radius)
+    : all;
+  const crown = crowns[Number(params.get('look')) || 0];
+  if (crown) view.lookAt(crown.x, crown.z, Number(params.get('span')) || 8, Number(params.get('lift')) || 2.4);
+  document.documentElement.dataset.look = `${crowns.length} crowns, ${crown ? crown.x.toFixed(1)+','+crown.z.toFixed(1)+' r'+crown.radius.toFixed(2) : 'none'}`;
+  draw();
+}
 for (let i = 0; i < 3; i++) { draw(); await new Promise(resolve => setTimeout(resolve, 100)); }
 
 const frame = () => {
@@ -193,7 +208,8 @@ if (params.has('measure')) {
 
 setTimeout(()=>{try{const a=view.blossomAudit?.();
   if(a)document.documentElement.dataset.blossom='clusters '+a.clusters+' orphans '+a.orphans+' trees '+a.trees+' undrawnTrees '+a.undrawn
-    +' flowers '+a.flowers+' dots '+a.dots+' drawCalls '+a.calls+' triangles '+a.triangles;}catch(e){document.documentElement.dataset.blossom='audit err '+e.message;}
+    +' flowers '+a.flowers+' dots '+a.dots+' nearCrowns '+a.nearCrowns+' pxPerUnit '+a.pxPerUnit
+    +' flowerWidthPx '+a.flowerWidthPx+' drawCalls '+a.calls+' triangles '+a.triangles;}catch(e){document.documentElement.dataset.blossom='audit err '+e.message;}
   try{const c=window.__crowns?.();if(c&&c.length){c.sort((a,b)=>a-b);const q=p=>c[Math.floor(c.length*p)]||0;
 document.title='crowns n'+c.length+' p10 '+q(.1).toFixed(2)+' p25 '+q(.25).toFixed(2)+' p50 '+q(.5).toFixed(2)+' p75 '+q(.75).toFixed(2)+' p90 '+q(.9).toFixed(2)+' max '+c.at(-1).toFixed(2);}}catch(e){document.title='err '+e.message;}},4000);
 

@@ -17,13 +17,23 @@ export function clustersFor(radius) {
   return Math.max(4, Math.min(140, Math.round(16 * (radius / blossomReference) ** 2)));
 }
 
+// The mean gap between neighbouring clusters on a crown's disc, for a crown of this
+// radius holding this many clusters. Anything drawn wider than this overlaps its
+// neighbour, and enough overlap is a crust rather than blossom.
+export function spacingFor(radius, count) {
+  if (!(radius > 0) || !(count > 0)) return 0;
+  return radius * Math.sqrt(Math.PI / count);
+}
+
 // A cluster is a fixed fraction of the crown's own radius, capped so a large crown
-// reads as many small flowers rather than a few big balls. The cap is low enough that
-// a belt crown is a mass of blossom; the count cap above is high enough that lowering
-// the size does not leave the big crowns sparse.
-export function clusterSizeFor(radius) {
+// reads as many small flowers rather than a few big balls, and capped again at 45 per
+// cent of the gap to its nearest neighbour. That last cap is the one that keeps the
+// dense end from merging: without it a belt crown's clusters overlap each other and a
+// hundred three-pixel flowers become one white patch with a jagged edge.
+export function clusterSizeFor(radius, count = clustersFor(radius)) {
   if (!Number.isFinite(radius) || radius <= 0) return 0;
-  return Math.min(radius * .22, .26);
+  const gap = spacingFor(radius, count);
+  return Math.min(radius * .22, .26, gap ? gap * .45 : .26);
 }
 
 // The fraction of a crown's disc the clusters cover, for saying what the rule intends.
@@ -74,7 +84,7 @@ export function planBlossom(items, {pointsFor, radiusFor, hidden = new Set(), dr
     plan.push({
       item,
       radius,
-      size: clusterSizeFor(radius),
+      size: clusterSizeFor(radius, clustersFor(radius)),
       shade: shadeFor(item),
       seed: seedFor(item),
       points: scatterFor(points, clustersFor(radius), seedFor(item)),
@@ -83,16 +93,18 @@ export function planBlossom(items, {pointsFor, radiusFor, hidden = new Set(), dr
   return plan;
 }
 
-// A smooth field over the crown, so the density varies organically from one part of a
-// crown to another instead of reading as a tiled pattern. It is smooth rather than
-// random on purpose: a random field at this density gives speckle, and a single dense
-// patch gives the lumping he complained about two passes ago. This varies over roughly
-// a third of a crown, which is the scale at which blossom actually clumps.
+// A field over the crown, so the density varies from one part of a crown to another
+// instead of reading as a tiled pattern. Two things it must not do, and both were bugs
+// already: a random field at this density gives speckle, and a field varying over a
+// third of a crown gives one white side and one bare side, which is the lumping he
+// complained about two passes back arrived at from the other direction. So it varies
+// quickly and gently: over about a tenth of a crown, and by about a fifth either way.
+// That reads as texture across a crown rather than as coverage of a crown.
 export function densityAt(point, seed) {
   const phase = seed * .0001;
-  const wave = Math.sin(point.x * 2.1 + phase) * Math.cos(point.z * 1.7 - phase)
-    + .6 * Math.sin(point.y * 2.6 + point.x * .9 + phase);
-  return Math.min(1, Math.max(0, .62 + wave * .3));
+  const wave = Math.sin(point.x * 5.7 + phase) * Math.cos(point.z * 4.9 - phase)
+    + .6 * Math.sin(point.y * 6.1 + point.x * 2.4 + phase);
+  return Math.min(1, Math.max(0, .84 + wave * .1));
 }
 
 // Farthest-point sampling to 1.6 times the target, then thinned by the smooth field.
@@ -101,7 +113,12 @@ export function densityAt(point, seed) {
 export function scatterFor(points, count, seed) {
   if (!points?.length || count < 1) return [];
   const oversample = pickSpread(points, Math.round(count * 1.6), seed);
-  const kept = oversample.filter(point => densityAt(point, seed) > ((point.x * 31.7 + point.z * 17.3 + seed) % 1));
+  // Thinning against the field's own range rather than its raw value, so the count that
+  // comes out is the count asked for. Against the raw value a field sitting around 0.84
+  // rejects almost nothing and every crown ends up with half again the clusters it
+  // should have, which quietly undoes the thinning it was meant to do.
+  const keep = point => Math.min(1, Math.max(0, (densityAt(point, seed) - .55) / .45));
+  const kept = oversample.filter(point => keep(point) > ((point.x * 31.7 + point.z * 17.3 + seed) % 1));
   if (kept.length >= Math.max(3, Math.round(count * .6))) return kept;
   return oversample.slice(0, Math.max(3, Math.round(count * .6)));
 }

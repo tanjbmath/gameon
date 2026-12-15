@@ -197,14 +197,18 @@ export async function createSettlementView(container, state, village, {showPlaye
   // triangles, instanced like the dots, so a near crown costs one draw call for all
   // of its flowers rather than one per flower.
   function flowerGeometry(){
+    // Five petals, each a quad rather than a spike: a pointed petal reads as a star or a
+    // splat at sixteen pixels, which is what the first version looked like. A quad with a
+    // wide outer edge and a narrow inner one reads as a petal even at that size.
     const geometry=new THREE.BufferGeometry(), positions=[], indices=[];
     for(let i=0;i<5;i++){
       const angle=i/5*Math.PI*2, dirX=Math.cos(angle), dirZ=Math.sin(angle);
       const sideX=-dirZ, sideZ=dirX, base=positions.length/3;
-      positions.push(0,0,0,
-        dirX*.35+sideX*.30,.10,dirZ*.35+sideZ*.30,
-        dirX*.95,.05,dirZ*.95,
-        dirX*.35-sideX*.30,.10,dirZ*.35-sideZ*.30);
+      positions.push(
+        dirX*.16+sideX*.10,.05,dirZ*.16+sideZ*.10,
+        dirX*.86+sideX*.30,.02,dirZ*.86+sideZ*.30,
+        dirX*.86-sideX*.30,.02,dirZ*.86-sideZ*.30,
+        dirX*.16-sideX*.10,.05,dirZ*.16-sideZ*.10);
       indices.push(base,base+1,base+2,base,base+2,base+3);
     }
     geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
@@ -214,10 +218,13 @@ export async function createSettlementView(container, state, village, {showPlaye
   }
   const flowerMeshGeometry=flowerGeometry();
   let blossomFlowers=null;
-  // A crown gets the flower model when its blossom is big enough on screen to show a
-  // petal, and keeps the dot below that: the cut is in screen pixels rather than world
-  // distance, so it follows the zoom instead of the camera's position.
-  const flowerPixels=9;
+  // A crown gets the flower model only where a petal is genuinely resolvable, and keeps
+  // the dot everywhere else. The cut is the flower's own width on screen, in pixels,
+  // rather than a distance, so it follows the zoom instead of the camera's position.
+  // Twelve pixels across is a petal of about four: below that the five petals are a
+  // smudge and the dot is both cheaper and cleaner, which is what the default phone view
+  // gets, where a flower is two pixels wide.
+  const flowerPixels=12;
   const blossomCutAt=new THREE.Vector3(1e9,0,1e9);
   let blossomCutScale=0;
   function pixelsPerUnit(){
@@ -302,6 +309,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     return drawn;
   }
   let blossomAudit={clusters:0,orphans:0,trees:0,undrawn:0,flowers:0,dots:0,calls:0,triangles:0};
+  let blossomPlanSnapshot=[];
   function buildBlossom(){
     refreshHiddenTrees();
     const drawn=drawnTrees();
@@ -314,10 +322,11 @@ export async function createSettlementView(container, state, village, {showPlaye
     if(blossomMesh){scene.remove(blossomMesh);blossomMesh.dispose();blossomMesh=null;}
     blossomAudit={clusters:0,orphans:orphanClusters(plan,drawn),trees:plan.length,
       undrawn:candidates.filter(item=>!drawn.has(item)).length};
+    blossomPlanSnapshot=plan;
     if(!plan.length)return;
     const scale=pixelsPerUnit();
     blossomCutScale=scale;
-    const near=entry=>entry.radius*scale>=flowerPixels;
+    const near=entry=>entry.size*1.5*scale>=flowerPixels;
     for(const entry of plan)entry.near=near(entry);
     const flowerCount=plan.filter(near).reduce((sum,entry)=>sum+entry.points.length,0);
     const dotCount=plan.filter(entry=>!near(entry)).reduce((sum,entry)=>sum+entry.points.length,0);
@@ -364,6 +373,9 @@ export async function createSettlementView(container, state, village, {showPlaye
     blossomAudit.clusters=i+f;
     blossomAudit.flowers=f;
     blossomAudit.dots=i;
+    blossomAudit.nearCrowns=plan.filter(entry=>entry.near).length;
+    blossomAudit.pxPerUnit=Math.round(scale*10)/10;
+    blossomAudit.flowerWidthPx=Math.round((plan.find(entry=>entry.near)?.size??0)*scale*1.5);
     blossomMesh.visible=false;
     scene.add(blossomMesh);
   }
@@ -2469,9 +2481,9 @@ export async function createSettlementView(container, state, village, {showPlaye
       constrain();
     }
   }
-  function lookAt(x,z,detail) {
+  function lookAt(x,z,detail,height=0) {
     if(followed===duck||followed===fiddler)stopFollowing(false);
-    target.set(x,0,z);
+    target.set(x,height,z);
     if (Number.isFinite(detail)) span = clamp(detail,5,79);
     else if (detail) span = compact() ? 23 : 26;
     projectViewport();
@@ -2550,7 +2562,13 @@ export async function createSettlementView(container, state, village, {showPlaye
   function reveal(pose) {
     particles.emit(new THREE.Vector3(pose.x,1.4,pose.z),'#ffe392',21,true);
   }
-  return { flowerPreview:flowersView.preview, loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, blossomAudit:()=>({...blossomAudit}), citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
+  // The crowns that flowered, largest first, so a preview can point the camera at one
+  // instead of guessing where the belt happens to be in the frame.
+  function blossomCrowns(){
+    return (blossomPlanSnapshot||[]).map(entry=>({x:entry.item.x,z:entry.item.z,radius:entry.radius,size:entry.size,points:entry.points.length,near:!!entry.near}))
+      .sort((a,b)=>b.radius-a.radius);
+  }
+  return { flowerPreview:flowersView.preview, blossomCrowns, loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, blossomAudit:()=>({...blossomAudit}), citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
     resetCamera, lookToOwlcrest, setSelection, setBuildableAreas, setPreview, touchesPreview, buildingAt, previewAnchor, reveal,
     playerAvatar:()=>playerWalk?.person, setVisitorAvatar, santaVisitor:()=>santaWalk?.person, santaGiftVisual,
     lostDuckling:()=>duckActor?duck:null, travellingFiddler:()=>fiddleActor?fiddler:null, fiddlerInFocus:()=>followed===fiddler,
