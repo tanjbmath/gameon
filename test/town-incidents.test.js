@@ -16,9 +16,9 @@ import {elevation} from '../src/settlement/landscape.js';
 function grown() {
   const state = newSettlement();
   state.districts.education.level = 2;
-  // Autumn allows every incident in the table, including the cold snap, so these
-  // tests exercise the machinery rather than the season filter.
-  state.season = 'autumn';
+  // Winter allows every incident in the table, including both snow events, so
+  // these tests exercise the machinery rather than the season filter.
+  state.season = 'winter';
   return state;
 }
 
@@ -117,6 +117,11 @@ test('readiness lowers the relevant incident risk and leaves more quiet checks',
 test('recovery spends the right balances once, even after reload, and caps tight budgets', () => {
   for (const [kind,spec] of Object.entries(townIncidents)) {
     const state = grown();
+    // The gate needs one grown district. Keep the incident's own district at level
+    // 1 so the price asserted below is the base price, and grow a district that
+    // has nothing to do with this incident instead.
+    state.districts.education.level = spec.sector === 'education' ? 1 : 2;
+    if (spec.sector === 'education') state.districts.healthcare.level = 2;
     state.time = 120;
     state.incidents = {nextAt:120,lastKind:null,active:null};
     state.gold = 200;

@@ -15,6 +15,9 @@ export const incidentActions = {
   // Frost is quiet but it is urgent, and the badge is most of what tells a player
   // something is happening at the field at all.
   coldSnap: { alarm:true, tool:'sack', work:'drop', cleanup:'pick' },
+  // Grit sacks out of the store and onto the path: what people actually do while
+  // it is coming down, and it reads at 25 px as somebody working.
+  snowfall: { alarm:true, tool:'sack', work:'drop', cleanup:'pick' },
 };
 
 const walkingSpeed = 2.15;

@@ -13,6 +13,10 @@ export const effects = {
   // Snow falls, slowly, and the flakes are opaque: a translucent flake on grass is
   // a tint, not a shape.
   coldSnap: { color:'#f4f8fb', count:44, spread:7.4, height:4.2, drift:.7, cycle:6.2, falling:true, solid:true },
+  // The flurry: more flakes than the cold snap, bigger, faster and spread wider,
+  // because what has to read here is snow coming down rather than the dusting
+  // getting denser.
+  snowfall: { color:'#f8fbff', count:120, spread:12, height:5.6, drift:1.1, cycle:2.2, falling:true, solid:true, flake:.085 },
 };
 const watering = { color:'#b4e3ff', count:12, spread:2.4, height:.65, drift:.5, cycle:1.2 };
 export const props = {
@@ -26,6 +30,9 @@ export const props = {
   bees: [['bucket',.52,1.15,.2,0],['bucket',.44,1.55,-.35,.4]],
   // Sacks by the door: what people actually do when the cold comes.
   coldSnap: [['sack',.62,0,0,0],['sack',.54,.92,.34,.24],['sack',.5,-.86,.3,-.3]],
+  // Nothing stands at the site of a snowfall: the weather is the event, and a prop
+  // beside a school in a blizzard reads as clutter.
+  snowfall: [],
 };
 
 // Where an incident stands relative to its own building. A kind without an entry
@@ -34,7 +41,7 @@ export const props = {
 export const incidentPlacements = {
   outbreak:[.45,3.15], drought:[.4,3.2], fire:[1.35,2.9], storm:[0,0], accident:[.7,2.65],
   bees:[0,0],
-  coldSnap:[0,0],
+  coldSnap:[0,0], snowfall:[0,0],
 };
 
 // Snow lands as patches, not as specks, and it lands across the town rather than
@@ -188,6 +195,29 @@ function workerAlertMaterial() {
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   return new THREE.SpriteMaterial({map,depthWrite:false,toneMapped:false});
+}
+
+// How much snow stands on the ground, as a multiple of the season's own dusting.
+// A season with snow in it is 1, so winter never renders bare. A cold snap grows
+// its own snow from nothing and melts it back to nothing, which is what it has
+// always done and is left alone here. A snowfall fills the season's ground in
+// while it runs and melts back to the season rather than to bare grass.
+export function snowCoverScale({seasonSnow = false, kind = null, recovering = false, elapsed = 0, duration = 0} = {}) {
+  const season = seasonSnow ? 1 : 0;
+  const span = Math.max(.001, duration);
+  const melted = Math.min(1, Math.max(0,
+    (elapsed - span * incidentTiming.recoveryStart) / (span * (1 - incidentTiming.recoveryStart))));
+  if (kind === 'coldSnap') {
+    return recovering
+      ? Math.max(0, 1 - (elapsed - span * incidentTiming.recoveryStart) / (span * (1 - incidentTiming.recoveryStart)))
+      : Math.min(1, elapsed / (span * .34));
+  }
+  if (kind === 'snowfall') {
+    const peak = season + .7;
+    if (!recovering) return season + (peak - season) * Math.min(1, elapsed / (span * .5));
+    return peak + (season - peak) * melted;
+  }
+  return season;
 }
 
 export function createTownIncidentScene(scene, object, makeWorker, dressWorker, reducedMotion) {
@@ -369,16 +399,19 @@ export function createTownIncidentScene(scene, object, makeWorker, dressWorker, 
     // Snow belongs to the season as well as to the cold snap, so it is drawn
     // before the incident path returns: a winter with nothing happening is still
     // a winter with snow on the ground.
-    const snowKind = incident?.active?.kind === 'coldSnap';
-    const snowing = Boolean(seasonLook(state).snow) || snowKind;
+    const weatherKind = incident?.active?.kind ?? null;
+    const snowKind = weatherKind === 'coldSnap';
+    const seasonSnow = Boolean(seasonLook(state).snow);
+    const snowing = seasonSnow || snowKind || weatherKind === 'snowfall';
     snowGroup.visible = snowing;
     if (snowing) {
       dressSnow(snowKind ? incident.site : null, state);
-      const grow = snowKind
-        ? (incident.recovering
-          ? Math.max(0, 1 - (incident.elapsed - incident.spec.duration * incidentTiming.recoveryStart) / (incident.spec.duration * (1 - incidentTiming.recoveryStart)))
-          : Math.min(1, incident.elapsed / (incident.spec.duration * .34)))
-        : 1;
+      const grow = snowCoverScale({
+        seasonSnow, kind: weatherKind,
+        recovering: Boolean(incident?.recovering),
+        elapsed: incident?.elapsed ?? 0,
+        duration: incident?.spec?.duration ?? 0,
+      });
       for (const mesh of snowGroup.children) mesh.scale.setScalar(Math.max(.001, mesh.userData.radius * grow));
     }
     if (!incident) {

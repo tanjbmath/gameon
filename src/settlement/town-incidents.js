@@ -69,6 +69,16 @@ export const townIncidents = {
     title: 'Cold snap', message: 'Frost is settling over Hearthside. Neighbours are bringing in fuel and covering what they can.',
     recovery: 'The frost is lifting. A well and a washhouse help the homes through a cold night.',
   },
+  // A snowfall is the flurry on top of winter, not a second winter: the season
+  // already has its own dusting and this fills the ground in while it runs, then
+  // melts back to that dusting rather than to bare grass. Winter only, because a
+  // snowfall in summer is a different game.
+  snowfall: {
+    site: 'owlcrest-school', sector: 'education', duration: 40, icon: 'waves', chance: .05, severity:1, seasons:['winter'],
+    support: ['weatherStation','readingRoom'], cost: {gold:16,resource:14},
+    title: 'Snowfall', message: 'Snow is coming down hard over Owlcrest and settling across the town.',
+    recovery: 'The fall is easing. A weather station gives Owlcrest warning of the next one.',
+  },
   accident: {
     site: 'coppercross-market', sector: 'commerce', duration: 40, icon: 'storage', chance: .06, severity:.75,
     support: ['tradersHall','weighHouse','exchange'], cost: {gold:18,resource:0},
