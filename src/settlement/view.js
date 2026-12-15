@@ -202,13 +202,58 @@ export async function createSettlementView(container, state, village, {showPlaye
   }
   // Blossom belongs to the countryside rather than to the town: every scenery tree
   // flowers in spring and none of the town's own trees do, planted or otherwise.
-  // The cluster count still follows crown area, so a large canopy is covered rather
-  // than scattered and a small one is not speckled, and the reference radius is the
-  // town's median crown, 0.52.
+  //
+  // Clusters sit on the tree's own geometry rather than on a sphere guessed from its
+  // bounding box. A sphere at 0.62 of the model's height is wider than a pine's
+  // crown up there, which is how blossom ended up hanging over open grass with no
+  // tree under it: the cluster was inside the box and outside the tree. Anchors are
+  // now vertices of the model itself, taken from the upper half, so a cluster cannot
+  // be anywhere the tree is not, and they are chosen by farthest-point sampling so
+  // the coverage is even at every crown size instead of clumping.
+  const crownPoints=new Map();
+  function crownPointsOf(name){
+    if(crownPoints.has(name))return crownPoints.get(name);
+    const asset=assets[name];
+    if(!asset){crownPoints.set(name,null);return null;}
+    const cut=asset.bounds.min.y+asset.size.y*.45;
+    const points=[];
+    asset.scene.updateMatrixWorld(true);
+    asset.scene.traverse(child=>{
+      if(!child.isMesh)return;
+      const attribute=child.geometry?.attributes?.position;
+      if(!attribute)return;
+      const stride=Math.max(1,Math.floor(attribute.count/500));
+      for(let i=0;i<attribute.count;i+=stride){
+        const v=new THREE.Vector3().fromBufferAttribute(attribute,i).applyMatrix4(child.matrixWorld);
+        if(v.y>cut)points.push(v);
+      }
+    });
+    const kept=points.length?points:null;
+    crownPoints.set(name,kept);
+    return kept;
+  }
+  // Farthest-point sampling: each new cluster is the point furthest from everything
+  // already chosen, so no two clusters crowd one spot and the crown fills evenly.
+  function pickSpread(points,count,seed){
+    const chosen=[points[seed%points.length]];
+    const nearest=points.map(p=>p.distanceToSquared(chosen[0]));
+    while(chosen.length<Math.min(count,points.length)){
+      let best=0,bestDistance=-1;
+      for(let i=0;i<points.length;i++)if(nearest[i]>bestDistance){bestDistance=nearest[i];best=i;}
+      chosen.push(points[best]);
+      for(let i=0;i<points.length;i++){
+        const d=points[i].distanceToSquared(points[best]);
+        if(d<nearest[i])nearest[i]=d;
+      }
+    }
+    return chosen;
+  }
   const blossomReference=.52;
-  const clustersFor=radius=>Math.max(8,Math.min(64,Math.round(16*(radius/blossomReference)**2)));
+  const clustersFor=radius=>Math.max(12,Math.min(64,Math.round(16*(radius/blossomReference)**2)));
   function buildBlossom(){
-    const trees=decor.filter(item=>treeNames.has(item.name)&&crownOf(item.name));
+    refreshHiddenTrees();
+    const trees=decor.filter(item=>treeNames.has(item.name)&&crownOf(item.name)&&crownPointsOf(item.name)
+      &&!hiddenTrees.has(item));
     if(blossomMesh){scene.remove(blossomMesh);blossomMesh.dispose();blossomMesh=null;}
     if(!trees.length)return;
     const capacity=trees.reduce((sum,item)=>{const c=crownOf(item.name);return sum+clustersFor(c.r*(item.size/c.largest));},0);
@@ -217,21 +262,21 @@ export async function createSettlementView(container, state, village, {showPlaye
     const dummy=new THREE.Object3D(), tint=new THREE.Color();
     let i=0;
     for(const item of trees){
-      const crown=crownOf(item.name);
+      const asset=assets[item.name], crown=crownOf(item.name);
       const scale=item.size/crown.largest;
-      const cx=item.x, cz=item.z, cy=elevation(item.x,item.z)+(crown.y-crown.floor)*scale;
       const radius=crown.r*scale;
       const perTree=clustersFor(radius);
-      // Deterministic from the tree's own position: the same town blossoms the same
-      // way on every visit, and neighbours differ rather than every flower.
       const shade=blossomShades[Math.abs(Math.round(item.x*7.3+item.z*11.7))%blossomShades.length];
-      for(let k=0;k<perTree;k++){
-        const turn=k*2.39996+item.x*.7+item.z*.31;
-        const lift=.18+.82*((k+.5)/perTree);
-        const ring=Math.sqrt(Math.max(0,1-lift*lift));
-        dummy.position.set(cx+Math.cos(turn)*ring*radius, cy+lift*radius*.86, cz+Math.sin(turn)*ring*radius);
+      const seed=Math.abs(Math.round(item.x*131.7+item.z*77.3));
+      const ground=elevation(item.x,item.z);
+      for(const point of pickSpread(crownPointsOf(item.name),perTree,seed)){
+        dummy.position.set(
+          item.x+(point.x-asset.center.x)*scale,
+          ground+(point.y-asset.bounds.min.y)*scale,
+          item.z+(point.z-asset.center.z)*scale);
+        spots.push({x:dummy.position.x,y:dummy.position.y,z:dummy.position.z});
         dummy.scale.setScalar(Math.min(radius*.22,.42));
-        dummy.rotation.set(0,turn,0);
+        dummy.rotation.set(0,seed%628/100,0);
         dummy.updateMatrix();
         blossomMesh.setMatrixAt(i,dummy.matrix);
         blossomMesh.setColorAt(i,tint.set(shade));
@@ -239,7 +284,6 @@ export async function createSettlementView(container, state, village, {showPlaye
       }
     }
     blossomMesh.count=i;
-
     blossomMesh.visible=false;
     scene.add(blossomMesh);
   }
@@ -344,6 +388,9 @@ export async function createSettlementView(container, state, village, {showPlaye
         });
         if(changed){mesh.instanceMatrix.needsUpdate=true;shadowDirty=true;}
       }
+      // The set of trees hidden under buildings has just changed, so the blossom
+      // built from that set has to be rebuilt with it.
+      buildBlossom();
     }
     const keys=new Set();
     for(const tree of state.townTrees??[]){
