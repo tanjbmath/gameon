@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { seasonLook } from './seasons.js';
 import { elevation, randomSource } from './landscape.js';
 import { activeTownIncident, incidentTiming } from './town-incidents.js';
 import { localLaneNetwork } from './local-lanes.js';
@@ -80,7 +81,10 @@ export function snowPatches(site,lanes,buildings) {
   if(!boxes.length)return [];
   const minX=Math.min(...boxes.map(box=>box[0])), maxX=Math.max(...boxes.map(box=>box[1]));
   const minZ=Math.min(...boxes.map(box=>box[2])), maxZ=Math.max(...boxes.map(box=>box[3]));
-  const random=scatter(Math.round((site?.x??0)*73+(site?.z??0)*131)+17);
+  // Seeded from the town, not from the incident's site: winter's snow must be the
+  // same snow whether or not something is happening, or the ground changes under a
+  // passing incident.
+  const random=scatter(17);
   const out=[];
   for(let x=minX;x<=maxX;x+=snowLanding.step){
     for(let z=minZ;z<=maxZ;z+=snowLanding.step){
@@ -204,8 +208,9 @@ export function createTownIncidentScene(scene, object, makeWorker, dressWorker, 
   let snowSiteId = null;
 
   function dressSnow(site, state) {
-    if (snowSiteId === site.id) return;
-    snowSiteId = site.id;
+    const id = site?.id ?? 'season';
+    if (snowSiteId === id) return;
+    snowSiteId = id;
     while (snowGroup.children.length) snowGroup.remove(snowGroup.children[0]);
     const lanes = localLaneNetwork(state).routes ?? {};
     for (const patch of snowPatches(site, lanes, state.buildings)) {
@@ -361,6 +366,21 @@ export function createTownIncidentScene(scene, object, makeWorker, dressWorker, 
   return (state, getPlacements, layout, medievalDistricts, dt) => {
     const incident = activeTownIncident(state);
     group.visible = Boolean(incident);
+    // Snow belongs to the season as well as to the cold snap, so it is drawn
+    // before the incident path returns: a winter with nothing happening is still
+    // a winter with snow on the ground.
+    const snowKind = incident?.active?.kind === 'coldSnap';
+    const snowing = Boolean(seasonLook(state).snow) || snowKind;
+    snowGroup.visible = snowing;
+    if (snowing) {
+      dressSnow(snowKind ? incident.site : null, state);
+      const grow = snowKind
+        ? (incident.recovering
+          ? Math.max(0, 1 - (incident.elapsed - incident.spec.duration * incidentTiming.recoveryStart) / (incident.spec.duration * (1 - incidentTiming.recoveryStart)))
+          : Math.min(1, incident.elapsed / (incident.spec.duration * .34)))
+        : 1;
+      for (const mesh of snowGroup.children) mesh.scale.setScalar(Math.max(.001, mesh.userData.radius * grow));
+    }
     if (!incident) {
       updateWorkers(null,state,getPlacements,layout,medievalDistricts,dt);
       return;
@@ -403,18 +423,6 @@ export function createTownIncidentScene(scene, object, makeWorker, dressWorker, 
     }
     if (burning) embers.instanceMatrix.needsUpdate = true;
     const fade = recovering ? Math.max(.08,(1-elapsed/spec.duration)/.35) : 1;
-    // Snow accumulates and then melts, on the same settle shape the bee swarm uses:
-    // one value that runs up and back down, so the town is left exactly as it was
-    // found rather than being cleaned up afterwards.
-    const snowing = kind === 'coldSnap';
-    snowGroup.visible = snowing;
-    if (snowing) {
-      dressSnow(site, state);
-      const grow = recovering
-        ? Math.max(0, 1 - (elapsed - spec.duration * incidentTiming.recoveryStart) / (spec.duration * (1 - incidentTiming.recoveryStart)))
-        : Math.min(1, elapsed / (spec.duration * .34));
-      for (const mesh of snowGroup.children) mesh.scale.setScalar(Math.max(.001, mesh.userData.radius * grow));
-    }
     swarmBody.visible = kind==='bees';
     swarmSparks.visible = kind==='bees';
     if (swarmBody.visible) {

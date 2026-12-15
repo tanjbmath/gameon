@@ -1,4 +1,5 @@
 import {restoreGarden} from './flowers.js';
+import { seasons } from './seasons.js';
 import {landmarkPlanPose,restoreLandmarkPlans,restoreChapterShows,registerChapterShow} from './chapter-rewards.js';
 import {clearTownTreesAt,restoreTownTrees} from './town-trees.js';
 import { districtReserves, reserveBounds, reserveTierAt } from './district-reserves.js';
@@ -43,12 +44,12 @@ const isLanguage = language => Object.hasOwn(languages, language);
 
 export function newSettlement() {
   return {
-    version: 8, time: 0, gold: 34, stress: 0.1, language: 'en', hasSeenGuide: false, firstPlayGuide: 'worker', firstShipmentGuide: true,
+    version: 9, time: 0, gold: 34, stress: 0.1, language: 'en', hasSeenGuide: false, firstPlayGuide: 'worker', firstShipmentGuide: true,
     districts: sectorMap(id => id === 'commerce' ? { ...newDistrict(),activity:tuning.recovery } : newDistrict()),
     buildings: allStarters.map(building => ({ ...building, level: 1 })),
     jobs: [], discoveries: [], lessons: [], recruits: {}, ownedPlots: [], unplacedLandmarks: [], storedBuildings: [], reserveTiers: {}, trade: newTrade(),
     townTrees: [], nextTreeAt: 66, landmarkBlueprints:[], chapterShows:{}, garden:null,
-    nextId: 1, citizens: null, crops: {}, cropField:null, cow:null, felledAt: null, forestMilestoneFloor: 0, incidents:null, santaVisit:null, ducklingVisit:null, townVisit:null, dogBoost:null, townMoment:null, townEventCycle:null, modernTownEvent:null, townShow:null, highlandWorks:null, avatar:newAvatar(),
+    season: 'summer', seasonAt: 0, nextId: 1, citizens: null, crops: {}, cropField:null, cow:null, felledAt: null, forestMilestoneFloor: 0, incidents:null, santaVisit:null, ducklingVisit:null, townVisit:null, dogBoost:null, townMoment:null, townEventCycle:null, modernTownEvent:null, townShow:null, highlandWorks:null, avatar:newAvatar(),
   };
 }
 
@@ -86,7 +87,7 @@ export function decodeSettlement(raw) {
     && [item.x, item.z, item.angle].every(Number.isFinite)
     && Number.isSafeInteger(item.level) && item.level > 0;
   const requiredStarters = version === 1 ? startingBuildings : version === 2 ? previousStarters : allStarters;
-  if (![1,2,3,4,5,6,7,8].includes(version) || ![state.time, state.gold, state.stress].every(nonnegative)
+  if (![1,2,3,4,5,6,7,8,9].includes(version) || ![state.time, state.gold, state.stress].every(nonnegative)
     || !Array.isArray(owned) || new Set(owned).size !== owned.length || !owned.every(id=>Object.hasOwn(landPlots,id))
     || !Array.isArray(unplaced) || new Set(unplaced).size !== unplaced.length
     || !unplaced.every(kind=>typeof kind === 'string' && Object.hasOwn(goldStore,kind))
@@ -145,7 +146,12 @@ export function decodeSettlement(raw) {
   state.trade = version >= 5 ? state.trade : newTrade();
   state.trade.staffed ??= true;
   state.recruits = version >= 7 ? state.recruits : {};
-  state.version = 8;
+  // A town from before seasons is a summer town, which is exactly what it looked
+  // like, so an existing save opens unchanged and the first turn of the season
+  // happens after another season's worth of lessons.
+  state.season = version >= 9 && seasons.includes(state.season) ? state.season : 'summer';
+  state.seasonAt = version >= 9 && Number.isSafeInteger(state.seasonAt) && state.seasonAt >= 0 ? state.seasonAt : 0;
+  state.version = 9;
   state.townTrees=restoreTownTrees(state.townTrees,state);
   state.garden=restoreGarden(state.garden,state);
   if(!Number.isFinite(state.nextTreeAt)||state.nextTreeAt<0||state.nextTreeAt>state.time+220)state.nextTreeAt=state.time+35;

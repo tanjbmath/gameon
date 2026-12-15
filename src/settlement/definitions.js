@@ -214,6 +214,10 @@ export const orchardTrees = [[-1.65,-.85],[0,-1.1],[1.65,-.85],[-1.0,1.08],[1.0,
 
 export const tuning = {
   dayLength: 150,
+  // Completed activities per season. A child who plays a normal amount finishes one
+  // to three activities a session, so sixteen is roughly a week of playing and the
+  // whole year turns over in about a month of regular use.
+  seasonLessons: 16,
   recovery: 100,
   activityRest: 27,
   activityDecay: 1.6,

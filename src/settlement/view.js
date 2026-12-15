@@ -1,4 +1,5 @@
 import {createFlowerWorld} from './flower-world.js';
+import { seasonLook } from './seasons.js';
 import {activeTownIncident} from './town-incidents.js';
 import {createPassingTraffic,trafficPose} from './passing-traffic.js';
 import {makePassingVehicle} from './passing-traffic-art.js';
@@ -1902,7 +1903,8 @@ export async function createSettlementView(container, state, village, {showPlaye
     renderTownTrees(dt);
     flowersView.sync(dt,reduceMotion.matches);
     if(syncLaneScenery(!dt))shadowDirty=true;
-    dressBareTrees(Boolean(activeTownIncident(state)?.spec?.bare));
+    // The season is the baseline and the incident is weather on top of it.
+    dressBareTrees(Boolean(seasonLook(state).bare || activeTownIncident(state)?.spec?.bare));
     if(roads.sync(state,!reduceMotion.matches)){shadowDirty=true;roadTask=pavingScene(state);}
     syncRoadCrew(dt);
     if(doorstepLanes.sync(state,!reduceMotion.matches,incidentLayout+":"+state.ownedPlots.join(",")+":"+JSON.stringify(state.reserveTiers??{}),!dt))shadowDirty=true;
@@ -1930,7 +1932,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     sun.color.copy(sunNight).lerp(sunDay,daylight);
     sun.intensity = .66 + daylight * 1.48;
     hemi.intensity = 1.52 + daylight * .66;
-    const cold = Boolean(activeTownIncident(state)?.spec?.cold);
+    const cold = Boolean(seasonLook(state).cold || activeTownIncident(state)?.spec?.cold);
     if (groundMaterial) groundMaterial.color.copy(cold ? coldGround : white);
     if (cold) { sky.lerp(coldSky, .55); sun.color.lerp(coldSun, .7); hemi.intensity *= .78; }
     dressColdBark(cold);

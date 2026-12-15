@@ -39,6 +39,9 @@ if (frameParam) {
 }
 
 const {state, startedAt} = incidentFixture(kind, Number(params.get('elapsed') ?? 18));
+// Any season in one page load, so four seasons can be reviewed without playing
+// for a fortnight.
+if (params.has('season')) state.season = params.get('season');
 // A comparison frame: same clock, same light, incident already over. Diffing this
 // against the live frame isolates the incident's own pixels instead of measuring
 // the day moving under it.
