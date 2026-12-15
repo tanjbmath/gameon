@@ -107,9 +107,14 @@ if (params.has('measure')) {
   const still = () => { view.invalidate(); view.render(0); };
   still();
   const live = grab();
+  const firstBare = Boolean(document.querySelector('#world canvas'));
   state.incidents.active.startedAt = state.time - spec.duration - 1;
   still();
   const quiet = grab();
+  // Two states, two pictures. If they are identical the harness is broken, and it
+  // has been: report the difference rather than a count that hides it.
+  let identical = 0;
+  for (let i = 0; i < live.length; i += 4) if (live[i] !== quiet[i] || live[i + 1] !== quiet[i + 1]) identical++;
 
   const changed = [];
   let grass = 0, samples = 0;
@@ -142,6 +147,7 @@ if (params.has('measure')) {
     boxSize: changed.length ? [Math.max(...xs) - Math.min(...xs) + 1, Math.max(...ys) - Math.min(...ys) + 1] : null,
     grassLuminance: +grassL.toFixed(3), frostLuminance: +frostL.toFixed(3),
     contrast: +(((Math.max(frostL, grassL) + .05) / (Math.min(frostL, grassL) + .05))).toFixed(2),
+    differingPixels: identical,
   };
   document.getElementById('probe').textContent = JSON.stringify(result, null, 1);
   document.getElementById('status').textContent =
