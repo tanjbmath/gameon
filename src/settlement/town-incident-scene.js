@@ -50,7 +50,7 @@ export const incidentPlacements = {
 // same rejections as before: off the lanes, clear of the buildings, off the water.
 // Nothing is placed by hand, so a different layout gets its own snow.
 const snowLanding = Object.freeze({
-  step:2.4, laneGap:.75, buildingGap:.9, waterGap:1.6, most:280,
+  step:2.4, laneGap:.75, buildingGap:.9, waterGap:1.6, most:300,
   // A dusting is mostly small. The radius is drawn from a curve that favours the
   // small end, so the biggest patch is about three and a half times the smallest
   // and there are far more small ones than big ones.
@@ -213,7 +213,7 @@ export function snowCoverScale({seasonSnow = false, kind = null, recovering = fa
       : Math.min(1, elapsed / (span * .34));
   }
   if (kind === 'snowfall') {
-    const peak = season + .5;
+    const peak = season + .15;
     if (!recovering) return season + (peak - season) * Math.min(1, elapsed / (span * .5));
     return peak + (season - peak) * melted;
   }

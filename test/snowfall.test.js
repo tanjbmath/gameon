@@ -32,7 +32,8 @@ test('a snowfall fills the ground in and melts back to the season, not to bare g
   const at = elapsed => snowCoverScale({seasonSnow:true, kind:'snowfall', recovering:elapsed >= duration*.8, elapsed, duration});
   assert.equal(at(0), 1, 'it starts on winter\'s own dusting, not on nothing');
   assert.ok(at(duration*.25) > 1, 'and fills in while it runs');
-  assert.ok(at(duration*.6) > 1.4, 'reaching a real depth');
+  assert.ok(at(duration*.6) > 1.1, 'a modest thickening, not a burial');
+  assert.ok(at(duration*.6) < 1.25, 'and the ground is not buried');
   // Never below the season, at any point in the run or the melt.
   for (let t = 0; t <= duration; t += .5) assert.ok(at(t) >= 1, `snow vanished at ${t}s`);
   assert.equal(at(duration), 1, 'and the melt lands exactly on the season\'s dusting');

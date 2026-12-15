@@ -1,5 +1,5 @@
 import {createFlowerWorld} from './flower-world.js';
-import { seasonLook } from './seasons.js';
+import { seasonLook, seasonOf } from './seasons.js';
 import {activeTownIncident} from './town-incidents.js';
 import {createPassingTraffic,trafficPose} from './passing-traffic.js';
 import {makePassingVehicle} from './passing-traffic-art.js';
@@ -186,6 +186,56 @@ export async function createSettlementView(container, state, village, {showPlaye
   // position, rotation and size. Nothing is scaled or moved, so nothing pops when
   // the season turns; the two sets simply trade places.
   const treeNames=new Set(['pine','treeSmall','treeLarge']);
+  // Spring is blossom on the trees that are already here rather than new tree art:
+  // pale clusters sitting on the crown surface, and the colour is a property of the
+  // tree, picked from the tree's own position, so a street is one species at
+  // slightly different stages rather than confetti inside one crown.
+  const blossomShades=['#fdf8f4','#f9dbe6','#eeb6c9'];
+  const blossomMaterial=new THREE.MeshStandardMaterial({roughness:.94,metalness:0});
+  const blossomGeometry=new THREE.SphereGeometry(1,6,4);
+  let blossomMesh=null;
+  function crownOf(name){
+    const asset=assets[name];
+    if(!asset)return null;
+    const largest=Math.max(asset.size.x,asset.size.y,asset.size.z);
+    return {y:asset.bounds.min.y+asset.size.y*.62, r:Math.max(asset.size.x,asset.size.z)*.42, largest, floor:asset.bounds.min.y};
+  }
+  function buildBlossom(){
+    const trees=decor.filter(item=>treeNames.has(item.name)&&crownOf(item.name));
+    const perTree=16;
+    if(blossomMesh){scene.remove(blossomMesh);blossomMesh.dispose();blossomMesh=null;}
+    if(!trees.length)return;
+    blossomMesh=new THREE.InstancedMesh(blossomGeometry,blossomMaterial,trees.length*perTree);
+    blossomMesh.frustumCulled=false;
+    const dummy=new THREE.Object3D(), tint=new THREE.Color();
+    let i=0;
+    for(const item of trees){
+      const crown=crownOf(item.name);
+      const scale=item.size/crown.largest;
+      const cx=item.x, cz=item.z, cy=elevation(item.x,item.z)+(crown.y-crown.floor)*scale;
+      const radius=crown.r*scale;
+      // Deterministic from the tree's own position: the same town blossoms the same
+      // way on every visit, and neighbours differ rather than every flower.
+      const shade=blossomShades[Math.abs(Math.round(item.x*7.3+item.z*11.7))%blossomShades.length];
+      for(let k=0;k<perTree;k++){
+        const turn=k*2.39996+item.x*.7+item.z*.31;
+        const lift=.18+.82*((k+.5)/perTree);
+        const ring=Math.sqrt(Math.max(0,1-lift*lift));
+        dummy.position.set(cx+Math.cos(turn)*ring*radius, cy+lift*radius*.86, cz+Math.sin(turn)*ring*radius);
+        dummy.scale.setScalar(Math.min(radius*.22,.42));
+        dummy.rotation.set(0,turn,0);
+        dummy.updateMatrix();
+        blossomMesh.setMatrixAt(i,dummy.matrix);
+        blossomMesh.setColorAt(i,tint.set(shade));
+        i++;
+      }
+    }
+    blossomMesh.count=i;
+
+    blossomMesh.visible=false;
+    scene.add(blossomMesh);
+  }
+  buildBlossom();
   const deadBatches=[];
   const recordDeadTrees=mesh=>deadBatches.push(mesh);
   const bareOf=items=>items.filter(item=>treeNames.has(item.name)).map(item=>({...item,name:'deadTree'}));
@@ -217,6 +267,7 @@ export async function createSettlementView(container, state, village, {showPlaye
   }
   function dressBareTrees(on){
     bareTrees=on;
+    if(blossomMesh)blossomMesh.visible=!on&&seasonOf(state)==='spring';
     for(const {mesh} of treeBatches)mesh.visible=!on;
     for(const mesh of deadBatches)mesh.visible=on;
     // The town's own planted trees are separate objects rather than instances, so
