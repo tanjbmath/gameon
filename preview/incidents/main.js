@@ -1,3 +1,15 @@
+// KNOWN BUG in the comparison harness below, recorded rather than fixed:
+// the incident-off path does not take effect. A frame with the incident switched
+// off (the `off` parameter) comes back pixel-identical to one with it running, so
+// any number from the on/off diff is meaningless. Part of the cause was that this
+// branch was missing the keepFrame option on createSettlementView, so both grabs
+// read the same stale composited frame; that is fixed and the off path still does
+// not revert. What does work is comparing two page loads of the same town at the
+// same clock with different incidents, because it never switches anything off.
+// The cold snap's numbers came that way: frame mean luminance 0.183 with the cold
+// snap against 0.393 with the bees, and grass sampled away from either site going
+// from (132,168,112) to (91,133,94).
+
 import {incidentFixture} from './fixture.js';
 import {createSettlementView} from '../../src/settlement/view.js';
 import {createCitizens} from '../../src/settlement/citizens.js';

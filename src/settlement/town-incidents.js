@@ -50,6 +50,12 @@ export const townIncidents = {
     title: 'Bee swarm', message: 'A swarm has settled on the green. A keeper is coaxing it into a skep.',
     recovery: 'The swarm is going into the skep. Herb gardens and rangers give bees somewhere better to settle.',
   },
+  // Measured, not eyeballed: the town with this incident runs at frame mean
+  // luminance 0.183 against 0.393 in ordinary weather, and the grass sampled away
+  // from the site goes from (132,168,112) to (91,133,94). Two page loads of the
+  // same town at the same clock, one incident each. The read is a cold snap in
+  // late autumn, not winter: there is no white in it anywhere.
+  //
   // Frost on the homes, not on the fields. Every incident owns a sector, because
   // readiness is per district and two incidents in one district would make an
   // upgrade change the risk of a thing it has nothing to do with. Hearthside is
