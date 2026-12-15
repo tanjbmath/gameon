@@ -3,6 +3,7 @@ import {bakeModernArt} from './modern-art/batch.js';
 import {showDuration} from './town-shows.js';
 import {detailedTownProp} from './town-show-details.js';
 import {townShows} from './town-show-catalog.js';
+import {puppetShowId,puppetAudiencePose,puppetPose} from './puppet-show.js';
 
 const tau=Math.PI*2, sin=Math.sin, cos=Math.cos, {smoothstep}=THREE.MathUtils;
 const cream='#fff0cb', ink='#344655', wood='#906249', leaf='#65985c', water='#7ac4d4', gold='#ffc95e', brass='#c49355';
@@ -99,7 +100,7 @@ function propKit(root,spec,palette){
   const set=(x,h,z,b)=>part(root,[x,y+h,z],b), stage=b=>set(0,0,0,b);
   const trio=(builder,spacing=.47)=>[-1,0,1].map((n,i)=>set(n*spacing,0,(i%2)*.05,p=>builder(p,i,n)));
   const moves=[];
-  const track=(group,fn)=>moves.push(t=>fn(group,t));
+  const track=(group,fn)=>moves.push((...times)=>fn(group,...times));
   const spin=(group,speed=1)=>track(group,(m,t)=>m.rotation.y=t*speed);
   const rise=(groups,amp=.38)=>groups.forEach((g,i)=>track(g,(m,t)=>m.position.y=y+amp*wave(t*1.7-i*.9)));
   const sail=(p,color,x,h,z,w,s)=>{
@@ -210,9 +211,47 @@ function propKit(root,spec,palette){
     pinecone(){const g=stage(p=>{p.ball(wood,0,.55,0,.26,.51,.26);for(let i=0;i<27;i++){
       const h=i/27,r=.25*sin(.35+h*2.5),a=i*2.399;p.ball(i%2?wood:soft,r*cos(a),.17+h*.83,r*sin(a),.105,.082,.104);
       }});spin(g,.75);track(g,(m,t)=>m.scale.x=m.scale.z=.93+.14*wave(t));},
-    puppets(){const gs=trio((p,i)=>{p.ball(i===1?soft:c,0,.27,0,.17,.177,.14);for(const d of [-1,1]){
-      p.ball(a,d*.104,.42,0,.058,.135,.053);p.ball(ink,d*.058,.282,.12,.02);}
-      p.ball(cream,0,.216,.132,.077,.054,.057);},.49);rise(gs,.49);},
+    puppets(){
+      stage(p=>{
+        p.box('#815441',0,.16,.38,1.74,.31,.20);
+        for(let i=0;i<7;i++){
+          const x=(i-3)*.225;
+          p.box(i%2?'#a76d4b':'#96614c',x,.17,.487,.191,.241,.026);
+          p.ball(i%2?soft:a,x,.30,.515,.042,.042,.017);
+        }
+        p.box(soft,0,.337,.39,1.81,.051,.28);
+        p.box(base,0,.28,-.22,1.58,.53,.09);
+        for(const d of [-1,1]){
+          p.beam(wood,[d*.84,0,.37],[d*.84,1.30,.05],.063);
+          p.box('#704265',d*.73,.72,.405,.21,.83,.084);
+          for(let i=0;i<3;i++)p.cup(i%2?'#8b5278':'#a3688b',d*.73+(i-1)*.059,.72,.458,.032,.025,.82,7);
+          p.ball(gold,d*.73,.53,.503,.051,.041,.026);
+        }
+        p.box('#704265',0,1.30,.05,1.82,.115,.11);
+        for(let i=0;i<9;i++)p.ball(i%2?'#8b5278':'#a3688b',(i-4)*.192,1.257,.11,.116,.075,.033);
+      });
+      for(const [i,x] of [-.38,.38].entries()){
+        const fur=i?'#d17b3d':'#c9986c', ears=i?'#a55038':'#84654e';
+        const puppet=set(x,0,.245,p=>{
+          p.ball(fur,0,.055,0,.17,.19,.12);
+          p.ball(i?'#edc85f':'#82c5ac',0,.101,.106,.14,.046,.051);
+          p.ball(fur,0,.226,0,.20,.166,.151);
+          for(const d of [-1,1]){
+            if(i)p.face(ears,[d*.06,.325,.049],[d*.199,.339,.015],[d*.15,.53,.006]);
+            else p.ball(ears,d*.106,.376,0,.082,.144,.064).rotation.z=d*-.25;
+            p.ball(ink,d*.065,.239,.142,.024);
+            p.ball('#ec9b86',d*.133,.19,.124,.038,.023,.022);
+          }
+          p.ball(cream,0,.172,.129,.095,.063,.052);
+          p.ball(ink,0,.199,.172,.027,.022,.017);
+        });
+        puppet.name='woodland-puppet';
+        track(puppet,(m,t,age,reduced)=>{
+          const pose=puppetPose(i,age,reduced);
+          m.visible=pose.visible;m.position.y=y+pose.lift;m.rotation.y=pose.turn;m.rotation.x=pose.lean;
+        });
+      }
+    },
     drums(){const gs=trio((p,i)=>{p.cup(i%2?c:wood,0,.16,0,.19,.145,.30);p.cup(cream,0,.322,0,.19,.197,.039);
       for(const d of [-1,1])p.beam(soft,[d*.11,.08,.12],[-d*.11,.27,.16],.018);
       p.ball(a,0,.49,0,.04);});
@@ -530,7 +569,7 @@ function propKit(root,spec,palette){
     }
   }
   if(!detailedTownProp(spec,{stage,set,track,trio,rise,spin,sail,plant,ballRelief,ringMotion,boil,star,waterDemo,c,a,soft,blue,base,wood,cream,ink,leaf,water,gold,brass,y}))cases[kind]();
-  return t=>moves.forEach(move=>move(t));
+  return (...times)=>moves.forEach(move=>move(...times));
 }
 
 export function createTownShowVisual(scene,event,elevation,actor,markMoment=false){
@@ -545,7 +584,9 @@ export function createTownShowVisual(scene,event,elevation,actor,markMoment=fals
     for(const d of [-1,1]){p.face(ink,[0,.24,0],[-.14*d,0,0],[0,-.23,0]);
       p.face(gold,[0,.19,.012],[-.106*d,0,.012],[0,-.178,.012]);}
   }):null;
-  const actors=spec.prop==='cloud'||spec.prop==='fireflies'||spec.prop==='mushrooms'?[]:
+  const puppetShow=event.id===puppetShowId;
+  const actors=puppetShow?Array.from({length:3},(_,i)=>actor(i,{...spec,era:event.era})):
+    spec.prop==='cloud'||spec.prop==='fireflies'||spec.prop==='mushrooms'?[]:
     [actor(0,{...spec,era:event.era}),actor(1,{...spec,era:event.era})];
   return {
     draw(age,reduced,onScreen){
@@ -555,8 +596,13 @@ export function createTownShowVisual(scene,event,elevation,actor,markMoment=fals
       const reveal=reduced?1:smoothstep(age,0,1.10)*(1-smoothstep(age,showDuration-1.05,showDuration));
       root.scale.setScalar(Math.max(.01,reveal));
       if(sign){sign.visible=age<7;sign.position.y=2.42+(reduced?0:.11*sin(age*2));}
-      animate((reduced?6.25:age)*.93+(spec.index%5)*.11);
+      animate((reduced?6.25:age)*.93+(spec.index%5)*.11,age,reduced);
       for(const [i,visitor] of actors.entries()){
+        if(puppetShow){
+          const pose=puppetAudiencePose(i,age,reduced),x=event.x+pose.x,z=event.z+pose.z;
+          visitor.draw(x,elevation(x,z)+.023,z,pose.facing,pose.time,reduced,pose.visible,pose.action);
+          continue;
+        }
         const d=i?1:-1, track=spec.scene==='parade';
         const x=event.x+d*(track?1.26:1.13)+(track&&!reduced?.22*sin(age*2+i*2):0);
         const z=event.z+(i?.48:.62)+(track&&!reduced?.38*cos(age*2+i*2):0);

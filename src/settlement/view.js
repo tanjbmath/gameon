@@ -12,6 +12,7 @@ import {installLocalLaneVisual} from './local-lane-view.js';
 import {createHighlandView,ridgeBuilding} from './highland-view.js';
 import {activeTownShow,townShowViewSite} from './town-shows.js';
 import {createTownShowVisual} from './town-show-art.js';
+import {puppetShowId} from './puppet-show.js';
 import {createCrossingVisual} from './crossing-visual.js';
 import {createVisitVisual,visitGuestPosition} from './visit-visual.js';
 import {activeTownVisit} from './town-visits.js';
@@ -1830,27 +1831,28 @@ export async function createSettlementView(container, state, village, {showPlaye
 
   let showVisual=null, showSite=null, showKey=null, showLayout=-1;
   function showPerformer(index,spec){
+    const audience=spec.id===puppetShowId;
     const {group,mixer,clips}=makeActor(scene,{
-      id:'town-show-'+index,role:'play',model:index?'keeper':'hero',
-      tint:index?'#fff0dc':'#d9f4e2',facing:0,
+      id:'town-show-'+index,role:'play',model:audience&&index===2?'guardian':index?'keeper':'hero',
+      tint:audience&&index===2?'#efcefb':index?'#fff0dc':'#d9f4e2',facing:0,
     },assets);
-    group.scale.multiplyScalar(.85);
+    group.scale.multiplyScalar(audience?[.72,.68,.77][index]:.85);
     group.traverse(m=>{if(m.isMesh)m.castShadow=false;});
     const activity=spec.scene==='parade'?clips.walk:spec.scene==='play'?clips.play:
       spec.scene==='stage'?clips.cheer:spec.scene==='quiet'||spec.scene==='picnic'?clips.sit:clips.talk;
     let playing;
     return {
       visible(value){group.visible=value;},
-      draw(x,y,z,angle,age,steady,revealed){
+      draw(x,y,z,angle,age,steady,revealed,showAction){
         group.visible=revealed;
         if(!revealed)return;
         group.position.set(x,y,z);
         group.rotation.y=angle;
-        const active=steady||index===1&&spec.scene!=='parade'&&spec.scene!=='quiet'
+        const active=showAction?clips[showAction]:steady||index===1&&spec.scene!=='parade'&&spec.scene!=='quiet'
           ||(spec.scene==='play'&&age%4>1.65)?clips.idle:activity;
         if(active!==playing){playing?.stop();active.play();playing=active;}
         const speed=active===clips.walk?1.24:1;
-        mixer.setTime(steady?.45:age*speed+index*.37);
+        mixer.setTime(showAction?age:steady?.45:age*speed+index*.37);
       },
       dispose(){mixer.stopAllAction();mixer.uncacheRoot(group);group.removeFromParent();
         group.traverse(m=>{if(m.userData.ownsMaterial)m.material.dispose();});},
@@ -1898,7 +1900,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     let playing;
     return {
       visible(value){group.visible=value;},
-      draw(x,y,z,angle,age,steady,revealed){
+      draw(x,y,z,angle,age,steady,revealed,showAction){
         group.visible=revealed;
         if(!revealed)return;
         group.position.set(x,y,z);
