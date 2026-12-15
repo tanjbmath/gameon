@@ -65,6 +65,8 @@ test('every legacy pending shipment pays its old tariff exactly once after reloa
 
 function misfortune(kind,{level=14,gold=12_000,resource=600,industrial=false}={}) {
   const state=newSettlement(), spec=townIncidents[kind];
+  // Autumn puts every incident in the pool, so the roll below can name any kind.
+  state.season='autumn';
   state.time=120;
   state.incidents={nextAt:120,lastKind:null,active:null};
   state.gold=gold;

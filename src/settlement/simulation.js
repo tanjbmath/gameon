@@ -1,5 +1,5 @@
 import {restoreGarden} from './flowers.js';
-import { seasons } from './seasons.js';
+import { advanceSeason, seasons } from './seasons.js';
 import {landmarkPlanPose,restoreLandmarkPlans,restoreChapterShows,registerChapterShow} from './chapter-rewards.js';
 import {clearTownTreesAt,restoreTownTrees} from './town-trees.js';
 import { districtReserves, reserveBounds, reserveTierAt } from './district-reserves.js';
@@ -147,10 +147,11 @@ export function decodeSettlement(raw) {
   state.trade.staffed ??= true;
   state.recruits = version >= 7 ? state.recruits : {};
   // A town from before seasons is a summer town, which is exactly what it looked
-  // like, so an existing save opens unchanged and the first turn of the season
-  // happens after another season's worth of lessons.
+  // like, and its season clock starts where its own clock already is, so an
+  // existing save opens unchanged and turns a full season later rather than
+  // catching up on years of play it never had.
   state.season = version >= 9 && seasons.includes(state.season) ? state.season : 'summer';
-  state.seasonAt = version >= 9 && Number.isSafeInteger(state.seasonAt) && state.seasonAt >= 0 ? state.seasonAt : 0;
+  state.seasonAt = version >= 9 && Number.isFinite(state.seasonAt) && state.seasonAt >= 0 ? state.seasonAt : state.time;
   state.version = 9;
   state.townTrees=restoreTownTrees(state.townTrees,state);
   state.garden=restoreGarden(state.garden,state);
@@ -225,6 +226,8 @@ function activeEventFamilies(state) {
 export function stepSettlement(state, seconds) {
   const dt = clamp(seconds, 0, 1);
   state.time += dt;
+  // The season turns on the town's own clock, so it turns here and nowhere else.
+  if (dt > 0) advanceSeason(state);
   for (const id of ids) {
     const d = state.districts[id];
     if (state.time - d.energizedAt > tuning.activityRest) d.activity = clamp(d.activity - dt * tuning.activityDecay, 0, 100);

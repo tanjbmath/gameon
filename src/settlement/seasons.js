@@ -11,7 +11,10 @@ const looks = Object.freeze({
   summer: Object.freeze({ bare:false, cold:false, snow:false, ground:null, sun:null, sky:null }),
   autumn: Object.freeze({ bare:false, cold:false, snow:false, ground:'#c9b98a', sun:'#ffe0b4', sky:'#c8bb92' }),
   winter: Object.freeze({ bare:true, cold:true, snow:true, ground:'#8b9a9e', sun:'#cfdcee', sky:'#7d93a8' }),
-  spring: Object.freeze({ bare:false, cold:false, snow:false, ground:'#b9d49a', sun:'#fff2c4', sky:'#bcd4a8' }),
+  // Spring is a tint, not art: there is no blossom or pale-green tree in the
+  // assets, so it is summer's live trees under paler, fresher ground and a sun
+  // sitting higher in the sky.
+  spring: Object.freeze({ bare:false, cold:false, snow:false, ground:'#d9f0c6', sun:'#fff6d8', sky:'#d3e7cf', lift:.12 }),
 });
 
 export function seasonOf(state) {
@@ -23,22 +26,31 @@ export function seasonLook(state) {
   return looks[seasonOf(state)];
 }
 
-// A season turns over on the child's own progress rather than on the calendar, so
-// two children in the same town on the same day can be in different seasons. The
-// mark is the number of completed activities the season changed at, which keeps it
-// monotonic and makes it survive a save.
+// A season is a length of game time, and game time only moves while the child is
+// playing, so two children in the same town on the same day can be in different
+// seasons and nobody's town changes while they are away.
+export function seasonLength() {
+  const days = tuning.seasonDays, day = tuning.dayLength;
+  return Number.isFinite(days) && Number.isFinite(day) ? days * day : 0;
+}
+
 export function seasonProgress(state) {
-  return Array.isArray(state?.lessons) ? state.lessons.length : 0;
+  const now = Number.isFinite(state?.time) ? state.time : 0;
+  const mark = Number.isFinite(state?.seasonAt) && state.seasonAt >= 0 ? state.seasonAt : 0;
+  return Math.max(0, now - mark);
 }
 
 export function advanceSeason(state) {
-  const perSeason = tuning.seasonLessons;
-  if (!Number.isFinite(perSeason) || perSeason < 1) return false;
-  const progress = seasonProgress(state);
-  const mark = Number.isSafeInteger(state.seasonAt) && state.seasonAt >= 0 ? state.seasonAt : 0;
-  if (progress - mark < perSeason) return false;
+  const perSeason = seasonLength();
+  if (!perSeason) return false;
+  const elapsed = seasonProgress(state);
+  if (elapsed < perSeason) return false;
+  // A save opened after a long gap catches up in one step rather than flipping a
+  // season every frame until it arrives.
+  const steps = Math.floor(elapsed / perSeason);
+  const mark = Number.isFinite(state.seasonAt) && state.seasonAt >= 0 ? state.seasonAt : 0;
   const index = seasons.indexOf(seasonOf(state));
-  state.season = seasons[(index + 1) % seasons.length];
-  state.seasonAt = mark + perSeason;
+  state.season = seasons[(index + steps) % seasons.length];
+  state.seasonAt = mark + steps * perSeason;
   return true;
 }

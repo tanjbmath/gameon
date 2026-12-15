@@ -1,4 +1,5 @@
 import { isIndustrialOrLater } from './building-eras.js';
+import { seasonOf } from './seasons.js';
 
 // Two families at once is as busy as a town should get. A scheduled encounter
 // can already be running when an incident is due, so one more is allowed and a
@@ -63,7 +64,7 @@ export const townIncidents = {
   // like from the street. The colour is almost white rather than the blue a frost
   // reads as, because value is what carries at 60 px.
   coldSnap: {
-    site: 'home-east', sector: 'residential', duration: 44, icon: 'waves', chance: .05, severity:1.05, bare:true, cold:true,
+    site: 'home-east', sector: 'residential', duration: 44, icon: 'waves', chance: .05, severity:1.05, bare:true, cold:true, seasons:['autumn','winter'],
     support: ['well','washhouse'], cost: {gold:24,resource:20},
     title: 'Cold snap', message: 'Frost is settling over Hearthside. Neighbours are bringing in fuel and covering what they can.',
     recovery: 'The frost is lifting. A well and a washhouse help the homes through a cold night.',
@@ -154,7 +155,16 @@ export function stepIncidents(state, random = Math.random, others = 0) {
     schedule.nextAt = scheduledAt(state.time, incidentTiming.retry, random);
     return;
   }
+  // An incident may declare which seasons it belongs to. Absent means any season,
+  // which is why fire still happens in winter and nothing had to be listed to keep
+  // it that way.
+  const season = seasonOf(state);
+  const inSeason = kind => {
+    const seasons = townIncidents[kind].seasons;
+    return !seasons || seasons.includes(season);
+  };
   const available = Object.keys(townIncidents).filter(kind => kind !== schedule.lastKind
+    && inSeason(kind)
     && !state.jobs.some(job=>job.pose.id===townIncidents[kind].site)
     && state.buildings.some(site=>site.id===townIncidents[kind].site));
   // Leave room for a quiet check so preparedness lowers actual incident frequency.

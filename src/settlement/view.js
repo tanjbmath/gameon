@@ -1759,6 +1759,11 @@ export async function createSettlementView(container, state, village, {showPlaye
   // sitting in a normal scene. The tint goes on the ground and the ambient first;
   // the trees follow it because they are lit by the same light.
   const coldGround = new THREE.Color('#8b9a9e'), coldSun = new THREE.Color('#cfdcee'), coldSky = new THREE.Color('#7d93a8');
+  const tints = new Map();
+  const tintOf = hex => {
+    if (!tints.has(hex)) tints.set(hex, new THREE.Color(hex));
+    return tints.get(hex);
+  };
   const coldBarkColor = new THREE.Color('#8d8177');
   const white = new THREE.Color('#ffffff');
   const groundMaterial = scene.children.find(item => item.isMesh && item.material?.vertexColors)?.material ?? null;
@@ -1932,9 +1937,22 @@ export async function createSettlementView(container, state, village, {showPlaye
     sun.color.copy(sunNight).lerp(sunDay,daylight);
     sun.intensity = .66 + daylight * 1.48;
     hemi.intensity = 1.52 + daylight * .66;
-    const cold = Boolean(seasonLook(state).cold || activeTownIncident(state)?.spec?.cold);
-    if (groundMaterial) groundMaterial.color.copy(cold ? coldGround : white);
-    if (cold) { sky.lerp(coldSky, .55); sun.color.lerp(coldSun, .7); hemi.intensity *= .78; }
+    // The season sets the tint and the incident adds to it. A season with a look of
+    // its own (autumn's warm ground, winter's cold one) is applied first; an
+    // incident that wants cold weather gets the cold palette even in summer.
+    const look = seasonLook(state);
+    const incidentCold = Boolean(activeTownIncident(state)?.spec?.cold);
+    const cold = Boolean(look.cold || incidentCold);
+    const groundTint = look.ground ? tintOf(look.ground) : (incidentCold ? coldGround : null);
+    const sunTint = look.sun ? tintOf(look.sun) : (incidentCold ? coldSun : null);
+    const skyTint = look.sky ? tintOf(look.sky) : (incidentCold ? coldSky : null);
+    if (groundMaterial) groundMaterial.color.copy(groundTint ?? white);
+    if (skyTint) sky.lerp(skyTint, .55);
+    if (sunTint) sun.color.lerp(sunTint, .7);
+    // A season may also lift the sun: spring's light comes from higher up, which is
+    // a tint's only way to read as a season rather than as a filter.
+    sun.position.y = 61 * (1 + (look.lift ?? 0));
+    if (cold) hemi.intensity *= .78;
     dressColdBark(cold);
     water.time.value = baseTime;
     water.light.value = .64 + daylight * .36;

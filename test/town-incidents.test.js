@@ -16,6 +16,9 @@ import {elevation} from '../src/settlement/landscape.js';
 function grown() {
   const state = newSettlement();
   state.districts.education.level = 2;
+  // Autumn allows every incident in the table, including the cold snap, so these
+  // tests exercise the machinery rather than the season filter.
+  state.season = 'autumn';
   return state;
 }
 
