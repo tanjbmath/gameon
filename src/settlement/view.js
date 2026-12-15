@@ -200,19 +200,15 @@ export async function createSettlementView(container, state, village, {showPlaye
     const largest=Math.max(asset.size.x,asset.size.y,asset.size.z);
     return {y:asset.bounds.min.y+asset.size.y*.62, r:Math.max(asset.size.x,asset.size.z)*.42, largest, floor:asset.bounds.min.y};
   }
-  // Blossom is a property of the tree's size, not of which system drew it: a crown
-  // below the threshold stays plain green, and the cluster count grows with the
-  // crown's area so a large canopy is covered rather than scattered. The threshold
-  // is a crown radius in world units, taken from the town's own distribution: the
-  // median crown is 0.52 and the 75th percentile 1.16, and a threshold of 1.0
-  // flowers 287 of the town's 465 trees, 62 per cent. A fully grown town tree
-  // clears it and a young one does not, so the town's own trees flower as they
-  // grow rather than on the day they are planted.
-  const blossomThreshold=1.0;
-  const clustersFor=radius=>Math.max(16,Math.min(64,Math.round(16*(radius/blossomThreshold)**2)));
+  // Blossom belongs to the countryside rather than to the town: every scenery tree
+  // flowers in spring and none of the town's own trees do, planted or otherwise.
+  // The cluster count still follows crown area, so a large canopy is covered rather
+  // than scattered and a small one is not speckled, and the reference radius is the
+  // town's median crown, 0.52.
+  const blossomReference=.52;
+  const clustersFor=radius=>Math.max(8,Math.min(64,Math.round(16*(radius/blossomReference)**2)));
   function buildBlossom(){
-    const trees=decor.filter(item=>treeNames.has(item.name)&&crownOf(item.name))
-      .filter(item=>{const c=crownOf(item.name);return c.r*(item.size/c.largest)>=blossomThreshold;});
+    const trees=decor.filter(item=>treeNames.has(item.name)&&crownOf(item.name));
     if(blossomMesh){scene.remove(blossomMesh);blossomMesh.dispose();blossomMesh=null;}
     if(!trees.length)return;
     const capacity=trees.reduce((sum,item)=>{const c=crownOf(item.name);return sum+clustersFor(c.r*(item.size/c.largest));},0);
@@ -225,7 +221,6 @@ export async function createSettlementView(container, state, village, {showPlaye
       const scale=item.size/crown.largest;
       const cx=item.x, cz=item.z, cy=elevation(item.x,item.z)+(crown.y-crown.floor)*scale;
       const radius=crown.r*scale;
-      if(radius<blossomThreshold)continue;
       const perTree=clustersFor(radius);
       // Deterministic from the tree's own position: the same town blossoms the same
       // way on every visit, and neighbours differ rather than every flower.
@@ -247,36 +242,6 @@ export async function createSettlementView(container, state, village, {showPlaye
 
     blossomMesh.visible=false;
     scene.add(blossomMesh);
-  }
-  // The town's own trees are separate objects rather than instances, so the
-  // instanced blossom above never reaches them. Each grown tree carries its own
-  // clusters, in the tree's own space, so they follow it as it grows and turn with
-  // it. Same rule as the instances: one colour per tree, from the tree's position.
-  function attachBlossom(item, tree){
-    const asset=assets[treeModel(tree.shape)];
-    if(!asset)return;
-    const base=item.userData.baseScale||item.scale.x||1;
-    const crownY=asset.size.y*.62;
-    const radius=Math.max(asset.size.x,asset.size.z)*.42;
-    const worldRadius=radius*base;
-    if(worldRadius<blossomThreshold)return;
-    const perTree=clustersFor(worldRadius);
-    const shade=blossomShades[Math.abs(Math.round(tree.x*7.3+tree.z*11.7))%blossomShades.length];
-    const material=new THREE.MeshStandardMaterial({color:shade,roughness:.94,metalness:0});
-    const group=new THREE.Group();
-    const size=Math.min(radius*.22,.42/base);
-    for(let k=0;k<perTree;k++){
-      const turn=k*2.39996+tree.x*.7+tree.z*.31;
-      const lift=.18+.82*((k+.5)/perTree);
-      const ring=Math.sqrt(Math.max(0,1-lift*lift));
-      const blob=new THREE.Mesh(blossomGeometry,material);
-      blob.position.set(Math.cos(turn)*ring*radius, crownY+lift*radius*.86, Math.sin(turn)*ring*radius);
-      blob.scale.setScalar(size);
-      group.add(blob);
-    }
-    group.visible=false;
-    item.add(group);
-    item.userData.blossom=group;
   }
   buildBlossom();
   const deadBatches=[];
@@ -310,9 +275,7 @@ export async function createSettlementView(container, state, village, {showPlaye
   }
   function dressBareTrees(on){
     bareTrees=on;
-    const blossoming=!on&&seasonOf(state)==='spring';
-    if(blossomMesh)blossomMesh.visible=blossoming;
-    for(const [,item] of grownTrees)if(item.userData.blossom)item.userData.blossom.visible=blossoming;
+    if(blossomMesh)blossomMesh.visible=!on&&seasonOf(state)==='spring';
     for(const {mesh} of treeBatches)mesh.visible=!on;
     for(const mesh of deadBatches)mesh.visible=on;
     // The town's own planted trees are separate objects rather than instances, so
@@ -387,7 +350,7 @@ export async function createSettlementView(container, state, village, {showPlaye
       const key=tree.x+','+tree.z+','+tree.at;keys.add(key);
       let item=grownTrees.get(key);
       if(!item){item=object(treeModel(tree.shape),2.65,scene,tree.x,tree.z,elevation(tree.x,tree.z),tree.x*1.18);
-        grownTrees.set(key,item);item.userData.baseScale=item.scale.x;attachBlossom(item,tree);shadowDirty=true;}
+        grownTrees.set(key,item);item.userData.baseScale=item.scale.x;shadowDirty=true;}
       const fraction=reduceMotion.matches?1:clamp((state.time-tree.at)/treeGrowthSeconds,0,1);
       const scale=item.userData.baseScale*(.29+.71*fraction);
       if(Math.abs(item.scale.x-scale)>.001){item.scale.setScalar(scale);if(dt)shadowDirty=true;}
