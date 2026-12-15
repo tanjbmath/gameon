@@ -12,6 +12,9 @@ export const incidentActions = {
   // incidents, and at 25 px that badge is most of what tells a player something
   // is happening at the green at all.
   bees: { alarm:true, tool:'sack', work:'drop', cleanup:'pick' },
+  // Frost is quiet but it is urgent, and the badge is most of what tells a player
+  // something is happening at the field at all.
+  coldSnap: { alarm:true, tool:'sack', work:'drop', cleanup:'pick' },
 };
 
 const walkingSpeed = 2.15;

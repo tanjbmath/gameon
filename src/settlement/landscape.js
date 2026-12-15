@@ -342,7 +342,7 @@ export function addInstances(scene, decor, assets, registerTrees) {
         instances.setMatrixAt(i, matrix);
         instances.setColorAt(i, tint.set(item.tint ?? '#ffffff'));
       });
-      if(registerTrees&&['pine','treeSmall','treeLarge'].includes(name))registerTrees(instances,objects);
+      if(registerTrees&&['pine','treeSmall','treeLarge','deadTree'].includes(name))registerTrees(instances,objects);
       scene.add(instances);
     });
   }

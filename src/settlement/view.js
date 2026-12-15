@@ -1,4 +1,5 @@
 import {createFlowerWorld} from './flower-world.js';
+import {activeTownIncident} from './town-incidents.js';
 import {createPassingTraffic,trafficPose} from './passing-traffic.js';
 import {makePassingVehicle} from './passing-traffic-art.js';
 import {footprint} from './layout.js';
@@ -85,8 +86,11 @@ const tentPalettes = {
   nursery: ['#bfdc99','#b4dca9','#d1e5ad'],
 };
 
-export async function createSettlementView(container, state, village, {showPlayerAvatar=true,onWorldSound,onWorldSoundTrack,showReview=false,trafficPreview=null}={}) {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+export async function createSettlementView(container, state, village, {showPlayerAvatar=true,onWorldSound,onWorldSoundTrack,showReview=false,trafficPreview=null,keepFrame=false}={}) {
+  // keepFrame keeps the drawing buffer after a frame composites, which is what lets
+  // a preview page read back the pixels it just drew. Off by default: the game
+  // never reads its own frames.
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: keepFrame });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
@@ -155,7 +159,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     ...Object.values(storeLandmarks).flatMap(({props})=>props.map(([name])=>name)),
     ...buildingFinishes.flatMap(({flag,accent})=>[flag,accent]),
     ...Object.values(districtDressing).flatMap(({props,upgrade,flag})=>[...props,upgrade,flag]),
-    ...decor.map(item => item.name), 'treeSmall','treeLarge','pine','hero','keeper','guardian','workAnimations','tool','pickaxe','shovel',
+    ...decor.map(item => item.name), 'treeSmall','treeLarge','pine','deadTree','hero','keeper','guardian','workAnimations','tool','pickaxe','shovel',
     'mallet','flint','stump','farmSoil','farmCrop','projectBase','projectFrame','projectWall','scaffold',
     'bucket','mug','flame','rockTall','bridge','tradeWagon','waystone',
   ]);
@@ -176,9 +180,59 @@ export async function createSettlementView(container, state, village, {showPlaye
     if(!laneScenery.has(key))laneScenery.set(key,{lanes,reserve,decor:[],group:new THREE.Group()});
     laneScenery.get(key).decor.push(item);
   }
+  // A bare town is the same trees in a different season, not a different set: each
+  // dead tree is placed by the same code, from the same decor item, at the same
+  // position, rotation and size. Nothing is scaled or moved, so nothing pops when
+  // the season turns; the two sets simply trade places.
+  const treeNames=new Set(['pine','treeSmall','treeLarge']);
+  const deadBatches=[];
+  const recordDeadTrees=mesh=>deadBatches.push(mesh);
+  const bareOf=items=>items.filter(item=>treeNames.has(item.name)).map(item=>({...item,name:'deadTree'}));
   addInstances(scene,staticScenery,assets,recordSceneryTrees);
+  const bareStatic=bareOf(staticScenery);
+  if(bareStatic.length)addInstances(scene,bareStatic,assets,recordDeadTrees);
   for(const {group,decor:items} of laneScenery.values()) {
-    addInstances(group,items,assets,recordSceneryTrees);scene.add(group);
+    addInstances(group,items,assets,recordSceneryTrees);
+    const bare=bareOf(items);
+    if(bare.length)addInstances(group,bare,assets,recordDeadTrees);
+    scene.add(group);
+  }
+  let bareTrees=null, coldBark=null;
+  const bareTwins=new Map();
+  // The dead tree model is a warm orange-brown, which is an autumn colour. A cold
+  // snap gives it a bark colour of its own rather than leaving it to argue with
+  // the light: grey-brown, so the trees follow the weather instead of contradicting
+  // it. Only the dead trees the incident brought are touched; building art is not.
+  function dressColdBark(on){
+    if(on===coldBark)return;
+    coldBark=on;
+    const bark=coldBarkColor;
+    for(const mesh of deadBatches){
+      if(!mesh.instanceColor)continue;
+      const count=mesh.count;
+      for(let i=0;i<count;i++)mesh.setColorAt(i,on?bark:white);
+      mesh.instanceColor.needsUpdate=true;
+    }
+  }
+  function dressBareTrees(on){
+    bareTrees=on;
+    for(const {mesh} of treeBatches)mesh.visible=!on;
+    for(const mesh of deadBatches)mesh.visible=on;
+    // The town's own planted trees are separate objects rather than instances, so
+    // each gets a dead twin at its own position, rotation and current scale.
+    for(const [key,item] of grownTrees){
+      item.visible=!on;
+      let twin=bareTwins.get(key);
+      if(!twin){
+        twin=object('deadTree',2.65,scene,item.position.x,item.position.z,item.position.y,item.position.x*1.18);
+        bareTwins.set(key,twin);
+      }
+      twin.visible=on;
+      twin.position.copy(item.position);
+      twin.rotation.copy(item.rotation);
+      twin.scale.copy(item.scale);
+    }
+    for(const [key,twin] of bareTwins)if(!grownTrees.has(key)){scene.remove(twin);bareTwins.delete(key);}
   }
   let sceneryPlots=null, preparedReserves=null;
   function syncLaneScenery(paused){
@@ -1700,6 +1754,13 @@ export async function createSettlementView(container, state, village, {showPlaye
     id:'highland-crew-'+i,model:i?'keeper':'guardian',role:'builder',facing:0,tint:i?'#f0c48c':'#d8e0b6',
   },assets),p=>particles.emit(new THREE.Vector3(p.x,elevation(p.x,p.z)+.56,p.z),'#d0a572',12));
   const random = randomSource(26);
+  // Weather is carried by the ground and the light, not by a coloured object
+  // sitting in a normal scene. The tint goes on the ground and the ambient first;
+  // the trees follow it because they are lit by the same light.
+  const coldGround = new THREE.Color('#8b9a9e'), coldSun = new THREE.Color('#cfdcee'), coldSky = new THREE.Color('#7d93a8');
+  const coldBarkColor = new THREE.Color('#8d8177');
+  const white = new THREE.Color('#ffffff');
+  const groundMaterial = scene.children.find(item => item.isMesh && item.material?.vertexColors)?.material ?? null;
   const sunDay = new THREE.Color('#ffe0a0'), sunNight = new THREE.Color('#c9d9fe');
   const skyDay = new THREE.Color('#b8cfae'), skyNight = new THREE.Color('#4d6385');
   const cameraOffset = new THREE.Vector3();
@@ -1841,6 +1902,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     renderTownTrees(dt);
     flowersView.sync(dt,reduceMotion.matches);
     if(syncLaneScenery(!dt))shadowDirty=true;
+    dressBareTrees(Boolean(activeTownIncident(state)?.spec?.bare));
     if(roads.sync(state,!reduceMotion.matches)){shadowDirty=true;roadTask=pavingScene(state);}
     syncRoadCrew(dt);
     if(doorstepLanes.sync(state,!reduceMotion.matches,incidentLayout+":"+state.ownedPlots.join(",")+":"+JSON.stringify(state.reserveTiers??{}),!dt))shadowDirty=true;
@@ -1868,6 +1930,10 @@ export async function createSettlementView(container, state, village, {showPlaye
     sun.color.copy(sunNight).lerp(sunDay,daylight);
     sun.intensity = .66 + daylight * 1.48;
     hemi.intensity = 1.52 + daylight * .66;
+    const cold = Boolean(activeTownIncident(state)?.spec?.cold);
+    if (groundMaterial) groundMaterial.color.copy(cold ? coldGround : white);
+    if (cold) { sky.lerp(coldSky, .55); sun.color.lerp(coldSun, .7); hemi.intensity *= .78; }
+    dressColdBark(cold);
     water.time.value = baseTime;
     water.light.value = .64 + daylight * .36;
     const medievalDistricts = new Set(state.buildings.filter(eraModel).map(pose=>pose.sector));
