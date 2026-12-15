@@ -1,14 +1,19 @@
-// KNOWN BUG in the comparison harness below, recorded rather than fixed:
-// the incident-off path does not take effect. A frame with the incident switched
-// off (the `off` parameter) comes back pixel-identical to one with it running, so
-// any number from the on/off diff is meaningless. Part of the cause was that this
-// branch was missing the keepFrame option on createSettlementView, so both grabs
-// read the same stale composited frame; that is fixed and the off path still does
-// not revert. What does work is comparing two page loads of the same town at the
-// same clock with different incidents, because it never switches anything off.
-// The cold snap's numbers came that way: frame mean luminance 0.183 with the cold
-// snap against 0.393 with the bees, and grass sampled away from either site going
-// from (132,168,112) to (91,133,94).
+// TWO TRAPS IN THIS HARNESS, both found the hard way.
+//
+// 1. Compact framing. The game's camera asks a media query, max-width 740 or a
+//    coarse pointer, and picks a different span when it matches. A headless window
+//    narrower than 740 is required for a phone frame to be framed the way a phone
+//    frames it: with an 800-wide window the canvas can be pinned to 390 and the
+//    camera will still use the desktop span, which showed about 36 units of town
+//    where the game shows 41, and made a snowfall at the edge of the frame vanish
+//    entirely. Capture a phone frame with a window no wider than 740.
+//
+// 2. A finished incident never ends in a preview. The game clears state.incidents
+//    .active inside stepIncidents, which a preview never runs, so an incident set
+//    by hand stays active for the view forever: the tint never lifts, the trees
+//    never come back, and a frame with the incident switched off is pixel-identical
+//    to one with it running. Clear state.incidents.active instead of backdating
+//    startedAt. This one cost most of a morning of comparisons against itself.
 
 import {incidentFixture} from './fixture.js';
 import {createSettlementView} from '../../src/settlement/view.js';
