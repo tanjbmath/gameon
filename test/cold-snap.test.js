@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {townIncidents} from '../src/settlement/town-incidents.js';
 import {incidentActions} from '../src/settlement/town-incident-workers.js';
-import {effects, incidentPlacements, props} from '../src/settlement/town-incident-scene.js';
+import {effects, incidentPlacements, props, snowPatches} from '../src/settlement/town-incident-scene.js';
 import {buildings, startingBuildings} from '../src/settlement/definitions.js';
+import {fullReserveTown} from '../preview/reserves/full-town.js';
+import {localLaneNetwork} from '../src/settlement/local-lanes.js';
 
 // Grass as the renderer draws it: the day albedo the town's ground uses, and the
 // night value measured off a real frame at the darkest phase the cycle reaches.
@@ -73,8 +75,45 @@ test('every incident has a place to stand, so none of them throws on the frame i
   }
 });
 
-test('the cold snap brings no weather of its own', () => {
-  // The frost was measured at 1.69 to 1 against grass and dropped. A tint that
-  // failed on its own would only muddy the thing that works.
-  assert.equal(effects.coldSnap, undefined);
+test('snow falls, opaquely, and the flakes are not a tint', () => {
+  const snow = effects.coldSnap;
+  assert.equal(snow.falling, true, 'snow that rose would read as the dry spell');
+  assert.equal(snow.solid, true, 'a translucent flake on grass is a tint, not a shape');
+  assert.ok(snow.cycle > effects.storm.cycle * 3, 'snow is slower than rain');
+});
+
+test('snow lies across the town and not on its roads or its roofs', () => {
+  const state = fullReserveTown(true);
+  const site = state.buildings.find(pose => pose.id === townIncidents.coldSnap.site);
+  const lanes = localLaneNetwork(state).routes ?? {};
+  const patches = snowPatches(site, lanes, state.buildings);
+  assert.ok(patches.length >= 12, `only ${patches.length} patches: that is ovals, not snow`);
+  const segments = Object.values(lanes).flatMap(points =>
+    Array.isArray(points) ? points.slice(1).map((b, i) => [points[i], b]) : []);
+  const toSegment = (x, z, a, b) => {
+    const dx = b.x - a.x, dz = b.z - a.z;
+    const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+    return Math.hypot(x - (a.x + dx * t), z - (a.z + dz * t));
+  };
+  for (const patch of patches) {
+    for (const [a, b] of segments) {
+      assert.ok(toSegment(patch.x, patch.z, a, b) > .5, 'a patch landed on a road');
+    }
+    for (const pose of state.buildings) {
+      assert.ok(Math.hypot(pose.x - patch.x, pose.z - patch.z) > patch.radius, 'a patch landed under a building');
+    }
+  }
+});
+
+test('snow separates from the cold ground it lies on', () => {
+  // The cold tint takes the grass to about (91,133,94). White against that is the
+  // reason the frost was worth bringing back: it was never the wrong colour, it was
+  // early, and the ground had to go dark first.
+  const coldGrass = [91, 133, 94];
+  const snow = rgb(effects.coldSnap.color);
+  assert.ok(contrast(snow, coldGrass) >= 3,
+    `snow is ${contrast(snow, coldGrass).toFixed(2)}:1 against the cold ground`);
+  // And it is still the wrong thing on the old bright grass, which is why the tint
+  // is not optional.
+  assert.ok(contrast(snow, grassDay) < 3, 'the bright-day case has changed; re-measure');
 });

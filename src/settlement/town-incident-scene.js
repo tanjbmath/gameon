@@ -1,12 +1,16 @@
 import * as THREE from 'three';
 import { elevation, randomSource } from './landscape.js';
-import { activeTownIncident } from './town-incidents.js';
+import { activeTownIncident, incidentTiming } from './town-incidents.js';
+import { localLaneNetwork } from './local-lanes.js';
 import { incidentWorkerPose, planIncidentWorkers } from './town-incident-workers.js';
 
 export const effects = {
   fire: { color:'#5d544b', count:24, spread:1.25, height:4.8, drift:2.15, cycle:3.5 },
   drought: { color:'#debc78', count:24, spread:4.5, height:.69, drift:4, cycle:3 },
   storm: { color:'#b4e3ff', count:42, spread:6.8, height:6.5, drift:1.5, cycle:1.11 },
+  // Snow falls, slowly, and the flakes are opaque: a translucent flake on grass is
+  // a tint, not a shape.
+  coldSnap: { color:'#f4f8fb', count:44, spread:7.4, height:4.2, drift:.7, cycle:6.2, falling:true, solid:true },
 };
 const watering = { color:'#b4e3ff', count:12, spread:2.4, height:.65, drift:.5, cycle:1.2 };
 export const props = {
@@ -30,6 +34,43 @@ export const incidentPlacements = {
   bees:[0,0],
   coldSnap:[0,0],
 };
+
+// Snow lands as patches, not as specks. A patch is stationary and has an edge, so
+// it survives at phone size, where a falling flake is a one-pixel event. The ground
+// it lands on is derived: the patches avoid the town's own lanes and its buildings,
+// because a white patch on a road reads as litter and a white patch under a roof
+// reads as a bug. It reads now because the ground beneath it went dark first: white
+// on the old bright grass was 1.7 to 1, and on the cold grass it is nearer 4 to 1.
+const snowLanding = Object.freeze({ rings:[1.8,2.6,3.4,4.2,5,5.8,6.6,7.4], perRing:18, laneGap:.7, buildingGap:.9, spacing:.8, patch:1.05 });
+
+function distanceToSegment(x,z,a,b) {
+  const dx=b.x-a.x, dz=b.z-a.z;
+  const t=Math.max(0,Math.min(1,((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz||1)));
+  return Math.hypot(x-(a.x+dx*t),z-(a.z+dz*t));
+}
+
+export function snowPatches(site,lanes,buildings,count=18) {
+  const segments=[];
+  for(const points of Object.values(lanes??{})){
+    if(!Array.isArray(points)||points.length<2)continue;
+    for(let i=1;i<points.length;i++)segments.push([points[i-1],points[i]]);
+  }
+  const onLane=(x,z)=>segments.some(([a,b])=>distanceToSegment(x,z,a,b)<snowLanding.laneGap);
+  const onBuilding=(x,z)=>(buildings??[]).some(pose=>Number.isFinite(pose?.x)
+    && Math.hypot(pose.x-x,pose.z-z)<snowLanding.buildingGap+(pose.size??1.6)+snowLanding.patch);
+  const out=[];
+  for(const ring of snowLanding.rings){
+    for(let i=0;i<snowLanding.perRing&&out.length<count;i++){
+      const angle=i*Math.PI*2/snowLanding.perRing+ring*.7;
+      const x=site.x+Math.cos(angle)*ring, z=site.z+Math.sin(angle)*ring;
+      if(onLane(x,z)||onBuilding(x,z))continue;
+      if(out.some(p=>Math.hypot(p.x-x,p.z-z)<snowLanding.spacing))continue;
+      out.push({x:+x.toFixed(2),z:+z.toFixed(2),radius:+(.58+(out.length%4)*.17).toFixed(2)});
+    }
+    if(out.length>=count)break;
+  }
+  return out;
+}
 
 function makeFlames(group) {
   const rings = [[0,.12,0],[.23,.27,-.05],[.52,.18,.07],[.77,.11,-.04],[1,.006,.13]];
@@ -99,6 +140,29 @@ export function createTownIncidentScene(scene, object, makeWorker, dressWorker, 
   group.visible = false;
   scene.add(group);
   const placements = incidentPlacements;
+  // Snow lies on the ground, in world space, because where it may land depends on
+  // the town's own lanes and buildings rather than on the site's frame.
+  const snowGroup = new THREE.Group();
+  scene.add(snowGroup);
+  const snowMaterial = new THREE.MeshStandardMaterial({ color:'#f6fafd', roughness:.95, metalness:0 });
+  const snowGeometry = new THREE.CircleGeometry(1, 14);
+  let snowSiteId = null;
+
+  function dressSnow(site, state) {
+    if (snowSiteId === site.id) return;
+    snowSiteId = site.id;
+    while (snowGroup.children.length) snowGroup.remove(snowGroup.children[0]);
+    const lanes = localLaneNetwork(state).routes ?? {};
+    for (const patch of snowPatches(site, lanes, state.buildings)) {
+      const mesh = new THREE.Mesh(snowGeometry, snowMaterial);
+      mesh.position.set(patch.x, elevation(patch.x, patch.z) + .045, patch.z);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.userData.radius = patch.radius;
+      mesh.scale.setScalar(.001);
+      snowGroup.add(mesh);
+    }
+  }
+
   const items = Object.fromEntries(Object.entries(props).map(([kind,placements]) => {
     const holder = new THREE.Group();
     holder.visible = false;
@@ -164,7 +228,10 @@ export function createTownIncidentScene(scene, object, makeWorker, dressWorker, 
   pool.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   group.add(pool);
   const random = randomSource(775);
-  const seeds = Array.from({length:42},()=>[random(),random(),random()]);
+  // Long enough for the busiest weather in the table, whatever that is: a short
+  // array is a crash inside the render loop, which blanks the whole view.
+  const seedCount = Math.max(42, ...Object.values(effects).map(effect => effect.count), watering.count);
+  const seeds = Array.from({length:seedCount},()=>[random(),random(),random()]);
   const dummy = new THREE.Object3D();
   const waterOrigin = new THREE.Vector3();
   const sprays = new THREE.InstancedMesh(embers.geometry,
@@ -279,6 +346,18 @@ export function createTownIncidentScene(scene, object, makeWorker, dressWorker, 
     }
     if (burning) embers.instanceMatrix.needsUpdate = true;
     const fade = recovering ? Math.max(.08,(1-elapsed/spec.duration)/.35) : 1;
+    // Snow accumulates and then melts, on the same settle shape the bee swarm uses:
+    // one value that runs up and back down, so the town is left exactly as it was
+    // found rather than being cleaned up afterwards.
+    const snowing = kind === 'coldSnap';
+    snowGroup.visible = snowing;
+    if (snowing) {
+      dressSnow(site, state);
+      const grow = recovering
+        ? Math.max(0, 1 - (elapsed - spec.duration * incidentTiming.recoveryStart) / (spec.duration * (1 - incidentTiming.recoveryStart)))
+        : Math.min(1, elapsed / (spec.duration * .34));
+      for (const mesh of snowGroup.children) mesh.scale.setScalar(Math.max(.001, mesh.userData.radius * grow));
+    }
     swarmBody.visible = kind==='bees';
     swarmSparks.visible = kind==='bees';
     if (swarmBody.visible) {
@@ -333,11 +412,12 @@ export function createTownIncidentScene(scene, object, makeWorker, dressWorker, 
         .12 + (falling ? 1-t : t)*effect.height,(rz-.5)*effect.spread);
       const size = (falling ? .065 : .15+t*.34)*fade;
       dummy.scale.set(size,kind==='storm' ? size*6.6 : size*.77,size);
+      if (kind === 'coldSnap') dummy.scale.setScalar(size * 1.7);
       dummy.rotation.z = falling ? -.22 : 0;
       dummy.updateMatrix();
       pool.setMatrixAt(i,dummy.matrix);
     }
     pool.instanceMatrix.needsUpdate = true;
-    pool.material.opacity = .48*fade;
+    pool.material.opacity = (effect?.solid ? 1 : .48) * fade;
   };
 }

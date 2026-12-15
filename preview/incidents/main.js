@@ -37,7 +37,10 @@ const {state, startedAt} = incidentFixture(kind, Number(params.get('elapsed') ??
 // A comparison frame: same clock, same light, incident already over. Diffing this
 // against the live frame isolates the incident's own pixels instead of measuring
 // the day moving under it.
-if (params.has('off')) state.incidents.active.startedAt = state.time - spec.duration - 1;
+// The game clears a finished incident inside stepIncidents, which a preview never
+// runs, so a preview that only backdates startedAt leaves the incident active as
+// far as the view is concerned and the town never reverts. Clear it instead.
+if (params.has('off')) state.incidents.active = null;
 // Move the incident forward in its own timeline without moving the clock, so a
 // difference between two frames is the incident's own motion and not the sun
 // crossing the sky.
