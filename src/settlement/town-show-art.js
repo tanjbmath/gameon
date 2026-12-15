@@ -4,6 +4,7 @@ import {showDuration} from './town-shows.js';
 import {detailedTownProp} from './town-show-details.js';
 import {townShows} from './town-show-catalog.js';
 import {puppetShowId,puppetAudiencePose,puppetPose} from './puppet-show.js';
+import {bandstandId,bandstandPose,dressBandstand} from './bandstand-reel.js';
 
 const tau=Math.PI*2, sin=Math.sin, cos=Math.cos, {smoothstep}=THREE.MathUtils;
 const cream='#fff0cb', ink='#344655', wood='#906249', leaf='#65985c', water='#7ac4d4', gold='#ffc95e', brass='#c49355';
@@ -526,15 +527,15 @@ function propKit(root,spec,palette){
       }});
     track(g,(m,t)=>m.rotation.z=t*(industrial?3.11:1.21));
   }
-  function wheelShow(){
-    stage(p=>{for(const z of [-.18,.22])p.cup(wood,0,.36,z,.057,.088,.71);});
-    const g=set(0,.68,0,p=>{
+  function wheelShow(forReel=false){
+    stage(p=>{for(const z of (forReel?[-.85,-.49]:[-.18,.22]))p.cup(wood,0,.36,z,.057,.088,.71);});
+    const g=set(0,.68,forReel?-.68:0,p=>{
       p.hoop(brass,0,0,0,.54,.078);p.ball(base,0,0,0,.134);
       for(let i=0;i<8;i++){
         const q=i*tau/8,x=.51*cos(q),h=.51*sin(q);
         p.beam(i%2?c:wood,[0,0,0],[x,h,0],.035);p.box(soft,x,h,0,.17,.087,.22).rotation.z=q;
       }});
-    track(g,(m,t)=>m.rotation.z=-t*1.96);
+    track(g,(m,t)=>m.rotation.z=-t*(forReel?.60:1.96));
   }
   function vehicle(p,type){
     const sci=type==='rover', train=type==='train', color=type==='clinic'?'#faf0d0':c;
@@ -568,7 +569,8 @@ function propKit(root,spec,palette){
       p.face(col,[0,0,.04],[R*cos(a),R*sin(a),0],[S*cos(b),S*sin(b),0]);
     }
   }
-  if(!detailedTownProp(spec,{stage,set,track,trio,rise,spin,sail,plant,ballRelief,ringMotion,boil,star,waterDemo,c,a,soft,blue,base,wood,cream,ink,leaf,water,gold,brass,y}))cases[kind]();
+  if(spec.id===bandstandId)dressBandstand({stage,set,track,wheelShow,floor:y});
+  else if(!detailedTownProp(spec,{stage,set,track,trio,rise,spin,sail,plant,ballRelief,ringMotion,boil,star,waterDemo,c,a,soft,blue,base,wood,cream,ink,leaf,water,gold,brass,y}))cases[kind]();
   return (...times)=>moves.forEach(move=>move(...times));
 }
 
@@ -585,7 +587,8 @@ export function createTownShowVisual(scene,event,elevation,actor,markMoment=fals
       p.face(gold,[0,.19,.012],[-.106*d,0,.012],[0,-.178,.012]);}
   }):null;
   const puppetShow=event.id===puppetShowId;
-  const actors=puppetShow?Array.from({length:3},(_,i)=>actor(i,{...spec,era:event.era})):
+  const bandstand=event.id===bandstandId;
+  const actors=puppetShow||bandstand?Array.from({length:bandstand?4:3},(_,i)=>actor(i,{...spec,era:event.era})):
     spec.prop==='cloud'||spec.prop==='fireflies'||spec.prop==='mushrooms'?[]:
     [actor(0,{...spec,era:event.era}),actor(1,{...spec,era:event.era})];
   return {
@@ -601,6 +604,13 @@ export function createTownShowVisual(scene,event,elevation,actor,markMoment=fals
         if(puppetShow){
           const pose=puppetAudiencePose(i,age,reduced),x=event.x+pose.x,z=event.z+pose.z;
           visitor.draw(x,elevation(x,z)+.023,z,pose.facing,pose.time,reduced,pose.visible,pose.action);
+          continue;
+        }
+        if(bandstand){
+          const pose=bandstandPose(i,age,reduced),x=event.x+pose.x,z=event.z+pose.z;
+          const tip=pose.mallet?[event.x+pose.mallet.x,floor+pose.mallet.y,event.z+pose.mallet.z]:null;
+          visitor.draw(x,elevation(x,z)+.023+pose.bob, z,pose.facing,pose.time,reduced,
+            pose.visible&&reveal>.45,pose.action,{tip,lean:pose.lean});
           continue;
         }
         const d=i?1:-1, track=spec.scene==='parade';

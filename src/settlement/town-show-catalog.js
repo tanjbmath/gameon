@@ -89,7 +89,7 @@ Laundry Line Pulley|h|loom|line|The cloth and its pulley slide between two littl
 Calibration Day|c|scale|lesson|Standard weights balance a clinic’s tabletop scale.
 Steam Kettle Circle|c|cups|picnic|A kettle puffs while the cups gather round.
 Mechanical Music Box|r|drums|stage|A pinned drum rotates with a series of colored beat markers.
-Bandstand Reel|r|wheel|stage|Painted wheel spokes turn as performers mark time.
+Bandstand Reel|r|wheel|stage|A drummer starts the reel, then tuned bars and two dancers join in.
 `,
 modern:`
 Solar Oven Picnic|h|solar|picnic|A shiny folding solar oven turns toward the light beside picnic mugs.

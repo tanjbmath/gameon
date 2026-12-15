@@ -13,6 +13,7 @@ import {createHighlandView,ridgeBuilding} from './highland-view.js';
 import {activeTownShow,townShowViewSite} from './town-shows.js';
 import {createTownShowVisual} from './town-show-art.js';
 import {puppetShowId} from './puppet-show.js';
+import {bandstandId} from './bandstand-reel.js';
 import {createCrossingVisual} from './crossing-visual.js';
 import {createVisitVisual,visitGuestPosition} from './visit-visual.js';
 import {activeTownVisit} from './town-visits.js';
@@ -1831,30 +1832,32 @@ export async function createSettlementView(container, state, village, {showPlaye
 
   let showVisual=null, showSite=null, showKey=null, showLayout=-1;
   function showPerformer(index,spec){
-    const audience=spec.id===puppetShowId;
-    const {group,mixer,clips}=makeActor(scene,{
-      id:'town-show-'+index,role:'play',model:audience&&index===2?'guardian':index?'keeper':'hero',
-      tint:audience&&index===2?'#efcefb':index?'#fff0dc':'#d9f4e2',facing:0,
+    const audience=spec.id===puppetShowId, band=spec.id===bandstandId;
+    const {group,mixer,clips,grips}=makeActor(scene,{
+      id:'town-show-'+index,role:'play',model:band?['guardian','keeper','hero','guardian'][index]:audience&&index===2?'guardian':index?'keeper':'hero',
+      tint:band?['#f4c4aa','#aadec7','#edd8fd','#dfbd8d'][index]:audience&&index===2?'#efcefb':index?'#fff0dc':'#d9f4e2',facing:0,
     },assets);
-    group.scale.multiplyScalar(audience?[.72,.68,.77][index]:.85);
+    group.scale.multiplyScalar(band?[.79,.76,.70,.72][index]:audience?[.72,.68,.77][index]:.85);
     group.traverse(m=>{if(m.isMesh)m.castShadow=false;});
     const activity=spec.scene==='parade'?clips.walk:spec.scene==='play'?clips.play:
       spec.scene==='stage'?clips.cheer:spec.scene==='quiet'||spec.scene==='picnic'?clips.sit:clips.talk;
+    const handMallet=band&&index<2?makeReelMallet(scene,grips[0]):null;
     let playing;
     return {
-      visible(value){group.visible=value;},
-      draw(x,y,z,angle,age,steady,revealed,showAction){
+      visible(value){group.visible=value;if(!value)handMallet?.draw(null);},
+      draw(x,y,z,angle,age,steady,revealed,showAction,performance){
         group.visible=revealed;
-        if(!revealed)return;
+        if(!revealed){handMallet?.draw(null);return;}
         group.position.set(x,y,z);
-        group.rotation.y=angle;
+        group.rotation.set(0,angle,performance?.lean??0);
         const active=showAction?clips[showAction]:steady||index===1&&spec.scene!=='parade'&&spec.scene!=='quiet'
           ||(spec.scene==='play'&&age%4>1.65)?clips.idle:activity;
         if(active!==playing){playing?.stop();active.play();playing=active;}
         const speed=active===clips.walk?1.24:1;
         mixer.setTime(showAction?age:steady?.45:age*speed+index*.37);
+        handMallet?.draw(performance?.tip);
       },
-      dispose(){mixer.stopAllAction();mixer.uncacheRoot(group);group.removeFromParent();
+      dispose(){handMallet?.dispose();mixer.stopAllAction();mixer.uncacheRoot(group);group.removeFromParent();
         group.traverse(m=>{if(m.userData.ownsMaterial)m.material.dispose();});},
     };
   }
@@ -2637,6 +2640,37 @@ function districtOutline(sector) {
   outline.computeLineDistances();
   outline.visible = false;
   return outline;
+}
+
+// The mallet follows the hand, with a limited IK reach toward the actual
+// instrument surface. Held props are isolated to the two Reel musicians.
+function makeReelMallet(scene,{slot,joints}){
+  const holder=new THREE.Group(), length=.36;
+  const handle=new THREE.Mesh(new THREE.CylinderGeometry(.023,.026,length,7),
+    new THREE.MeshStandardMaterial({color:'#694440',roughness:.8}));
+  handle.position.y=length/2;holder.add(handle);
+  const felt=new THREE.Mesh(new THREE.SphereGeometry(.044,9,6),
+    new THREE.MeshStandardMaterial({color:'#fee1a1',roughness:.9}));
+  felt.position.y=length;holder.add(felt);
+  holder.visible=false;
+  scene.add(holder);
+  const up=new THREE.Vector3(0,1,0), goal=new THREE.Vector3(), hand=new THREE.Vector3(), dir=new THREE.Vector3();
+  return {
+    draw(tip){
+      holder.visible=!!tip&&!!slot;
+      if(!holder.visible)return;
+      goal.fromArray(tip);
+      slot.getWorldPosition(hand);
+      dir.copy(goal).sub(hand).normalize();
+      gripArm(slot,joints,goal.clone().addScaledVector(dir,-length));
+      slot.getWorldPosition(hand);holder.position.copy(hand);
+      holder.quaternion.setFromUnitVectors(up,dir.copy(goal).sub(hand).normalize());
+    },
+    dispose(){
+      holder.removeFromParent();
+      for(const mesh of [handle,felt]){mesh.geometry.dispose();mesh.material.dispose();}
+    },
+  };
 }
 
 function makeActor(scene, person, assets) {
