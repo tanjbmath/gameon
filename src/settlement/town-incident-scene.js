@@ -25,6 +25,15 @@ export const props = {
   coldSnap: [['sack',.62,0,0,0],['sack',.54,.92,.34,.24],['sack',.5,-.86,.3,-.3]],
 };
 
+// Where an incident stands relative to its own building. A kind without an entry
+// throws inside the render loop, which blanks the whole view rather than one
+// incident, so every kind needs one and a test says so.
+export const incidentPlacements = {
+  outbreak:[.45,3.15], drought:[.4,3.2], fire:[1.35,2.9], storm:[0,0], accident:[.7,2.65],
+  bees:[0,0],
+  coldSnap:[0,0],
+};
+
 function makeFlames(group) {
   const rings = [[0,.12,0],[.23,.27,-.05],[.52,.18,.07],[.77,.11,-.04],[1,.006,.13]];
   const vertices = [], faces = [];
@@ -92,10 +101,7 @@ export function createTownIncidentScene(scene, object, makeWorker, dressWorker, 
   const group = new THREE.Group();
   group.visible = false;
   scene.add(group);
-  const placements = {
-    outbreak:[.45,3.15], drought:[.4,3.2], fire:[1.35,2.9], storm:[0,0], accident:[.7,2.65],
-    bees:[0,0],
-  };
+  const placements = incidentPlacements;
   const items = Object.fromEntries(Object.entries(props).map(([kind,placements]) => {
     const holder = new THREE.Group();
     holder.visible = false;

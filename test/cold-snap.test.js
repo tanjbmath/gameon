@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {townIncidents} from '../src/settlement/town-incidents.js';
 import {incidentActions} from '../src/settlement/town-incident-workers.js';
-import {effects, props} from '../src/settlement/town-incident-scene.js';
+import {effects, incidentPlacements, props} from '../src/settlement/town-incident-scene.js';
 import {buildings, startingBuildings} from '../src/settlement/definitions.js';
 
 // Grass as the renderer draws it: the day albedo the town's ground uses, and the
@@ -64,6 +64,15 @@ test('frost separates from grass on value, by day and by night', () => {
     `frost is ${contrast(frost, grassDay).toFixed(2)}:1 against day grass`);
   assert.ok(contrast(frost, grassNight) >= 4,
     `frost is ${contrast(frost, grassNight).toFixed(2)}:1 against night grass`);
+});
+
+test('every incident has a place to stand, so none of them throws on the frame it starts', () => {
+  // The scene reads a per-kind offset from the site; a kind without one throws
+  // inside the render loop, which blanks the whole view rather than the incident.
+  for (const kind of Object.keys(townIncidents)) {
+    assert.ok(Array.isArray(incidentPlacements[kind]), `${kind} has no placement and will throw when it starts`);
+    assert.equal(incidentPlacements[kind].length, 2);
+  }
 });
 
 test('frost falls and the dry spell does not', () => {

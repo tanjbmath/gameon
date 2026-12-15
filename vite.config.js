@@ -15,6 +15,9 @@ export default defineConfig(({ mode }) => ({
         ...(mode === 'modern-preview' && {
           modernPreview: fileURLToPath(new URL('./preview/modern/index.html', import.meta.url)),
         }),
+        ...(mode === 'incidents-preview' && {
+          incidentsPreview: fileURLToPath(new URL('./preview/incidents/index.html', import.meta.url)),
+        }),
         ...(mode === 'industrial-preview' && {
           industrialPreview: fileURLToPath(new URL('./preview/industrial/index.html', import.meta.url)),
         }),

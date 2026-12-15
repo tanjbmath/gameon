@@ -22,6 +22,10 @@ if (frameParam) {
 }
 
 const {state, startedAt} = incidentFixture(kind, Number(params.get('elapsed') ?? 18));
+// A comparison frame: same clock, same light, incident already over. Diffing this
+// against the live frame isolates the incident's own pixels instead of measuring
+// the day moving under it.
+if (params.has('off')) state.incidents.active.startedAt = state.time - spec.duration - 1;
 const site = state.buildings.find(pose => pose.id === spec.site) ?? {x:0, z:0};
 const village = createCitizens(state, () => .27);
 const view = await createSettlementView(document.getElementById('world'), state, village, {showReview:true, keepFrame:true});
