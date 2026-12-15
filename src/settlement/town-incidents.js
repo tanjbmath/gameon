@@ -57,7 +57,7 @@ export const townIncidents = {
   // like from the street. The colour is almost white rather than the blue a frost
   // reads as, because value is what carries at 60 px.
   coldSnap: {
-    site: 'home-east', sector: 'residential', duration: 44, icon: 'waves', chance: .05, severity:1.05, bare:true,
+    site: 'home-east', sector: 'residential', duration: 44, icon: 'waves', chance: .05, severity:1.05, bare:true, cold:true,
     support: ['well','washhouse'], cost: {gold:24,resource:20},
     title: 'Cold snap', message: 'Frost is settling over Hearthside. Neighbours are bringing in fuel and covering what they can.',
     recovery: 'The frost is lifting. A well and a washhouse help the homes through a cold night.',

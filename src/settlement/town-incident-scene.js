@@ -2,15 +2,11 @@ import * as THREE from 'three';
 import { elevation, randomSource } from './landscape.js';
 import { activeTownIncident } from './town-incidents.js';
 import { incidentWorkerPose, planIncidentWorkers } from './town-incident-workers.js';
-import { localLaneNetwork } from './local-lanes.js';
 
 export const effects = {
   fire: { color:'#5d544b', count:24, spread:1.25, height:4.8, drift:2.15, cycle:3.5 },
   drought: { color:'#debc78', count:24, spread:4.5, height:.69, drift:4, cycle:3 },
   storm: { color:'#b4e3ff', count:42, spread:6.8, height:6.5, drift:1.5, cycle:1.11 },
-  // Frost: fewer, slower, rounder, and it falls. Snow that drifted upward would
-  // read as dust, which is the dry spell's weather, not this one.
-  coldSnap: { color:'#eef6fb', count:30, spread:4.2, height:2.4, drift:.55, cycle:5.4, falling:true },
 };
 const watering = { color:'#b4e3ff', count:12, spread:2.4, height:.65, drift:.5, cycle:1.2 };
 export const props = {
@@ -22,7 +18,7 @@ export const props = {
   // The skep the keeper is working the swarm into, set beside the cloud so the
   // two read together from the game camera.
   bees: [['bucket',.52,1.15,.2,0],['bucket',.44,1.55,-.35,.4]],
-  // Sacks laid over the rows: what a farmer actually does about frost.
+  // Sacks by the door: what people actually do when the cold comes.
   coldSnap: [['sack',.62,0,0,0],['sack',.54,.92,.34,.24],['sack',.5,-.86,.3,-.3]],
 };
 
@@ -34,43 +30,6 @@ export const incidentPlacements = {
   bees:[0,0],
   coldSnap:[0,0],
 };
-
-// Frost lands as patches, not as specks. A patch is stationary and has an edge, so
-// it survives at phone size, where a falling flake is a one-pixel event. The
-// ground it lands on is derived: the patches avoid the town's own lanes and its
-// buildings, because a pale patch on a road reads as litter.
-const frostLanding = Object.freeze({ rings:[1.6,2.4,3.2,4.0,4.8], perRing:14, laneGap:.85, buildingGap:1.2, spacing:.95, patch:.7 });
-
-function distanceToSegment(x,z,a,b) {
-  const dx=b.x-a.x, dz=b.z-a.z;
-  const t=Math.max(0,Math.min(1,((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz||1)));
-  return Math.hypot(x-(a.x+dx*t),z-(a.z+dz*t));
-}
-
-export function frostPatches(site,lanes,buildings,count=6) {
-  const segments=[];
-  for(const points of Object.values(lanes??{})){
-    if(!Array.isArray(points)||points.length<2)continue;
-    for(let i=1;i<points.length;i++)segments.push([points[i-1],points[i]]);
-  }
-  const onLane=(x,z)=>segments.some(([a,b])=>distanceToSegment(x,z,a,b)<frostLanding.laneGap);
-  // The gap is measured to the patch's own edge, not its centre, or a patch lands
-  // with half of itself inside a building.
-  const onBuilding=(x,z)=>(buildings??[]).some(pose=>Number.isFinite(pose?.x)
-    && Math.hypot(pose.x-x,pose.z-z)<frostLanding.buildingGap+(pose.size??1.6)+frostLanding.patch);
-  const out=[];
-  for(const ring of frostLanding.rings){
-    for(let i=0;i<frostLanding.perRing&&out.length<count;i++){
-      const angle=i*Math.PI*2/frostLanding.perRing+ring*.7;
-      const x=site.x+Math.cos(angle)*ring, z=site.z+Math.sin(angle)*ring;
-      if(onLane(x,z)||onBuilding(x,z))continue;
-      if(out.some(p=>Math.hypot(p.x-x,p.z-z)<frostLanding.spacing))continue;
-      out.push({x:+x.toFixed(2),z:+z.toFixed(2),radius:+(.42+(out.length%3)*.13).toFixed(2)});
-    }
-    if(out.length>=count)break;
-  }
-  return out;
-}
 
 function makeFlames(group) {
   const rings = [[0,.12,0],[.23,.27,-.05],[.52,.18,.07],[.77,.11,-.04],[1,.006,.13]];
@@ -140,29 +99,6 @@ export function createTownIncidentScene(scene, object, makeWorker, dressWorker, 
   group.visible = false;
   scene.add(group);
   const placements = incidentPlacements;
-  // Frost patches live in world space, not in the incident group, because where
-  // they may land depends on the town's lanes and buildings rather than on the
-  // site's own frame.
-  const frostGroup = new THREE.Group();
-  scene.add(frostGroup);
-  const frostMaterial = new THREE.MeshStandardMaterial({ color:'#eef6fb', roughness:1, metalness:0 });
-  const frostGeometry = new THREE.CircleGeometry(1, 12);
-  let frostSiteId = null;
-
-  function dressFrost(site,state) {
-    if (frostSiteId === site.id) return;
-    frostSiteId = site.id;
-    while (frostGroup.children.length) frostGroup.remove(frostGroup.children[0]);
-    const lanes = localLaneNetwork(state).routes ?? {};
-    for (const patch of frostPatches(site, lanes, state.buildings)) {
-      const mesh = new THREE.Mesh(frostGeometry, frostMaterial);
-      mesh.position.set(patch.x, elevation(patch.x, patch.z) + .035, patch.z);
-      mesh.rotation.x = -Math.PI / 2;
-      mesh.scale.setScalar(patch.radius);
-      frostGroup.add(mesh);
-    }
-  }
-
   const items = Object.fromEntries(Object.entries(props).map(([kind,placements]) => {
     const holder = new THREE.Group();
     holder.visible = false;
@@ -307,8 +243,6 @@ export function createTownIncidentScene(scene, object, makeWorker, dressWorker, 
     }
     const {active,site,spec,elapsed,recovering} = incident;
     const {kind} = active;
-    if (kind === 'coldSnap') dressFrost(site, state);
-    frostGroup.visible = kind === 'coldSnap';
     const motion = reducedMotion.matches ? .8 : elapsed;
     const [dx,dz] = placements[kind];
     const x = site.x + dx*Math.cos(site.angle) + dz*Math.sin(site.angle);
@@ -399,15 +333,11 @@ export function createTownIncidentScene(scene, object, makeWorker, dressWorker, 
         .12 + (falling ? 1-t : t)*effect.height,(rz-.5)*effect.spread);
       const size = (falling ? .065 : .15+t*.34)*fade;
       dummy.scale.set(size,kind==='storm' ? size*6.6 : size*.77,size);
-      if (kind === 'coldSnap') dummy.scale.setScalar(size * 1.9);
       dummy.rotation.z = falling ? -.22 : 0;
       dummy.updateMatrix();
       pool.setMatrixAt(i,dummy.matrix);
     }
     pool.instanceMatrix.needsUpdate = true;
-    // A pale translucent thing on grass is a tint, not a shape. Frost's flakes are
-    // opaque and a little larger, so the falling is a thing you can see rather than
-    // a haze over the field.
-    pool.material.opacity = (kind === 'coldSnap' ? 1 : .48) * fade;
+    pool.material.opacity = .48*fade;
   };
 }

@@ -195,11 +195,26 @@ export async function createSettlementView(container, state, village, {showPlaye
     scene.add(group);
   }
   let bareTrees=null;
+  const bareTwins=new Map();
   function dressBareTrees(on){
-    if(on===bareTrees)return;
     bareTrees=on;
     for(const {mesh} of treeBatches)mesh.visible=!on;
     for(const mesh of deadBatches)mesh.visible=on;
+    // The town's own planted trees are separate objects rather than instances, so
+    // each gets a dead twin at its own position, rotation and current scale.
+    for(const [key,item] of grownTrees){
+      item.visible=!on;
+      let twin=bareTwins.get(key);
+      if(!twin){
+        twin=object('deadTree',2.65,scene,item.position.x,item.position.z,item.position.y,item.position.x*1.18);
+        bareTwins.set(key,twin);
+      }
+      twin.visible=on;
+      twin.position.copy(item.position);
+      twin.rotation.copy(item.rotation);
+      twin.scale.copy(item.scale);
+    }
+    for(const [key,twin] of bareTwins)if(!grownTrees.has(key)){scene.remove(twin);bareTwins.delete(key);}
   }
   let sceneryPlots=null, preparedReserves=null;
   function syncLaneScenery(paused){
@@ -1721,6 +1736,12 @@ export async function createSettlementView(container, state, village, {showPlaye
     id:'highland-crew-'+i,model:i?'keeper':'guardian',role:'builder',facing:0,tint:i?'#f0c48c':'#d8e0b6',
   },assets),p=>particles.emit(new THREE.Vector3(p.x,elevation(p.x,p.z)+.56,p.z),'#d0a572',12));
   const random = randomSource(26);
+  // Weather is carried by the ground and the light, not by a coloured object
+  // sitting in a normal scene. The tint goes on the ground and the ambient first;
+  // the trees follow it because they are lit by the same light.
+  const coldGround = new THREE.Color('#aebfc9'), coldSun = new THREE.Color('#dbe6f6'), coldSky = new THREE.Color('#8fa4b6');
+  const white = new THREE.Color('#ffffff');
+  const groundMaterial = scene.children.find(item => item.isMesh && item.material?.vertexColors)?.material ?? null;
   const sunDay = new THREE.Color('#ffe0a0'), sunNight = new THREE.Color('#c9d9fe');
   const skyDay = new THREE.Color('#b8cfae'), skyNight = new THREE.Color('#4d6385');
   const cameraOffset = new THREE.Vector3();
@@ -1890,6 +1911,9 @@ export async function createSettlementView(container, state, village, {showPlaye
     sun.color.copy(sunNight).lerp(sunDay,daylight);
     sun.intensity = .66 + daylight * 1.48;
     hemi.intensity = 1.52 + daylight * .66;
+    const cold = Boolean(activeTownIncident(state)?.spec?.cold);
+    if (groundMaterial) groundMaterial.color.copy(cold ? coldGround : white);
+    if (cold) { sky.lerp(coldSky, .42); sun.color.lerp(coldSun, .55); hemi.intensity *= .86; }
     water.time.value = baseTime;
     water.light.value = .64 + daylight * .36;
     const medievalDistricts = new Set(state.buildings.filter(eraModel).map(pose=>pose.sector));

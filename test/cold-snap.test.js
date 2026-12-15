@@ -54,16 +54,14 @@ test('the cold snap lands on the homes, in a sector no other incident uses', () 
   }
 });
 
-test('frost separates from grass on value, by day and by night', () => {
-  const frost = rgb(effects.coldSnap.color);
-  // A pale colour cannot reach 3 to 1 against day grass: the lightest possible
-  // white is 2.69 to 1, so the daylight read has to come from motion and shape
-  // rather than from value, and the bar is set where the physics allows it.
-  assert.ok(contrast([255, 255, 255], grassDay) < 3, 'the daylight ceiling has changed; re-measure');
-  assert.ok(contrast(frost, grassDay) >= 2.4,
-    `frost is ${contrast(frost, grassDay).toFixed(2)}:1 against day grass`);
-  assert.ok(contrast(frost, grassNight) >= 4,
-    `frost is ${contrast(frost, grassNight).toFixed(2)}:1 against night grass`);
+test('the cold snap changes the season and the weather, not just a prop', () => {
+  const spec = townIncidents.coldSnap;
+  // A pale object on green grass cannot carry weather: the ground and the light
+  // have to change, and the trees follow them. Both flags are the incident saying
+  // what it wants, so the view does not need a list of incident names.
+  assert.equal(spec.bare, true, 'the cold snap has to strip the trees');
+  assert.equal(spec.cold, true, 'the cold snap has to cool the ground and the light');
+  assert.ok(props.coldSnap?.length, 'and something has to be at the site itself');
 });
 
 test('every incident has a place to stand, so none of them throws on the frame it starts', () => {
@@ -75,9 +73,8 @@ test('every incident has a place to stand, so none of them throws on the frame i
   }
 });
 
-test('frost falls and the dry spell does not', () => {
-  assert.equal(effects.coldSnap.falling, true);
-  assert.notEqual(effects.drought.falling, true);
-  // Slower than rain, or it reads as the storm on the nursery.
-  assert.ok(effects.coldSnap.cycle > effects.storm.cycle * 3);
+test('the cold snap brings no weather of its own', () => {
+  // The frost was measured at 1.69 to 1 against grass and dropped. A tint that
+  // failed on its own would only muddy the thing that works.
+  assert.equal(effects.coldSnap, undefined);
 });
