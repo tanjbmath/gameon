@@ -22,7 +22,7 @@ test('the puppet show gathers a staggered audience, plays, bows, then clears',()
 test('reduced motion frames are still and other Town Shows keep their original actor calls',()=>{
   for(const i of [0,1,2])assert.deepEqual(puppetAudiencePose(i,.1,true),puppetAudiencePose(i,27,true));
   for(const i of [0,1])assert.deepEqual(puppetPose(i,.1,true),puppetPose(i,27,true));
-  for(const [id,count] of [[puppetShowId,3],['acorn-roll',2]]){
+  for(const [id,count] of [[puppetShowId,3],['berry-basket-race',2]]){
     const scene=new THREE.Scene(), draw=[], hidden=[], disposed=[];
     const view=createTownShowVisual(scene,{id,era:'forest',x:0,z:0},()=>0,
       i=>({draw(...args){draw.push(args)},visible(value){if(!value)hidden.push(i)},dispose(){disposed.push(i)}}));

@@ -89,3 +89,42 @@ export function makeFieldCareGround() {
   wet.position.copy(dry.position);
   return {dry,wet};
 }
+
+// A patched workshop frontage: the tool boards first go back on the rack;
+// when the rack is whole, the lamp and a stack of freshly cut boards take over.
+export function makeWorkshopRecovery() {
+  const group=new THREE.Group(), repairs=new THREE.Group(), open=new THREE.Group();
+  const wood=matte('#8c593d'), newWood=matte('#d9a16b'), teal=matte('#43736e');
+  const metal=matte('#495a5b'), brass=matte('#c5934a');
+  const glow=new THREE.MeshStandardMaterial({color:'#ffca71',emissive:'#f1a64c',emissiveIntensity:.58,roughness:.67});
+  const box=(parent,material,w,h,d,x,y,z)=>add(parent,new THREE.BoxGeometry(w,h,d),material,x,y,z);
+  group.add(repairs,open);
+  for(const x of [-.67,.67]){
+    for(const z of [-.26,.24])box(group,wood,.14,.58,.14,x,.29,z);
+    box(group,teal,.10,.66,.11,x,.87,-.31);
+  }
+  box(group,wood,1.58,.10,.65,0,.61,.01);
+  box(group,teal,1.68,.14,.13,0,1.23,-.32);
+  box(group,brass,1.45,.049,.08,0,1.14,-.29);
+  const boards=[];
+  for(const [i,x] of [-.45,-.21,.03,.27,.51].entries()){
+    const node=box(group,i%2?newWood:wood,.207,.50,.075,x,.88,-.287);
+    boards.push(node);
+    box(group,brass,.034,.036,.025,x,1.04,-.239);
+  }
+  for(const [i,x] of [-.51,-.19,.15].entries()){
+    const board=box(repairs,i%2?wood:newWood,.29,.059,.57,x,.695+i*.022,.09);
+    board.rotation.y=(i-1)*.29;
+  }
+  for(let i=0;i<4;i++){
+    const plank=box(open,i%2?wood:newWood,.61,.057,.105,-.37,.68+Math.floor(i/2)*.064,.073+(i%2)*.15);
+    plank.rotation.y=(i%2)*.05;
+  }
+  box(open,teal,.30,.26,.21,.44,.77,.133);
+  box(open,glow,.21,.16,.155,.44,.798,.169);
+  for(const h of [.68,.89])box(open,metal,.34,.052,.25,.44,h,.133);
+  const warm=new THREE.PointLight('#ffc46c',0,2.8,2);
+  warm.position.set(.43,1.07,.47);
+  open.add(warm);
+  return {group,repairs,open,boards,warm};
+}

@@ -1,11 +1,13 @@
 import * as THREE from 'three';
-import {makeCareStation, makeFieldCareGround, makeSkep} from './incident-props.js';
+import {makeCareStation, makeFieldCareGround, makeSkep, makeWorkshopRecovery} from './incident-props.js';
 import { seasonLook } from './seasons.js';
 import { elevation, randomSource } from './landscape.js';
 import { activeTownIncident, incidentTiming } from './town-incidents.js';
 import { localLaneNetwork } from './local-lanes.js';
 import { riverAt, riverHalfWidth, sectors, settlementBounds } from './definitions.js';
-import { incidentWorkerPose, planIncidentWorkers } from './town-incident-workers.js';
+import { incidentWorkerPose, planIncidentWorkers, recoveryWorkerPose } from './town-incident-workers.js';
+import {repairProgress,workshopOpenAt} from './incident-recovery.js';
+import {entrance} from './layout.js';
 
 export const effects = {
   fire: { color:'#5d544b', count:24, spread:1.25, height:4.8, drift:2.15, cycle:3.5 },
@@ -19,7 +21,6 @@ export const effects = {
   // getting denser.
   snowfall: { color:'#fbfdff', count:60, spread:13, height:9, drift:1.2, cycle:2.4, falling:true, solid:true, flake:.4 },
 };
-const watering = { color:'#6dcbfa', count:14, spread:1.4, height:.63, drift:0, cycle:1.5, falling:true, flake:.084, opacity:.73 };
 export const props = {
   outbreak: [],
   drought: [['bucket',.66,0,0,0],['bucket',.51,.75,.16,0]],
@@ -276,6 +277,10 @@ export function createTownIncidentScene(scene, object, makeWorker, dressWorker, 
   object('mug',.26,station,-.07,.17,.67);
   const fieldCare = makeFieldCareGround();
   items.drought.holder.add(fieldCare.dry,fieldCare.wet);
+  const rebuild=makeWorkshopRecovery();
+  rebuild.group.position.set(-1.35,.01,-.35);
+  rebuild.group.visible=false;
+  items.fire.holder.add(rebuild.group);
   const skep = makeSkep();
   skep.position.set(-.18,.05,.19);
   skep.scale.setScalar(.95);
@@ -333,7 +338,7 @@ export function createTownIncidentScene(scene, object, makeWorker, dressWorker, 
   // Long enough for the busiest weather in the table, whatever that is: an
   // instance the pool never writes keeps its identity matrix and draws a unit
   // icosahedron at the site, which is a white blob over half the town.
-  const seedCount = Math.max(42, ...Object.values(effects).map(effect => effect.count), watering.count);
+  const seedCount = Math.max(42, ...Object.values(effects).map(effect => effect.count));
   const pool = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,0),
     new THREE.MeshBasicMaterial({transparent:true,opacity:.42,depthWrite:false}),seedCount);
   pool.count = 0;
@@ -377,7 +382,7 @@ export function createTownIncidentScene(scene, object, makeWorker, dressWorker, 
       lastLayout = layout;
     }
     for (const plan of lastPlans) {
-      const pose = incidentWorkerPose(plan,incident.elapsed,incident.recovering,reducedMotion.matches);
+      const pose = recoveryWorkerPose(plan,incident,reducedMotion.matches) ?? incidentWorkerPose(plan,incident.elapsed,incident.recovering,reducedMotion.matches);
       if (!pose) continue;
       const actor = crew[plan.index] ??= makeWorker(plan.index);
       if (!actor.incidentBadge) {
@@ -415,8 +420,8 @@ export function createTownIncidentScene(scene, object, makeWorker, dressWorker, 
       if (pose.motion==='water' && pose.clipTime > .35) {
         actor.hand.getWorldPosition(waterOrigin);
         const fire = incident.active.kind==='fire';
-        const toX = fire ? group.position.x : pose.x+Math.sin(pose.facing)*1.35;
-        const toZ = fire ? group.position.z : pose.z+Math.cos(pose.facing)*1.35;
+        const toX = pose.waterTarget?.x ?? (fire ? group.position.x : pose.x+Math.sin(pose.facing)*1.35);
+        const toZ = pose.waterTarget?.z ?? (fire ? group.position.z : pose.z+Math.cos(pose.facing)*1.35);
         const toY = elevation(toX,toZ)+.12;
         for (let i=0;i<8;i++) {
           const t = (pose.clipTime*2.7+i/8)%1;
@@ -509,6 +514,24 @@ export function createTownIncidentScene(scene, object, makeWorker, dressWorker, 
         model.rotation.z = recovering ? 0 : [.72,-.61,.3,-.21][i];
       });
     }
+    if(kind==='fire'){
+      const progress=repairProgress(incident);
+      const isOpen=recovering&&(reducedMotion.matches||progress>=workshopOpenAt);
+      rebuild.group.visible=recovering;
+      if(recovering){
+        // Anchor to the actual frontage, including rotated/relocated shops.
+        const front=entrance(site,.61);
+        const fy=elevation(front.x,front.z);
+        rebuild.group.position.set(-dx,fy-group.position.y,Math.hypot(front.x-site.x,front.z-site.z)-dz);
+      }
+      rebuild.repairs.visible=recovering&&!isOpen;
+      rebuild.open.visible=isOpen;
+      rebuild.boards.forEach((board,i)=>{
+        board.visible=isOpen||progress>=.05+i*.105;
+        board.rotation.z=isOpen?0:(i%2?.18:-.14)*(1-THREE.MathUtils.smoothstep(progress,.12,workshopOpenAt));
+      });
+      rebuild.warm.intensity=isOpen?4.5+(reducedMotion.matches?0:.52*Math.sin(motion*2.5)):0;
+    }
     const burning = kind==='fire' && !recovering;
     for (const [i,{flame,height}] of flames.entries()) {
       flame.visible = burning;
@@ -558,7 +581,7 @@ export function createTownIncidentScene(scene, object, makeWorker, dressWorker, 
     stormCloud.scale.setScalar(.72+fade*.28);
     puddles.visible = kind==='storm';
     if (puddles.visible) puddleMaterial.opacity = .45*fade;
-    const effect = kind==='drought' && recovering ? watering : effects[kind];
+    const effect = kind==='drought' && recovering ? null : effects[kind];
     if (effect !== currentEffect) {
       if (effect) pool.material.color.set(effect.color);
       currentEffect = effect;
@@ -566,7 +589,7 @@ export function createTownIncidentScene(scene, object, makeWorker, dressWorker, 
     pool.count = Math.min(effect?.count ?? 0, seeds.length);
     if (!effect) return;
     // A spec says whether its weather falls; the kind name is not the fact.
-    const weatherFade=kind==='storm'||kind==='snowfall' ? strength : effect===watering ? 1 : fade;
+    const weatherFade=kind==='storm'||kind==='snowfall' ? strength : kind==='fire'&&recovering ? fade*(1-THREE.MathUtils.smoothstep(repairProgress(incident),.34,workshopOpenAt)) : fade;
     pool.count=Math.ceil(pool.count*(kind==='snowfall'?strength:1));
     for (let i=0;i<pool.count;i++) {
       const [rx,rz,offset] = seeds[i];

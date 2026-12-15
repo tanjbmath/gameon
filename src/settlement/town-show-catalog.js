@@ -27,7 +27,7 @@ Thank-You Garland|i|garland|work|A garland unrolls above the helpers’ workbenc
 `,
 forest:`
 Firefly Hollow|n|fireflies|quiet|Little amber lights emerge and circle an old stump.
-Acorn Roll|f|acorns|play|Big capped acorns roll down two bark tracks.
+Acorn Roll|f|acorns|play|Two racers push capped acorns down the bark lanes. Can the slow starter catch up?
 Leaf Boat Regatta|n|leafboats|lesson|Folded green leaf boats glide around a blue demonstration basin.
 Mushroom Circle|n|mushrooms|quiet|Spotted woodland mushrooms rise through the moss in a circle.
 The Giant Pinecone|i|pinecone|work|A pinecone the size of a barrel slowly opens its scales.

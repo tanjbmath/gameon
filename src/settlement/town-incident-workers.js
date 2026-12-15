@@ -1,4 +1,6 @@
 import { entrance, makeNavigation } from './layout.js';
+import {incidentTiming} from './town-incidents.js';
+import {recoveryWaterTargets,repairProgress,waterSlots,workshopOpenAt,workshopRecoverySpot} from './incident-recovery.js';
 
 export const incidentActions = {
   fire: { alarm:true, tool:'bucket', work:'water', cleanup:'pick' },
@@ -48,16 +50,48 @@ export function planIncidentWorkers(incident,placements,ownedPlots) {
   const setup = incidentActions[active.kind];
   const navigation = makeNavigation(placements,ownedPlots);
   return [-1,1].flatMap((side,index)=>{
-    const work = navigation.project(entrance(site,1.35,side*2.6));
-    const supply = navigation.project(entrance(site,5.5,side*4.2));
-    if (!work || !supply) return [];
-    const route = navigation.route(work,supply);
-    if (!route) return [];
-    const points = [work,...route];
-    const away = measuredPath(points);
-    if (away.length < 1 || away.length > 10) return [];
-    const back = measuredPath(points.toReversed());
-    return [{ away,back,setup,delay:index*1.5,duration:spec.duration,index }];
+    const drought=active.kind==='drought';
+    const first=drought?recoveryWaterTargets(site,index)[0]:null;
+    const work = navigation.project(first?.stop??entrance(site,1.35,side*2.6));
+    if(!work)return [];
+    const supplyChoices=first?[
+      {x:work.x+(first.stop.x-first.target.x)*1.15,z:work.z+(first.stop.z-first.target.z)*1.15},
+      ...[-2.6,2.6,-3.7,3.7].map(offset=>({x:work.x+Math.cos(site.angle)*offset,z:work.z-Math.sin(site.angle)*offset})),
+    ]:[entrance(site,5.5,side*4.2)];
+    let away,back,supply;
+    for(const choice of supplyChoices){
+      const point=navigation.project(choice);
+      const route=point&&navigation.route(work,point);
+      if(!route)continue;
+      const points=[work,...route], next=measuredPath(points);
+      if(next.length<1||next.length>10)continue;
+      away=next;back=measuredPath(points.toReversed());supply=point;break;
+    }
+    if(!away)return [];
+    const plan={away,back,setup,delay:index*1.5,duration:spec.duration,index,preWater:first?.target};
+    if(active.kind==='drought'||active.kind==='fire'){
+      const beginning=spec.duration*incidentTiming.recoveryStart;
+      let prev=incidentWorkerPose(plan,beginning-.01,false)??supply;
+      // Only walk on the same checked paths used by ordinary incident workers.
+      const targets=active.kind==='drought'?recoveryWaterTargets(site,index)
+        : [{stop:workshopRecoverySpot(site,index),target:entrance(site,.45,index?1.08:-1.08)}];
+      const projectClose=(point)=>{
+        const at=navigation.project(point);
+        return at&&Math.hypot(at.x-point.x,at.z-point.z)<.9?at:null;
+      };
+      const steps=[];
+      for(const {target,stop} of targets){
+        const end=projectClose(stop);
+        const leg=end&&navigation.route(prev,end);
+        if(!leg){steps.length=0;break;}
+        const path=measuredPath([prev,...leg]);
+        if(path.length>(steps.length?4:10)){steps.length=0;break;}
+        steps.push({end,target,path});
+        prev=end;
+      }
+      plan.repair=steps;
+    }
+    return [plan];
   });
 }
 
@@ -84,9 +118,39 @@ export function incidentWorkerPose(plan,elapsed,recovering,reducedMotion=false) 
   if (step < walkTime) return { ...atDistance(back,step*walkingSpeed),motion:'walk',tool:setup.tool,clipTime:step };
   if (step < walkTime+handoffSeconds) {
     const motion = recovering ? setup.cleanup : setup.work;
-    return { ...atDistance(back,back.length),motion,tool:motion==='pick'?null:setup.tool,clipTime:step-walkTime };
+    const position=atDistance(back,back.length);
+    const target=plan.preWater;
+    if(target&&motion==='water')position.facing=Math.atan2(target.x-position.x,target.z-position.z);
+    return { ...position,motion,tool:motion==='pick'?null:setup.tool,clipTime:step-walkTime,waterTarget:target };
   }
   const returnTime = step-walkTime-handoffSeconds;
   return { ...atDistance(away,returnTime*walkingSpeed),motion:returnTime<walkTime?'walk':'idle',
     tool:recovering && setup.cleanup==='pick' ? setup.tool : null,clipTime:returnTime };
+}
+
+// A recovery is an authored visual pass, not a job or a resource schedule.
+// Poses use incident age so reloading or looking away cannot restart the work.
+export function recoveryWorkerPose(plan,incident,reduced=false){
+  if(!incident.recovering||!plan.repair?.length)return null;
+  const age=repairProgress(incident);
+  const fire=incident.active.kind==='fire';
+  const step=fire?0:age<.30?0:age<.60?1:2;
+  const {arrive,pour,end}=waterSlots[step];
+  const {end:stop,target,path}=plan.repair[step];
+  const span=incident.spec.duration*(1-incidentTiming.recoveryStart);
+  const start=step*.30, travelEnd=fire?.21:arrive;
+  const facing=Math.atan2(target.x-stop.x,target.z-stop.z);
+  if(reduced)return {...stop,facing,motion:'idle',tool:fire?'mallet':'bucket'};
+  if(age<travelEnd&&path.length>.02){
+    return {...atDistance(path,path.length*(age-start)/(travelEnd-start)),
+      motion:'walk',tool:fire?'mallet':'bucket',clipTime:(age-start)*span};
+  }
+  const clock=(at)=>Math.max(0,(age-at)*span);
+  if(fire){
+    if(age<workshopOpenAt)return {...stop,facing,motion:'hammer',tool:'mallet',clipTime:clock(travelEnd)};
+    if(plan.index===0)return {...stop,facing,motion:'hammer',tool:'mallet',clipTime:clock(workshopOpenAt)};
+    return {...stop,facing,motion:age<.74?'pick':'idle',tool:age<.74?null:'crate',clipTime:clock(workshopOpenAt)};
+  }
+  if(age>=pour&&age<end)return {...stop,facing,motion:'water',tool:'bucket',waterTarget:target,clipTime:clock(pour)};
+  return {...stop,facing,motion:'idle',tool:'bucket',clipTime:clock(end)};
 }

@@ -2,6 +2,7 @@ import {createFlowerWorld} from './flower-world.js';
 import { seasonLook, seasonOf } from './seasons.js';
 import { blossomShades, clustersFor, clusterSizeFor, orphanClusters, planBlossom, shadeFor } from './blossom.js';
 import {activeTownIncident} from './town-incidents.js';
+import {droughtCropHealth} from './incident-recovery.js';
 import {createPassingTraffic,trafficPose} from './passing-traffic.js';
 import {makePassingVehicle} from './passing-traffic-art.js';
 import {footprint} from './layout.js';
@@ -14,8 +15,10 @@ import {activeTownShow,townShowViewSite} from './town-shows.js';
 import {createTownShowVisual} from './town-show-art.js';
 import {puppetShowId} from './puppet-show.js';
 import {bandstandId} from './bandstand-reel.js';
+import {acornRaceId} from './acorn-race.js';
 import {createCrossingVisual} from './crossing-visual.js';
-import {createVisitVisual,visitGuestPosition} from './visit-visual.js';
+import {createVisitVisual,visitGuestPosition,carriedVisitLetter} from './visit-visual.js';
+import {planLetterArrival,letterArrivalPose,pedlarArrivalPose,visualVisitAge} from './visit-arrivals.js';
 import {activeTownVisit} from './town-visits.js';
 import {createMomentCue,screenSound} from './world-sounds.js';
 import {installModernDistrict,installDistrictStation} from './modern-district-view.js';
@@ -1832,16 +1835,18 @@ export async function createSettlementView(container, state, village, {showPlaye
 
   let showVisual=null, showSite=null, showKey=null, showLayout=-1;
   function showPerformer(index,spec){
-    const audience=spec.id===puppetShowId, band=spec.id===bandstandId;
+    const audience=spec.id===puppetShowId, band=spec.id===bandstandId, race=spec.id===acornRaceId;
     const {group,mixer,clips,grips}=makeActor(scene,{
-      id:'town-show-'+index,role:'play',model:band?['guardian','keeper','hero','guardian'][index]:audience&&index===2?'guardian':index?'keeper':'hero',
-      tint:band?['#f4c4aa','#aadec7','#edd8fd','#dfbd8d'][index]:audience&&index===2?'#efcefb':index?'#fff0dc':'#d9f4e2',facing:0,
+      id:'town-show-'+index,role:'play',model:race?['hero','guardian','keeper'][index]:band?['guardian','keeper','hero','guardian'][index]:audience&&index===2?'guardian':index?'keeper':'hero',
+      tint:race?['#ffc6a4','#bbe0fb','#fff0d9'][index]:band?['#f4c4aa','#aadec7','#edd8fd','#dfbd8d'][index]:audience&&index===2?'#efcefb':index?'#fff0dc':'#d9f4e2',facing:0,
     },assets);
-    group.scale.multiplyScalar(band?[.79,.76,.70,.72][index]:audience?[.72,.68,.77][index]:.85);
+    group.scale.multiplyScalar(race?[.72,.69,.68][index]:band?[.79,.76,.70,.72][index]:audience?[.72,.68,.77][index]:.85);
     group.traverse(m=>{if(m.isMesh)m.castShadow=false;});
     const activity=spec.scene==='parade'?clips.walk:spec.scene==='play'?clips.play:
       spec.scene==='stage'?clips.cheer:spec.scene==='quiet'||spec.scene==='picnic'?clips.sit:clips.talk;
     const handMallet=band&&index<2?makeReelMallet(scene,grips[0]):null;
+    const target= race&&index<2?new THREE.Vector3():null;
+    const palm= race&&index<2?new THREE.Vector3():null;
     let playing;
     return {
       visible(value){group.visible=value;if(!value)handMallet?.draw(null);},
@@ -1856,6 +1861,14 @@ export async function createSettlementView(container, state, village, {showPlaye
         const speed=active===clips.walk?1.24:1;
         mixer.setTime(showAction?age:steady?.45:age*speed+index*.37);
         handMallet?.draw(performance?.tip);
+        const press=performance?.press;
+        if(press&&target){
+          const {slot,joints}=grips[press.hand==='r'?0:1];
+          if(slot){
+            slot.getWorldPosition(palm);
+            gripArm(slot,joints,target.fromArray(press.target).lerp(palm,1-press.reach));
+          }
+        }
       },
       dispose(){handMallet?.dispose();mixer.stopAllAction();mixer.uncacheRoot(group);group.removeFromParent();
         group.traverse(m=>{if(m.userData.ownsMaterial)m.material.dispose();});},
@@ -1895,24 +1908,34 @@ export async function createSettlementView(container, state, village, {showPlaye
       return {x:riverAt(zz)+.42*Math.sin(t*.55-i*.64),z:zz,facing:.17,swim:1,moving:!still};
     })},t,still,false);
   }
-  let visitProp=null,visitPeople=null,visitDogActor=null,visitId=null;
+  let visitProp=null,visitPeople=null,visitDogActor=null,visitId=null,visitPlan=null,visitLayout=-1;
   function visitPerson(id,model,tint){
-    const {group,mixer,clips}=makeActor(scene,{id,role:'play',model,tint,facing:0},assets);
+    const {group,mixer,clips,hand}=makeActor(scene,{id,role:'play',model,tint,facing:0},assets);
     group.scale.multiplyScalar(.98);
+    const mail=id==='letter-carrier'?carriedVisitLetter(hand,group.scale.x):null;
     group.traverse(m=>{if(m.isMesh)m.castShadow=false;});
     let playing;
     return {
       visible(value){group.visible=value;},
-      draw(x,y,z,angle,age,steady,revealed,showAction){
+      draw(x,y,z,angle,age,steady,revealed,action,holdMail){
         group.visible=revealed;
         if(!revealed)return;
         group.position.set(x,y,z);
         group.rotation.y=angle;
-        const clip=steady?clips.idle:clips.talk;
+        if(mail)mail.visible=!!holdMail;
+        const clip=steady?clips.idle:clips[action]??clips.talk;
         if(clip!==playing){playing?.stop();clip.reset().play();playing=clip;}
-        mixer.setTime(steady?.42:age*.9+id.length*.31);
+        if(action==='pick'){
+          // A source clip with a clamped finish can be sampled out of order.
+          // Refresh it before sampling so late/reloaded visits use the same pose.
+          clip.reset().play();
+        }
+        mixer.setTime(steady?.42:action?Math.max(0,age):age*.9+id.length*.31);
       },
       dispose(){mixer.stopAllAction();mixer.uncacheRoot(group);group.removeFromParent();
+        const geometry=new Set(),materials=new Set();
+        mail?.traverse(m=>{if(m.isMesh){geometry.add(m.geometry);materials.add(m.material);}});
+        geometry.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());
         group.traverse(m=>{if(m.userData.ownsMaterial)m.material.dispose();});},
     };
   }
@@ -1925,7 +1948,7 @@ export async function createSettlementView(container, state, village, {showPlaye
       visitProp?.dispose();visitProp=null;
       visitPeople?.forEach(person=>person.dispose());visitPeople=null;
       if(visitDogActor){visitDogActor.mixer.stopAllAction();visitDogActor.group.removeFromParent();visitDogActor=null;}
-      visitId=id;
+      visitId=id;visitPlan=null;visitLayout=-1;
     }
     if(!visit)return;
     visitProp??=createVisitVisual(scene,visit.kind);
@@ -1948,20 +1971,46 @@ export async function createSettlementView(container, state, village, {showPlaye
     }
     if(!visitPeople){
       if(visit.kind==='pedlar')visitPeople=[visitPerson('pedlar','keeper','#e7d7bd')];
+      else if(visit.kind==='letter')visitPeople=[visitPerson('letter-carrier','hero','#ffe3b5')];
       else if(visit.kind==='travellers')visitPeople=[
         visitPerson('traveller-trader','hero','#f0d3a8'),
         visitPerson('traveller-gardener','keeper','#cfe0bb'),
       ];
       else visitPeople=[];
     }
-    const face=Math.atan2(-visit.x,-visit.z);
-    projection.set(visit.x,walkingHeight(visit.x,visit.z)+.9,visit.z).project(camera);
-    const seen=projection.z>=-1&&projection.z<=1&&Math.abs(projection.x)<1.25&&Math.abs(projection.y)<1.25;
+    // A market stall is presented along the bank, not pointed at the town centre.
+    const face=visit.kind==='pedlar'?.22:Math.atan2(-visit.x,-visit.z), steady=reduceMotion.matches;
+    const staged=visit.kind==='pedlar'||visit.kind==='letter';
+    const age=staged?visualVisitAge(visit,state.time):state.time-visit.startedAt;
+    let letterPose=null;
+    if(visit.kind==='letter'){
+      if(visitLayout!==incidentLayout){
+        visitLayout=incidentLayout;
+        visitPlan=planLetterArrival(state,visit);
+      }
+      if(visit.settledAt!=null)letterPose=letterArrivalPose(visit,visitPlan,age,true);
+      else letterPose=letterArrivalPose(visit,visitPlan,age,steady);
+    }
+    const inView=(x,z)=>{
+      projection.set(x,walkingHeight(x,z)+.9,z).project(camera);
+      return projection.z>=-1&&projection.z<=1&&Math.abs(projection.x)<1.25&&Math.abs(projection.y)<1.25;
+    };
+    const seen=inView(visit.x,visit.z), carrierSeen=letterPose&&inView(letterPose.x,letterPose.z);
     visitProp.visible(seen);
     if(visitDogActor)visitDogActor.group.visible=seen;
-    if(!seen){visitPeople.forEach(person=>person.visible(false));return;}
-    const age=state.time-visit.startedAt, steady=reduceMotion.matches;
-    visitProp.draw(visit.x,elevation(visit.x,visit.z),visit.z,face,steady,age);
+    if(!seen&&!carrierSeen){visitPeople.forEach(person=>person.visible(false));return;}
+    if(seen)visitProp.draw(visit.x,elevation(visit.x,visit.z),visit.z,face,steady,age,letterPose?.waiting);
+    if(letterPose){
+      const {x,z,facing,action,time,waiting}=letterPose;
+      visitPeople[0].draw(x,walkingHeight(x,z),z,facing,time,steady,carrierSeen,action,!waiting);
+      return;
+    }
+    if(visit.kind==='pedlar'){
+      const p=pedlarArrivalPose(age,steady), sine=Math.sin(face),cosine=Math.cos(face);
+      const x=visit.x+p.x*cosine+p.z*sine,z=visit.z-p.x*sine+p.z*cosine;
+      visitPeople[0].draw(x,walkingHeight(x,z),z,face+p.facing,p.time,steady,true,p.action);
+      return;
+    }
     if(visit.kind==='dog'){
       if(visitDogActor){
         const dog=visitDogActor;
@@ -2003,8 +2052,29 @@ export async function createSettlementView(container, state, village, {showPlaye
   let lastEffect = new Set();
   let baseTime = 0, shadowsAt = -1;
 
-  function setCrop(entry,id,row,growth) {
+  const wiltTint = new THREE.Color('#d09a44');
+  function wiltCrop(model, health, scaleY, direction) {
+    model.scale.y=scaleY*(.48+.52*health);
+    model.rotation.z=(1-health)*direction*.79;
+    model.rotation.x=(1-health)*.18;
+    if(health<.999&&!model.userData.wiltPaint){
+      model.userData.wiltPaint=[];
+      model.traverse(node=>{
+        if(!node.isMesh)return;
+        const paints=[node.material].flat().map(material=>material.clone());
+        node.material=Array.isArray(node.material)?paints:paints[0];
+        node.userData.ownsMaterial=true;
+        for(const paint of paints)if(paint.color)model.userData.wiltPaint.push([paint,paint.color.clone()]);
+      });
+    }
+    if(model.userData.lastHealth!==health){
+      for(const [paint,original] of model.userData.wiltPaint??[])paint.color.copy(original).lerp(wiltTint,(1-health)*.86);
+      model.userData.lastHealth=health;
+    }
+  }
+  function setCrop(entry,id,row,growth,incident) {
     const crop=entry.crops[row];
+    const health=droughtCropHealth(incident,id,row,reduceMotion.matches),direction=row%2?-1:1;
     if(id===state.cropField && carrotsReady()){
       if(!crop.carrots){
         crop.carrots=carrotModels.map(name=>{
@@ -2016,9 +2086,12 @@ export async function createSettlementView(container, state, village, {showPlaye
       }
       crop.mesh.visible=false;
       const stage=cropStage(growth);
-      crop.carrots.forEach((model,i)=>model.visible=i===stage);
+      crop.carrots.forEach((model,i)=>{
+        model.visible=i===stage;
+        if(model.visible)wiltCrop(model,health,1,direction);
+      });
     }else{
-      crop.mesh.scale.y=crop.scale*growth;
+      wiltCrop(crop.mesh,health,crop.scale*growth,direction);
       crop.mesh.visible=growth>.06;
     }
   }
@@ -2168,7 +2241,8 @@ export async function createSettlementView(container, state, village, {showPlaye
     // its own (autumn's warm ground, winter's cold one) is applied first; an
     // incident that wants cold weather gets the cold palette even in summer.
     const look = seasonLook(state);
-    const incidentCold = Boolean(activeTownIncident(state)?.spec?.cold);
+    const shownIncident = activeTownIncident(state);
+    const incidentCold = Boolean(shownIncident?.spec?.cold);
     const cold = Boolean(look.cold || incidentCold);
     const groundTint = groundReviewTint ? tintOf(groundReviewTint) : look.ground ? tintOf(look.ground) : (incidentCold ? coldGround : null);
     const sunTint = look.sun ? tintOf(look.sun) : (incidentCold ? coldSun : null);
@@ -2211,7 +2285,7 @@ export async function createSettlementView(container, state, village, {showPlaye
       entry.crops?.forEach((_, row) => {
         const harvested = state.crops[id]?.[row];
         const recovery = harvested == null ? 1 : clamp(((baseTime - harvested) * village.bonuses.crops - 9) / 11,0,1);
-        setCrop(entry,id,row,recovery);
+        setCrop(entry,id,row,recovery,shownIncident);
       });
       for (const window of entry.windows) window.emissiveIntensity = .58 * (1-daylight)**2;
       if (entry.fan) entry.fan.rotation.z = baseTime * .87;
@@ -2329,7 +2403,7 @@ export async function createSettlementView(container, state, village, {showPlaye
         const crop = houses.get(person.placeId)?.crops?.[person.row];
         if (crop && ['till','plant','water','grow','harvest'].includes(person.phase)) {
           const growth = person.phase === 'grow' ? clamp(person.elapsed / person.duration, .06, 1) : Number(person.phase === 'harvest');
-          setCrop(houses.get(person.placeId),person.placeId,person.row,person.phase==='harvest'&&person.elapsed>.62?0:growth);
+          setCrop(houses.get(person.placeId),person.placeId,person.row,person.phase==='harvest'&&person.elapsed>.62?0:growth,shownIncident);
         }
       }
     }

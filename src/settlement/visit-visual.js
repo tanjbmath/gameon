@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import {pedlarUnpack} from './visit-arrivals.js';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
 // The props the four visits bring: a handcart, a sealed letter, two travel packs
 // and a small dog. The people themselves are drawn with the town's own rigged
@@ -22,9 +24,23 @@ function author(group){
   return {box,cup,ball,hoop};
 }
 
-function bake(parent,build){
+function bake(parent,build,pack=false){
   const source=new THREE.Group();
   build(author(source));
+  if(pack){
+    source.updateMatrixWorld(true);
+    const meshes=[...source.children],geometries=meshes.map(m=>{
+      const g=m.geometry.applyMatrix4(m.matrixWorld), colors=new Float32Array(g.attributes.position.count*3);
+      for(let i=0;i<colors.length;i+=3)m.material.color.toArray(colors,i);
+      g.setAttribute('color',new THREE.BufferAttribute(colors,3));
+      return g;
+    });
+    source.clear();
+    source.add(new THREE.Mesh(mergeGeometries(geometries),
+      new THREE.MeshStandardMaterial({vertexColors:true,roughness:.85,side:THREE.DoubleSide})));
+    geometries.forEach(g=>g.dispose());
+    new Set(meshes.map(m=>m.material)).forEach(m=>m.dispose());
+  }
   source.traverse(node=>{if(node.isMesh)node.castShadow=false;});
   parent.add(source);
   return source;
@@ -36,20 +52,21 @@ function bake(parent,build){
 // load showing above the rim, and two long shafts pointing where the pedlar
 // stands, so the person is the first thing you see and the cart is what he pulls.
 function cart(root){
-  bake(root,p=>{
+  const part=build=>bake(root,build,true);
+  part(p=>{
     p.box(wood,0,.30,0,.94,.24,1.30);
     p.box(woodDeep,0,.19,0,.84,.09,1.18);
     for(const side of [-1,1])p.box(woodDeep,side*.49,.36,0,.05,.20,1.28);
     p.box(woodDeep,0,.36,.66,.94,.20,.05);
     // The load sits proud of the rim so the body cannot read as a closed shed.
-    p.cup(brass,-.20,.44,.28,.11,.11,.30);
+    p.cup(brass,.22,.44,-.32,.11,.11,.30);
     p.box(cream,.22,.44,-.10,.34,.20,.30);
-    p.box(leaf,-.24,.46,-.32,.30,.18,.26);
-    p.box(cloth,.02,.42,.50,.30,.16,.22);
-    p.ball(leaf,.16,.53,.34,.13,.10,.13);
+    p.box(leaf,.13,.46,-.45,.27,.18,.21);
+    p.box(cloth,.15,.42,.48,.26,.16,.22);
+    p.ball(leaf,.28,.53,.36,.09,.09,.11);
   });
   for(const side of [-1,1]){
-    const wheel=bake(root,p=>{
+    const wheel=part(p=>{
       p.cup(woodDeep,0,0,0,.20,.20,.05,14).rotateX(Math.PI/2);
       p.hoop(brass,0,0,0,.20,.022);
       p.cup(brass,0,0,0,.045,.045,.07).rotateX(Math.PI/2);
@@ -57,29 +74,69 @@ function cart(root){
     wheel.position.set(side*.48,.20,-.10);
   }
   for(const side of [-1,1]){
-    const shaft=bake(root,p=>p.box(wood,0,0,0,.05,.05,.86));
+    const shaft=part(p=>p.box(wood,0,0,0,.05,.05,.86));
     shaft.position.set(side*.34,.34,.92);
     shaft.rotation.x=-.10;
   }
-  // This cart is parked. It should not roll or jostle while customers browse.
-  return ()=>{};
+  // What looks like a canvas lid on arrival flips out as a small display shelf.
+  const flap=part(p=>{
+    p.box(woodDeep,.22,0,0,.47,.061,.70);
+    p.box(cloth,.22,.036,0,.42,.022,.62);
+    p.box('#f2c682',.39,.049,0,.029,.011,.60);
+    p.box('#f2c682',.07,.049,0,.029,.011,.60);
+    for(const z of [-.24,.24]){
+      p.box(brass,.025,.039,z,.10,.019,.07);
+      p.ball(brass,.435,.032,z,.029,.032,.029);
+    }
+  });
+  flap.position.set(-.48,.495,0);
+  const wares=[
+    part(p=>{
+      p.cup('#549482',0,.084,0,.094,.075,.167);
+      p.cup(cream,0,.143,0,.080,.094,.065);
+      p.cup(woodDeep,0,.187,0,.058,.057,.030);
+      p.box(brass,0,.116,.082,.074,.065,.030);
+    }),
+    part(p=>{
+      p.box('#749cbc',0,.052,0,.20,.104,.24);
+      p.box(cream,0,.106,0,.055,.017,.25);
+      p.box('#d67f49',.003,.113,0,.192,.020,.22);
+    }),
+    part(p=>{
+      p.cup(woodDeep,0,.046,0,.090,.077,.092,12);
+      for(const [x,z] of [[0,.038],[-.043,-.020],[.046,-.021]])
+        p.ball('#d69b55',x,.112,z,.043,.047,.043);
+      p.ball(leaf,.00,.157,.037,.031,.016,.020);
+    }),
+  ];
+  return (age,steady)=>{
+    const {open,goods}=pedlarUnpack(age,steady);
+    flap.rotation.z=Math.PI*open;
+    wares.forEach((item,i)=>item.position.set(...goods[i]));
+  };
 }
 
-// The envelope used to be about twenty pixels at game zoom, so only its ring was
-// findable. It is now nearly twice the size with a bigger seal, so the letter
-// itself reads, not just the marker above it.
+function envelope(p){
+  p.box(cream,0,.03,0,.92,.05,.66);
+  p.box('#efe3c4',0,.056,0,.84,.008,.58);
+  p.box(cloth,0,.075,0,.26,.014,.26).rotation.y=Math.PI/4;
+  p.box(cloth,0,.078,0,.26,.014,.26).rotation.y=-Math.PI/4;
+  p.ball(brass,0,.084,0,.055,.02,.055);
+}
 function letter(root){
-  const sheet=bake(root,p=>{
-    p.box(cream,0,.03,0,.92,.05,.66);
-    p.box('#efe3c4',0,.056,0,.84,.008,.58);
-    p.box(cloth,0,.075,0,.26,.014,.26).rotation.y=Math.PI/4;
-    p.box(cloth,0,.078,0,.26,.014,.26).rotation.y=-Math.PI/4;
-    p.ball(brass,0,.084,0,.055,.02,.055);
-  });
-  return (age,steady)=>{
-    const t=steady?0:age;
-    sheet.rotation.y=.10*Math.sin(t*.9);
+  const sheet=bake(root,envelope);
+  return (age,steady,waiting)=>{
+    sheet.visible=!!waiting;
+    sheet.rotation.y=steady?0:.10*Math.sin(age*.9);
   };
+}
+
+export function carriedVisitLetter(hand,rigScale){
+  const held=bake(hand,envelope);
+  held.scale.setScalar(.55/rigScale);
+  held.position.set(0,-.06/rigScale,.035/rigScale);
+  held.rotation.x=Math.PI*.46;
+  return held;
 }
 
 function packs(root){
@@ -150,11 +207,11 @@ export function createVisitVisual(scene,kind){
   const attention=marker(root);
   return {
     visible(value){root.visible=value;},
-    draw(x,y,z,facing,reduced=false,age=0){
+    draw(x,y,z,facing,reduced=false,age=0,waiting=true){
       root.visible=true;
       root.position.set(x,y,z);
       root.rotation.y=facing;
-      update(age,reduced);
+      update(age,reduced,waiting);
       attention(age,reduced);
     },
     dispose(){

@@ -5,6 +5,7 @@ import {detailedTownProp} from './town-show-details.js';
 import {townShows} from './town-show-catalog.js';
 import {puppetShowId,puppetAudiencePose,puppetPose} from './puppet-show.js';
 import {bandstandId,bandstandPose,dressBandstand} from './bandstand-reel.js';
+import {acornRaceId,acornRacePose,acornRacer,dressAcornRace} from './acorn-race.js';
 
 const tau=Math.PI*2, sin=Math.sin, cos=Math.cos, {smoothstep}=THREE.MathUtils;
 const cream='#fff0cb', ink='#344655', wood='#906249', leaf='#65985c', water='#7ac4d4', gold='#ffc95e', brass='#c49355';
@@ -201,8 +202,25 @@ function propKit(root,spec,palette){
         m.position.x=(i-4)*(.11+.051*wave(t));}));},
     fireflies(){stage(p=>{p.cup(wood,0,.25,0,.34,.42,.50);p.cup(soft,0,.505,0,.31,.33,.05);});
       orbitItems(8,(p,i)=>p.ball(i%2?gold:cream,0,0,0,.049),.5,1);},
-    acorns(){lanes(2,false);const gs=[-.45,.45].map((x,i)=>set(x,0,0,p=>{p.ball(soft,0,.19,0,.174,.211,.17);p.cup(wood,0,.32,0,.11,.176,.108);
-      p.beam(wood,[0,.32,0],[.055,.48,0],.034);}));roundTrip(gs,false,.45,.055);},
+    acorns(){dressAcornRace({stage,set,track,roll(nut,index){
+      const origin=nut.position.clone();
+      const center=new THREE.Box3().setFromObject(nut,true).getCenter(new THREE.Vector3()).sub(origin);
+      const points=[];
+      for(const mesh of nut.children){
+        mesh.position.sub(center);
+        const vertices=mesh.geometry.attributes.position;
+        for(let j=0;j<vertices.count;j++)points.push([vertices.getY(j)+mesh.position.y,vertices.getZ(j)+mesh.position.z]);
+      }
+      nut.name='rolling-prop';
+      track(nut,(m,t,age,reduced)=>{
+        const pose=acornRacePose(index,age,reduced);
+        const c=cos(pose.roll),s=sin(pose.roll);
+        let bottom=Infinity;
+        for(const [up,depth] of points)bottom=Math.min(bottom,up*c-depth*s);
+        m.rotation.x=pose.roll;
+        m.position.set(pose.x,y+pose.board-bottom,pose.z);
+      });
+    }});},
     leafboats(){stage(p=>{p.cup(wood,0,.12,0,.61,.53,.24);p.cup(water,0,.255,0,.57,.56,.037);});
       const gs=trio((p,i)=>{p.ball(i%2?c:leaf,0,.045,0,.17,.044,.08);p.beam(wood,[0,.05,0],[0,.28,0],.014);
         p.face(soft,[0,.06,0],[0,.28,0],[.15,.06,0]);},.31);
@@ -580,7 +598,8 @@ export function createTownShowVisual(scene,event,elevation,actor,markMoment=fals
   root.name='Alderbrook event: '+spec.name;
   root.position.set(event.x,floor,event.z);scene.add(root);
   const [c,a,,,frame]=palette;
-  part(root,[0,0,0],p=>backdrop(p,spec.scene,c,a,frame));
+  const acornRace=event.id===acornRaceId;
+  if(!acornRace)part(root,[0,0,0],p=>backdrop(p,spec.scene,c,a,frame));
   const animate=propKit(root,spec,palette);
   const sign=markMoment?part(root,[0,2.42,0],p=>{
     for(const d of [-1,1]){p.face(ink,[0,.24,0],[-.14*d,0,0],[0,-.23,0]);
@@ -588,7 +607,7 @@ export function createTownShowVisual(scene,event,elevation,actor,markMoment=fals
   }):null;
   const puppetShow=event.id===puppetShowId;
   const bandstand=event.id===bandstandId;
-  const actors=puppetShow||bandstand?Array.from({length:bandstand?4:3},(_,i)=>actor(i,{...spec,era:event.era})):
+  const actors=puppetShow||bandstand||acornRace?Array.from({length:bandstand?4:3},(_,i)=>actor(i,{...spec,era:event.era})):
     spec.prop==='cloud'||spec.prop==='fireflies'||spec.prop==='mushrooms'?[]:
     [actor(0,{...spec,era:event.era}),actor(1,{...spec,era:event.era})];
   return {
@@ -604,6 +623,12 @@ export function createTownShowVisual(scene,event,elevation,actor,markMoment=fals
         if(puppetShow){
           const pose=puppetAudiencePose(i,age,reduced),x=event.x+pose.x,z=event.z+pose.z;
           visitor.draw(x,elevation(x,z)+.023,z,pose.facing,pose.time,reduced,pose.visible,pose.action);
+          continue;
+        }
+        if(acornRace){
+          const pose=acornRacer(i,age,reduced),x=event.x+pose.x,z=event.z+pose.z;
+          const press=pose.press&&{...pose.press,target:[event.x+pose.press.x,floor+.40,event.z+pose.press.z]};
+          visitor.draw(x,elevation(x,z)+.023,z,pose.facing,pose.time,reduced,pose.visible&&reveal>.45,pose.action,{press});
           continue;
         }
         if(bandstand){
