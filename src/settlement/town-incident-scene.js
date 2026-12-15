@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { elevation, randomSource } from './landscape.js';
 import { activeTownIncident, incidentTiming } from './town-incidents.js';
 import { localLaneNetwork } from './local-lanes.js';
+import { riverAt, riverHalfWidth, sectors } from './definitions.js';
 import { incidentWorkerPose, planIncidentWorkers } from './town-incident-workers.js';
 
 export const effects = {
@@ -35,13 +36,12 @@ export const incidentPlacements = {
   coldSnap:[0,0],
 };
 
-// Snow lands as patches, not as specks. A patch is stationary and has an edge, so
-// it survives at phone size, where a falling flake is a one-pixel event. The ground
-// it lands on is derived: the patches avoid the town's own lanes and its buildings,
-// because a white patch on a road reads as litter and a white patch under a roof
-// reads as a bug. It reads now because the ground beneath it went dark first: white
-// on the old bright grass was 1.7 to 1, and on the cold grass it is nearer 4 to 1.
-const snowLanding = Object.freeze({ rings:[1.8,2.6,3.4,4.2,5,5.8,6.6,7.4], perRing:18, laneGap:.7, buildingGap:.9, spacing:.8, patch:1.05 });
+// Snow lands as patches, not as specks, and it lands across the town rather than
+// around one building: snow lying on a town is a town-wide event, which is also why
+// the cold tint works. The patches are derived from the town's own extent, with the
+// same rejections as before: off the lanes, clear of the buildings, off the water.
+// Nothing is placed by hand, so a different layout gets its own snow.
+const snowLanding = Object.freeze({ step:2.9, laneGap:.75, buildingGap:.9, waterGap:1.6, radius:[.8,1,1.2], most:140 });
 
 function distanceToSegment(x,z,a,b) {
   const dx=b.x-a.x, dz=b.z-a.z;
@@ -49,7 +49,16 @@ function distanceToSegment(x,z,a,b) {
   return Math.hypot(x-(a.x+dx*t),z-(a.z+dz*t));
 }
 
-export function snowPatches(site,lanes,buildings,count=18) {
+// Deterministic jitter, so the same town gets the same snow every time it runs.
+function scatter(seed) {
+  let value = seed >>> 0;
+  return () => {
+    value = (value * 1664525 + 1013904223) >>> 0;
+    return value / 4294967296;
+  };
+}
+
+export function snowPatches(site,lanes,buildings) {
   const segments=[];
   for(const points of Object.values(lanes??{})){
     if(!Array.isArray(points)||points.length<2)continue;
@@ -57,19 +66,42 @@ export function snowPatches(site,lanes,buildings,count=18) {
   }
   const onLane=(x,z)=>segments.some(([a,b])=>distanceToSegment(x,z,a,b)<snowLanding.laneGap);
   const onBuilding=(x,z)=>(buildings??[]).some(pose=>Number.isFinite(pose?.x)
-    && Math.hypot(pose.x-x,pose.z-z)<snowLanding.buildingGap+(pose.size??1.6)+snowLanding.patch);
+    && Math.hypot(pose.x-x,pose.z-z)<snowLanding.buildingGap+(pose.size??1.6)+.9);
+  const onWater=(x,z)=>Math.abs(x-riverAt(z))<riverHalfWidth(z)+snowLanding.waterGap;
+  // The town's own extent is the districts it is made of, not the bounding box of
+  // every building, which reaches out to landmarks and forest.
+  const boxes=Object.values(sectors).map(sector=>sector.bounds).filter(box=>Array.isArray(box)&&box.length===4);
+  if(!boxes.length)return [];
+  const minX=Math.min(...boxes.map(box=>box[0])), maxX=Math.max(...boxes.map(box=>box[1]));
+  const minZ=Math.min(...boxes.map(box=>box[2])), maxZ=Math.max(...boxes.map(box=>box[3]));
+  const random=scatter(Math.round((site?.x??0)*73+(site?.z??0)*131)+17);
   const out=[];
-  for(const ring of snowLanding.rings){
-    for(let i=0;i<snowLanding.perRing&&out.length<count;i++){
-      const angle=i*Math.PI*2/snowLanding.perRing+ring*.7;
-      const x=site.x+Math.cos(angle)*ring, z=site.z+Math.sin(angle)*ring;
-      if(onLane(x,z)||onBuilding(x,z))continue;
-      if(out.some(p=>Math.hypot(p.x-x,p.z-z)<snowLanding.spacing))continue;
-      out.push({x:+x.toFixed(2),z:+z.toFixed(2),radius:+(.58+(out.length%4)*.17).toFixed(2)});
+  for(let x=minX;x<=maxX;x+=snowLanding.step){
+    for(let z=minZ;z<=maxZ;z+=snowLanding.step){
+      const px=x+(random()-.5)*snowLanding.step*.7, pz=z+(random()-.5)*snowLanding.step*.7;
+      const radius=snowLanding.radius[out.length%snowLanding.radius.length];
+      if(onLane(px,pz)||onBuilding(px,pz)||onWater(px,pz))continue;
+      if(out.some(p=>Math.hypot(p.x-px,p.z-pz)<1.15))continue;
+      out.push({x:+px.toFixed(2),z:+pz.toFixed(2),radius});
     }
-    if(out.length>=count)break;
   }
-  return out;
+  // Thin the field evenly rather than stopping when the budget runs out, or the
+  // snow lands in one corner of the town and nowhere else.
+  if(out.length<=snowLanding.most)return out;
+  const stride=out.length/snowLanding.most;
+  return Array.from({length:snowLanding.most},(_,i)=>out[Math.floor(i*stride)]);
+}
+
+// How much of the town's own ground the snow covers, as a fraction of the box the
+// town occupies. A number, so "snow across the town" can be argued about.
+export function snowCoverage(patches,buildings) {
+  const places=(buildings??[]).filter(pose=>Number.isFinite(pose?.x)&&Number.isFinite(pose?.z));
+  if(!places.length)return 0;
+  const width=Math.max(...places.map(p=>p.x))-Math.min(...places.map(p=>p.x));
+  const depth=Math.max(...places.map(p=>p.z))-Math.min(...places.map(p=>p.z));
+  const area=Math.max(1,width*depth);
+  const covered=patches.reduce((sum,p)=>sum+Math.PI*p.radius*p.radius,0);
+  return +(covered/area).toFixed(3);
 }
 
 function makeFlames(group) {
