@@ -3,7 +3,7 @@ import { seasonLook } from './seasons.js';
 import { elevation, randomSource } from './landscape.js';
 import { activeTownIncident, incidentTiming } from './town-incidents.js';
 import { localLaneNetwork } from './local-lanes.js';
-import { riverAt, riverHalfWidth, sectors } from './definitions.js';
+import { riverAt, riverHalfWidth, sectors, settlementBounds } from './definitions.js';
 import { incidentWorkerPose, planIncidentWorkers } from './town-incident-workers.js';
 
 export const effects = {
@@ -16,7 +16,7 @@ export const effects = {
   // The flurry: more flakes than the cold snap, bigger, faster and spread wider,
   // because what has to read here is snow coming down rather than the dusting
   // getting denser.
-  snowfall: { color:'#fbfdff', count:150, spread:13, height:6.2, drift:1.2, cycle:2, falling:true, solid:true, flake:.4 },
+  snowfall: { color:'#fbfdff', count:60, spread:13, height:9, drift:1.2, cycle:2.4, falling:true, solid:true, flake:.4 },
 };
 const watering = { color:'#b4e3ff', count:12, spread:2.4, height:.65, drift:.5, cycle:1.2 };
 export const props = {
@@ -326,6 +326,18 @@ export function createTownIncidentScene(scene, object, makeWorker, dressWorker, 
   const random = randomSource(775);
   // A short array is a crash inside the render loop, which blanks the whole view.
   const seeds = Array.from({length:seedCount},()=>[random(),random(),random()]);
+  // A flurry falls over the whole town, not over one building. The site-anchored
+  // pool above puts an incident's weather at its own site, which for a snowfall is
+  // a school off the north edge of the camera: the ground filled in and no flake
+  // was ever in frame. This emitter covers the settlement's own bounds instead.
+  const townFallCount = 900;
+  const townFallSeeds = Array.from({length:townFallCount},()=>[random(),random(),random()]);
+  const townFall = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,0),
+    new THREE.MeshBasicMaterial({color:effects.snowfall.color,depthWrite:false}),townFallCount);
+  townFall.frustumCulled = false;
+  townFall.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  townFall.count = 0;
+  scene.add(townFall);
   const dummy = new THREE.Object3D();
   const waterOrigin = new THREE.Vector3();
   const sprays = new THREE.InstancedMesh(embers.geometry,
@@ -402,6 +414,30 @@ export function createTownIncidentScene(scene, object, makeWorker, dressWorker, 
     // before the incident path returns: a winter with nothing happening is still
     // a winter with snow on the ground.
     const weatherKind = incident?.active?.kind ?? null;
+    // The flurry across the town: the same flakes, placed by the settlement's own
+    // bounds rather than by the incident's site.
+    const townFlurry = weatherKind === 'snowfall';
+    townFall.visible = townFlurry;
+    if (townFlurry) {
+      const flurry = effects.snowfall;
+      const fallMotion = reducedMotion.matches ? .8 : (incident?.elapsed ?? 0);
+      const cx = (settlementBounds.left + settlementBounds.right) / 2;
+      const cz = (settlementBounds.top + settlementBounds.bottom) / 2;
+      const width = (settlementBounds.right - settlementBounds.left) * .8;
+      const depth = (settlementBounds.bottom - settlementBounds.top) * .8;
+      for (let i = 0; i < townFallCount; i++) {
+        const [rx, rz, offset] = townFallSeeds[i];
+        const t = (fallMotion / flurry.cycle + offset) % 1;
+        dummy.position.set(cx + (rx - .5) * width + t * flurry.drift,
+          .2 + (1 - t) * flurry.height, cz + (rz - .5) * depth);
+        dummy.scale.set(.9, .9 * .77, .9);
+        dummy.rotation.z = -.22;
+        dummy.updateMatrix();
+        townFall.setMatrixAt(i, dummy.matrix);
+      }
+      townFall.instanceMatrix.needsUpdate = true;
+      townFall.count = townFallCount;
+    }
     const snowKind = weatherKind === 'coldSnap';
     const seasonSnow = Boolean(seasonLook(state).snow);
     const snowing = seasonSnow || snowKind || weatherKind === 'snowfall';
