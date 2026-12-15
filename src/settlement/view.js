@@ -1,5 +1,6 @@
 import {createFlowerWorld} from './flower-world.js';
 import { seasonLook, seasonOf } from './seasons.js';
+import { blossomShades, clustersFor, clusterSizeFor, orphanClusters, planBlossom, shadeFor } from './blossom.js';
 import {activeTownIncident} from './town-incidents.js';
 import {createPassingTraffic,trafficPose} from './passing-traffic.js';
 import {makePassingVehicle} from './passing-traffic-art.js';
@@ -190,7 +191,6 @@ export async function createSettlementView(container, state, village, {showPlaye
   // pale clusters sitting on the crown surface, and the colour is a property of the
   // tree, picked from the tree's own position, so a street is one species at
   // slightly different stages rather than confetti inside one crown.
-  const blossomShades=['#fdf8f4','#f9dbe6','#eeb6c9'];
   const blossomMaterial=new THREE.MeshStandardMaterial({roughness:.94,metalness:0});
   const blossomGeometry=new THREE.SphereGeometry(1,6,4);
   let blossomMesh=null;
@@ -248,15 +248,6 @@ export async function createSettlementView(container, state, village, {showPlaye
     }
     return chosen;
   }
-  const blossomReference=.52;
-  // A small tree in flower has to still read as a tree: the clusters are a fixed
-  // fraction of the crown's own radius, and the count follows crown area from a
-  // floor of four, so a sapling gets a few small clusters and the green shows
-  // through instead of the crown turning into a pale mass. At the town's median
-  // crown of 0.52 that is sixteen clusters covering about three quarters of the
-  // crown; at a sapling of 0.2 it is four clusters covering about a fifth.
-  const clustersFor=radius=>Math.max(4,Math.min(64,Math.round(16*(radius/blossomReference)**2)));
-  const clusterSizeFor=radius=>Math.min(radius*.22,.42);
   // A tree the town has hidden under a building must not keep its blossom: the
   // instanced batch zeroes the tree's own matrix, and blossom drawn in world space
   // would stay behind as flowers hanging over a roof with no tree under them.
@@ -266,31 +257,49 @@ export async function createSettlementView(container, state, village, {showPlaye
     for(const {objects,hidden} of treeBatches)
       for(const index of hidden.keys())if(objects[index])hiddenTrees.add(objects[index]);
   }
+  // A tree is drawn only if its own batch is visible and every group above it is too:
+  // lane scenery is switched off wholesale when a lane or a reserve lot is opened for
+  // building, and that is the second way blossom outlived its tree.
+  function drawnTrees(){
+    const drawn=new Set();
+    for(const {mesh,objects} of treeBatches){
+      let node=mesh, visible=true;
+      while(node){ if(node.visible===false){visible=false;break;} node=node.parent; }
+      if(!visible)continue;
+      for(const item of objects)drawn.add(item);
+    }
+    return drawn;
+  }
+  let blossomAudit={clusters:0,orphans:0,trees:0,undrawn:0};
   function buildBlossom(){
     refreshHiddenTrees();
-    const trees=decor.filter(item=>treeNames.has(item.name)&&crownOf(item.name)&&crownPointsOf(item.name)
-      &&!hiddenTrees.has(item));
+    const drawn=drawnTrees();
+    const candidates=decor.filter(item=>treeNames.has(item.name)&&crownOf(item.name));
+    const plan=planBlossom(candidates,{
+      pointsFor:item=>crownPointsOf(item.name),
+      radiusFor:item=>{const c=crownOf(item.name);return c.r*(item.size/c.largest);},
+      hidden:hiddenTrees, drawn,
+    });
     if(blossomMesh){scene.remove(blossomMesh);blossomMesh.dispose();blossomMesh=null;}
-    if(!trees.length)return;
-    const capacity=trees.reduce((sum,item)=>{const c=crownOf(item.name);return sum+clustersFor(c.r*(item.size/c.largest));},0);
+    blossomAudit={clusters:0,orphans:orphanClusters(plan,drawn),trees:plan.length,
+      undrawn:candidates.filter(item=>!drawn.has(item)).length};
+    if(!plan.length)return;
+    const capacity=plan.reduce((sum,entry)=>sum+entry.points.length,0);
     blossomMesh=new THREE.InstancedMesh(blossomGeometry,blossomMaterial,Math.max(1,capacity));
     blossomMesh.frustumCulled=false;
     const dummy=new THREE.Object3D(), tint=new THREE.Color();
     let i=0;
-    for(const item of trees){
-      const asset=assets[item.name], crown=crownOf(item.name);
+    for(const entry of plan){
+      const item=entry.item, asset=assets[item.name], crown=crownOf(item.name);
       const scale=item.size/crown.largest;
-      const radius=crown.r*scale;
-      const perTree=clustersFor(radius);
-      const shade=blossomShades[Math.abs(Math.round(item.x*7.3+item.z*11.7))%blossomShades.length];
-      const seed=Math.abs(Math.round(item.x*131.7+item.z*77.3));
+      const shade=entry.shade, seed=entry.seed;
       const ground=elevation(item.x,item.z);
-      for(const point of pickSpread(crownPointsOf(item.name),perTree,seed)){
+      for(const point of entry.points){
         dummy.position.set(
           item.x+(point.x-asset.center.x)*scale,
           ground+(point.y-asset.bounds.min.y)*scale,
           item.z+(point.z-asset.center.z)*scale);
-        dummy.scale.setScalar(clusterSizeFor(radius));
+        dummy.scale.setScalar(entry.size);
         dummy.rotation.set(0,seed%628/100,0);
         dummy.updateMatrix();
         blossomMesh.setMatrixAt(i,dummy.matrix);
@@ -299,6 +308,7 @@ export async function createSettlementView(container, state, village, {showPlaye
       }
     }
     blossomMesh.count=i;
+    blossomAudit.clusters=i;
     blossomMesh.visible=false;
     scene.add(blossomMesh);
   }
@@ -364,6 +374,9 @@ export async function createSettlementView(container, state, village, {showPlaye
     const routes=new Set(reserveRoads(preparedReserves).map(road=>road.id));
     for(const item of laneScenery.values())item.group.visible=!item.lanes.some(id=>lanes.has(id))
       &&!item.reserve.lots.some(id=>opened.has(id))&&!item.reserve.roads.some(id=>routes.has(id));
+    // Scenery groups have just been switched on or off wholesale, so the blossom has
+    // to be rebuilt from the trees that are still drawn.
+    buildBlossom();
     return true;
   }
   const railScenery=new THREE.Group();
@@ -2470,7 +2483,7 @@ export async function createSettlementView(container, state, village, {showPlaye
   function reveal(pose) {
     particles.emit(new THREE.Vector3(pose.x,1.4,pose.z),'#ffe392',21,true);
   }
-  return { flowerPreview:flowersView.preview, loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
+  return { flowerPreview:flowersView.preview, loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, blossomAudit:()=>({...blossomAudit}), citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
     resetCamera, lookToOwlcrest, setSelection, setBuildableAreas, setPreview, touchesPreview, buildingAt, previewAnchor, reveal,
     playerAvatar:()=>playerWalk?.person, setVisitorAvatar, santaVisitor:()=>santaWalk?.person, santaGiftVisual,
     lostDuckling:()=>duckActor?duck:null, travellingFiddler:()=>fiddleActor?fiddler:null, fiddlerInFocus:()=>followed===fiddler,

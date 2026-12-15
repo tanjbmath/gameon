@@ -191,7 +191,9 @@ if (params.has('measure')) {
     `${result.changedPixels}px changed · ${result.boxSize?.[0]}x${result.boxSize?.[1]} · contrast ${result.contrast}:1`;
 }
 
-setTimeout(()=>{try{const c=window.__crowns?.();if(c&&c.length){c.sort((a,b)=>a-b);const q=p=>c[Math.floor(c.length*p)]||0;
+setTimeout(()=>{try{const a=view.blossomAudit?.();
+  if(a)document.documentElement.dataset.blossom='clusters '+a.clusters+' orphans '+a.orphans+' trees '+a.trees+' undrawnTrees '+a.undrawn;}catch(e){document.documentElement.dataset.blossom='audit err '+e.message;}
+  try{const c=window.__crowns?.();if(c&&c.length){c.sort((a,b)=>a-b);const q=p=>c[Math.floor(c.length*p)]||0;
 document.title='crowns n'+c.length+' p10 '+q(.1).toFixed(2)+' p25 '+q(.25).toFixed(2)+' p50 '+q(.5).toFixed(2)+' p75 '+q(.75).toFixed(2)+' p90 '+q(.9).toFixed(2)+' max '+c.at(-1).toFixed(2);}}catch(e){document.title='err '+e.message;}},4000);
 
 const kindPicker = document.querySelector('#kind');
