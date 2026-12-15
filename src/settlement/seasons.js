@@ -9,7 +9,9 @@ export const seasons = Object.freeze(['spring', 'summer', 'autumn', 'winter']);
 // it carries no tint at all rather than a neutral one.
 const looks = Object.freeze({
   summer: Object.freeze({ bare:false, cold:false, snow:false, ground:null, sun:null, sky:null }),
-  autumn: Object.freeze({ bare:false, cold:false, snow:false, ground:'#c9b98a', sun:'#ffe0b4', sky:'#c8bb92' }),
+  // Autumn is the bare trees under warm, dry light: the leaves are gone, the cold
+  // and the snow are not here yet. Bare is not a winter-only property.
+  autumn: Object.freeze({ bare:true, cold:false, snow:false, ground:'#c9b98a', sun:'#ffe0b4', sky:'#c8bb92' }),
   winter: Object.freeze({ bare:true, cold:true, snow:true, ground:'#8b9a9e', sun:'#cfdcee', sky:'#7d93a8' }),
   // Spring is a tint, not art: there is no blossom or pale-green tree in the
   // assets, so it is summer's live trees under paler, fresher ground and a sun

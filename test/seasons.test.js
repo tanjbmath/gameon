@@ -77,6 +77,14 @@ test('the settlement step is what turns the season, so nothing else has to remem
   assert.equal(seasonOf(idle),'summer','a town nobody played must not change season');
 });
 
+test('autumn has lost its leaves too, and kept the warmth', () => {
+  const autumn = seasonLook({season:'autumn'});
+  assert.equal(autumn.bare,true,'autumn stands in bare trees');
+  assert.equal(autumn.cold,false,'autumn is not the cold snap');
+  assert.equal(autumn.snow,false,'nothing lies on an autumn ground');
+  assert.ok(autumn.ground && autumn.sun,'autumn is carried by warm ground and warm light');
+});
+
 test('winter is the cold snap without the cold snap', () => {
   const winter = seasonLook({season:'winter'});
   const spec = townIncidents.coldSnap;
