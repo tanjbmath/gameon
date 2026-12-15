@@ -249,7 +249,23 @@ export async function createSettlementView(container, state, village, {showPlaye
     return chosen;
   }
   const blossomReference=.52;
-  const clustersFor=radius=>Math.max(12,Math.min(64,Math.round(16*(radius/blossomReference)**2)));
+  // A small tree in flower has to still read as a tree: the clusters are a fixed
+  // fraction of the crown's own radius, and the count follows crown area from a
+  // floor of four, so a sapling gets a few small clusters and the green shows
+  // through instead of the crown turning into a pale mass. At the town's median
+  // crown of 0.52 that is sixteen clusters covering about three quarters of the
+  // crown; at a sapling of 0.2 it is four clusters covering about a fifth.
+  const clustersFor=radius=>Math.max(4,Math.min(64,Math.round(16*(radius/blossomReference)**2)));
+  const clusterSizeFor=radius=>Math.min(radius*.22,.42);
+  // A tree the town has hidden under a building must not keep its blossom: the
+  // instanced batch zeroes the tree's own matrix, and blossom drawn in world space
+  // would stay behind as flowers hanging over a roof with no tree under them.
+  const hiddenTrees=new Set();
+  function refreshHiddenTrees(){
+    hiddenTrees.clear();
+    for(const {objects,hidden} of treeBatches)
+      for(const index of hidden.keys())if(objects[index])hiddenTrees.add(objects[index]);
+  }
   function buildBlossom(){
     refreshHiddenTrees();
     const trees=decor.filter(item=>treeNames.has(item.name)&&crownOf(item.name)&&crownPointsOf(item.name)
@@ -274,8 +290,7 @@ export async function createSettlementView(container, state, village, {showPlaye
           item.x+(point.x-asset.center.x)*scale,
           ground+(point.y-asset.bounds.min.y)*scale,
           item.z+(point.z-asset.center.z)*scale);
-        spots.push({x:dummy.position.x,y:dummy.position.y,z:dummy.position.z});
-        dummy.scale.setScalar(Math.min(radius*.22,.42));
+        dummy.scale.setScalar(clusterSizeFor(radius));
         dummy.rotation.set(0,seed%628/100,0);
         dummy.updateMatrix();
         blossomMesh.setMatrixAt(i,dummy.matrix);
