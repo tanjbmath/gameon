@@ -88,7 +88,7 @@ const tentPalettes = {
   nursery: ['#bfdc99','#b4dca9','#d1e5ad'],
 };
 
-export async function createSettlementView(container, state, village, {showPlayerAvatar=true,onWorldSound,onWorldSoundTrack,showReview=false,trafficPreview=null,keepFrame=false}={}) {
+export async function createSettlementView(container, state, village, {showPlayerAvatar=true,onWorldSound,onWorldSoundTrack,showReview=false,trafficPreview=null,keepFrame=false,cameraHeadroom=0,dressGround,groundReviewTint}={}) {
   // keepFrame keeps the drawing buffer after a frame composites, which is what lets
   // a preview page read back the pixels it just drew. Off by default: the game
   // never reads its own frames.
@@ -104,8 +104,10 @@ export async function createSettlementView(container, state, village, {showPlaye
   const scene = new THREE.Scene();
   const sky = new THREE.Color('#b7cfaa');
   scene.background = sky;
-  scene.fog = new THREE.Fog(sky, 53, 155);
-  const camera = new THREE.OrthographicCamera(-1,1,1,-1,0.1,200);
+  // Wide orthographic review shots can include the sea beyond the usual near plane.
+  // Move the camera/clip/fog together so framing and atmosphere stay the same.
+  scene.fog = new THREE.Fog(sky, 53+cameraHeadroom, 155+cameraHeadroom);
+  const camera = new THREE.OrthographicCamera(-1,1,1,-1,0.1,200+cameraHeadroom);
   const target = new THREE.Vector3(0,0,0.25);
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
   let yaw = .18, pitch = .77, span = 38;
@@ -150,7 +152,7 @@ export async function createSettlementView(container, state, village, {showPlaye
   sun.shadow.bias = -0.00032;
   sun.shadow.normalBias = .055;
   scene.add(sun,sun.target,hemi);
-  const water = addLandscape(scene);
+  const water = addLandscape(scene,dressGround);
   const roads=installEraRoads(scene);
   const decor = landscapeDecor();
   const doorstepLanes=installLocalLaneVisual(scene,decor,elevation,roads);
@@ -710,7 +712,7 @@ export async function createSettlementView(container, state, village, {showPlaye
   const renderIncident = createTownIncidentScene(scene,object,index=>makeActor(scene,{
     id:`incident-worker-${index}`, role:index ? 'home' : 'builder', model:index ? 'hero' : 'keeper',
     tint:index ? '#f0c47d' : '#c4dfc4', facing:0,
-  },assets),dressMedieval,reduceMotion);
+  },assets),dressMedieval,reduceMotion,{terrainSnow:!!dressGround});
   const carrotsReady=()=>carrotModels.every(name=>extras.has(name));
   function extraObject(name,size,group,x=0,z=0,y=0) {
     const model=assetObject(extras.get(name),size);
@@ -2146,7 +2148,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     const look = seasonLook(state);
     const incidentCold = Boolean(activeTownIncident(state)?.spec?.cold);
     const cold = Boolean(look.cold || incidentCold);
-    const groundTint = look.ground ? tintOf(look.ground) : (incidentCold ? coldGround : null);
+    const groundTint = groundReviewTint ? tintOf(groundReviewTint) : look.ground ? tintOf(look.ground) : (incidentCold ? coldGround : null);
     const sunTint = look.sun ? tintOf(look.sun) : (incidentCold ? coldSun : null);
     const skyTint = look.sky ? tintOf(look.sky) : (incidentCold ? coldSky : null);
     if (groundMaterial) groundMaterial.color.copy(groundTint ?? white);
@@ -2356,7 +2358,7 @@ export async function createSettlementView(container, state, village, {showPlaye
   function updateCamera() {
     if (!dirty) return;
     const tilt = Math.cos(pitch);
-    cameraOffset.set(Math.sin(yaw) * tilt,Math.sin(pitch),Math.cos(yaw) * tilt).multiplyScalar(68);
+    cameraOffset.set(Math.sin(yaw) * tilt,Math.sin(pitch),Math.cos(yaw) * tilt).multiplyScalar(68+cameraHeadroom);
     camera.position.copy(target).add(cameraOffset);
     camera.lookAt(target);
     camera.updateMatrixWorld();

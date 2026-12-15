@@ -220,7 +220,7 @@ export function snowCoverScale({seasonSnow = false, kind = null, recovering = fa
   return season;
 }
 
-export function createTownIncidentScene(scene, object, makeWorker, dressWorker, reducedMotion) {
+export function createTownIncidentScene(scene, object, makeWorker, dressWorker, reducedMotion, {terrainSnow=false}={}) {
   const group = new THREE.Group();
   group.visible = false;
   scene.add(group);
@@ -440,7 +440,7 @@ export function createTownIncidentScene(scene, object, makeWorker, dressWorker, 
     }
     const snowKind = weatherKind === 'coldSnap';
     const seasonSnow = Boolean(seasonLook(state).snow);
-    const snowing = seasonSnow || snowKind || weatherKind === 'snowfall';
+    const snowing = !(terrainSnow && seasonSnow) && (seasonSnow || snowKind || weatherKind === 'snowfall');
     snowGroup.visible = snowing;
     if (snowing) {
       dressSnow(snowKind ? incident.site : null, state);

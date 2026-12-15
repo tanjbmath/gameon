@@ -1,3 +1,5 @@
+import {winterGroundOptions} from '../shared/winter-ground.js';
+import {townPinLayer} from '../shared/town-pins.js';
 import {buildingName,modernEra} from '../../src/settlement/building-eras.js';
 import {discoverySnapshot,snapshot} from './fixture.js';
 import {modernDiscoveries} from '../../src/settlement/modern-discoveries.js';
@@ -15,18 +17,17 @@ const skyline={guestHouse:{angle:-65,roof:4.2},tradersHall:{angle:-70,roof:4.2},
 const specials={...skyline,...modernDiscoveries,...modernTownEvents};
 const district=params.get('district'),focus=district==='roads'||Object.hasOwn(sectors,district)
   || (stage==='modern' && Object.hasOwn(specials,district))?district:'town';
-const world=document.querySelector('#world'), state=stage==='modern'?discoverySnapshot():snapshot(stage),
-  village=createCitizens(state,()=>.27), view=await createSettlementView(world,state,village);
+const world=document.querySelector('#world'), state=stage==='modern'?discoverySnapshot():snapshot(stage);
 if(params.has('season')) state.season=params.get('season');
+const village=createCitizens(state,()=>.27);
+const view=await createSettlementView(world,state,village,{cameraHeadroom:65,...winterGroundOptions(state)});
+const labels=townPinLayer(document.querySelector('#markers'),world,view);
+const modernModels=state.buildings.filter(p=>p.era===modernEra);
+const discoveries=modernModels.filter(p=>Object.hasOwn(modernDiscoveries,p.kind)).length;
 const baseTime=state.time;
 let frameTime=performance.now(),paused=capture;
-const label=(x,z,title)=>{
-  const p=view.project(x,z,.2);
-  const tag=document.createElement('span');tag.className='pin';tag.textContent=title;
-  tag.style.left=p.x+'px';tag.style.top=p.y+'px';document.querySelector('#markers').append(tag);
-};
 function choose(id){
-  const markers=document.querySelector('#markers');markers.replaceChildren();
+  labels.clear();
   state.modernTownEvent=null;
   state.time=baseTime;
   const event=stage==='modern' && Object.hasOwn(modernTownEvents,id) && stageModernTownEvent(state,id);
@@ -39,7 +40,7 @@ function choose(id){
   document.querySelector('#caption div').textContent=stage==='paving'?'A supplied project opens a paving work patch':
     event?'A natural town event · '+sectors[modernTownEvents[id].sector].name
     :landmark?(modernDiscoveries[landmark.kind].advanced?'Late Modern discovery · ':'Optional civic discovery · ')+sectors[landmark.sector].name
-    :tower?'Modern skyline · '+sectors[tower.sector].name : stage==='modern'?'48 Modern upgrades · 8 optional civic discoveries':'Same routes, different street surfaces';
+    :tower?'Modern skyline · '+sectors[tower.sector].name : stage==='modern'?`${modernModels.length-discoveries} Modern upgrades · ${discoveries} optional civic discoveries`:'Same routes, different street surfaces';
   view.resetCamera();
   if(id==='town'){
     view.lookAt(14,-1.7,false);view.zoom(1.82);
@@ -58,7 +59,10 @@ function choose(id){
     view.zoom(.86);
   }
   view.render(.14);
-  if(id==='town')for(const [sector,[x,z]] of Object.entries(labelPositions))label(x,z,sectors[sector].name);
+  if(id==='town') {
+    for(const [sector,[x,z]] of Object.entries(labelPositions)) labels.add(x,z,sectors[sector].name,.2);
+    labels.layout();
+  }
 }
 const selector=document.querySelector('#focus');
 selector.add(new Option('Whole town','town'));selector.add(new Option('Sunmeadow crossroads','roads'));
@@ -78,7 +82,7 @@ document.querySelector('#pause').addEventListener('click',event=>{
 });
 if(capture)document.documentElement.dataset.capture='';
 const input=bindWorldInput(world,view,{markerLayer:document.querySelector('#markers'),dragDraft:()=>false,placeDraft:()=>{},pan(dx,dy){
-  document.querySelector('#markers').replaceChildren();view.pan(dx,dy);
+  labels.clear();view.pan(dx,dy);
 },tap:()=>{}});
 if(capture){
   // Sample real citizen scripts at an active moment without changing the

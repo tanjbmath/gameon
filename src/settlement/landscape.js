@@ -196,8 +196,10 @@ function addSea(scene, uniforms) {
 
 export { branchRoadPaths } from './layout.js';
 
-export function addLandscape(scene) {
-  scene.add(groundMesh());
+export function addLandscape(scene,dressGround) {
+  const ground=groundMesh();
+  dressGround?.(ground);
+  scene.add(ground);
   for (const path of roadPaths) scene.add(pathMesh(path, 1.23, dirtRoadColor));
   for (const index of fixedBranchIndices) scene.add(pathMesh(branchRoadPaths[index], 0.63, fixedBranchColor,.078));
   const water = addRiver(scene);

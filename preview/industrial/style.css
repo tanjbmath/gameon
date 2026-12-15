@@ -3,7 +3,7 @@
 
 :root { color-scheme: dark; font-family: Nunito, system-ui, sans-serif; color: #fff1ce; background: #22362c; }
 * { box-sizing: border-box; }
-[hidden] { display: none !important; }
+[hidden], html[data-capture] .controls { display: none !important; }
 body { margin: 0; }
 main { width: 100%; height: 100dvh; position: relative; overflow: hidden; isolation: isolate; }
 #world, #world canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
