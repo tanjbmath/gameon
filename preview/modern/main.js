@@ -17,6 +17,7 @@ const district=params.get('district'),focus=district==='roads'||Object.hasOwn(se
   || (stage==='modern' && Object.hasOwn(specials,district))?district:'town';
 const world=document.querySelector('#world'), state=stage==='modern'?discoverySnapshot():snapshot(stage),
   village=createCitizens(state,()=>.27), view=await createSettlementView(world,state,village);
+if(params.has('season')) state.season=params.get('season');
 const baseTime=state.time;
 let frameTime=performance.now(),paused=capture;
 const label=(x,z,title)=>{

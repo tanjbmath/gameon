@@ -19,6 +19,8 @@ import {incidentFixture} from './fixture.js';
 import {createSettlementView} from '../../src/settlement/view.js';
 import {createCitizens} from '../../src/settlement/citizens.js';
 import {townIncidents, activeTownIncident} from '../../src/settlement/town-incidents.js';
+import {industrialEra, medievalEra, modernEra, spaceEra} from '../../src/settlement/building-eras.js';
+import {spaceSites} from '../../src/settlement/space-catalog.js';
 
 const params = new URLSearchParams(location.search), capture = params.has('capture');
 if (capture) document.documentElement.dataset.capture = '';
@@ -42,6 +44,20 @@ const {state, startedAt} = incidentFixture(kind, Number(params.get('elapsed') ??
 // Any season in one page load, so four seasons can be reviewed without playing
 // for a fortnight.
 if (params.has('season')) state.season = params.get('season');
+// Any era in one page load too, so a later era can be looked at in winter without
+// playing to it. The era is a property of each building, and a kind with no model for
+// the requested era keeps the model it had, which is what a town mid-transition looks
+// like anyway.
+const eraByName = {medieval: medievalEra, industrial: industrialEra, modern: modernEra, space: spaceEra};
+const eraWanted = eraByName[params.get('era')];
+if (eraWanted != null) for (const pose of state.buildings) pose.era = eraWanted;
+// A space model is chosen by kind and sector together, and the fixture's buildings sit
+// in their own sectors, so a space look test also has to move the kinds that have a
+// space model into the sector that model belongs to.
+if (eraWanted === spaceEra) for (const pose of state.buildings) {
+  const site = spaceSites[pose.kind];
+  if (site) pose.sector = site[0];
+}
 // The reserve fixture has none of the town's own planted trees, so blossom on that
 // second tree system cannot be reviewed without planting some. Fully grown, so a
 // review frame is not also a growth test.

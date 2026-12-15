@@ -13,6 +13,7 @@ const sites=rare?{...spaceSites,...spaceLandmarks}:spaceSites;
 if(capture)document.documentElement.dataset.capture='';
 const world=document.querySelector('#world'), pins=document.querySelector('#pins');
 const state=spaceSnapshot(mode);
+if(params.has('season')) state.season=params.get('season');
 const village=createCitizens(state,()=>.27);
 const view=await createSettlementView(world,state,village,{showPlayerAvatar:!capture});
 const selector=document.querySelector('#district');

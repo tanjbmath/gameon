@@ -13,7 +13,11 @@ import { createSettlementView } from '../../src/settlement/view.js';
 const el = id=>document.getElementById(id);
 const world = el('world');
 const loading = el('loading');
+const params=new URLSearchParams(location.search), capture=params.has('capture');
 const state = newSettlement();
+// Any season in one page load, so a later era can be looked at in winter without
+// playing ten minutes into one.
+if(params.has('season')) state.season=params.get('season');
 const examples = [
   ['industry','joinery',-6,-12],['industry','forge',-17.4,-13.4],
   ['residential','well',17.3,-6.3],['residential','guestHouse',14.6,-12.8],
@@ -59,7 +63,7 @@ async function showPreview() {
     markerLayer:el('world-markers'),dragDraft:()=>false,placeDraft:()=>{},pan:view.pan,tap:()=>{},
   });
   const pause=el('pause'), stage=el('stage'), terminal=el('terminal');
-  let paused=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let paused=capture||matchMedia('(prefers-reduced-motion: reduce)').matches;
   let watchingFreight=false;
   let previous=performance.now(), shownStage;
   function setPause(){
@@ -114,7 +118,7 @@ async function showPreview() {
   setPause();
   focus();
   const frame=now=>{
-    const dt=paused||document.hidden?0:Math.min(.18,Math.max(0,(now-previous)/1000));
+    const dt=paused||capture||document.hidden?0:Math.min(.18,Math.max(0,(now-previous)/1000));
     previous=now;
     if(dt){state.time+=dt;village.step(dt);if(state.trade.cart)advanceTrade(state,dt);}
     input.flush();
