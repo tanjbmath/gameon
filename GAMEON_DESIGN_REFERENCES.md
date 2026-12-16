@@ -25,6 +25,23 @@ These are research notes for the standalone GameOn project. They are not approve
 
 Reuse one rig where practical. Bake approved variants to GLB with a shared material/texture palette and a small shared clip set. Avoid a separate texture atlas, full face rig, or procedural animator per background citizen. Play complete animation only where visible and worth seeing; compare the same busy town on a physical Android phone before and after. Measure frame times, stalls and memory; file size alone is not a crowd-performance test.
 
+## Monsters across all five eras
+
+Aim for two distinct creatures per era in the first roster: one common encounter and one rarer visitor. Give each a different silhouette, movement and interaction rather than repainting one enemy ten times. These are concept candidates, not approval to build combat or replace the town's core progression.
+
+| Era | Common encounter | Rare visitor |
+| --- | --- | --- |
+| Forest | **Moss Hopper**: a springy, moss-backed forager that noses around berry baskets. Offer a spare berry and steer it out of the crop patch. | **Rootback**: a broad, slow root creature that curls up on a trail. Reopen a passage by clearing brush near its den. |
+| Medieval | **Lantern Imp**: a flitting light-stealer that dims market lamps in sequence. Relight a trail of lanterns to guide it home. | **Bell Gargoyle**: a squat stone climber that wakes when the tower bells ring. It moves from perch to perch and settles at a quiet roost. |
+| Industrial | **Boiler Grub**: a squat crawler that follows steam vents and stalls a workbench. Reroute the warm exhaust to coax it out. | **Scrap Golem**: a rolling pile of metal that gathers loose machine parts. Sort scrap into the right bins and it drops a recovered part. |
+| Modern | **Sign Mimic**: a paper-thin creature that flips shop signs after dusk. Spot the signs that changed and correct them. | **Cable Critter**: a long, quick squirrel-like creature that scampers along service lines. Follow its trail and power a safe perch away from the outage. |
+| Space | **Spore Floater**: a translucent drifter that collects around habitat vents. Guide it into a nursery pod with a gentle airflow change. | **Probe Mimic**: a hovering alien that copies the lights and turns of a survey drone. Compare the patterns to find the impostor and lure it to a docking beacon. |
+
+- **Best asset starting point:** [Quaternius Cute Animated Monsters](https://quaternius.com/packs/cutemonsters.html) (21 animated creatures, CC0). Preview a few at normal town zoom and choose only models that match the established proportions and materials. [Ultimate Monsters](https://quaternius.com/packs/ultimatemonsters.html) is a larger CC0 fallback, not a pack to import wholesale.
+- **Era supplements:** [KayKit Skeletons](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0) (CC0) is a style-matched medieval reference; [Quaternius Animated Robot](https://quaternius.com/packs/animatedrobot) and [Sci-Fi Essentials](https://quaternius.com/packs/scifiessentialskit.html) (CC0) supply mechanical and space-era bases. Adapt licensed assets and create original parts where no existing model fits.
+- **Keep the crowd light:** Reuse rigs or part-animation setups where sensible, not every silhouette. Start with a hopper/crawler, a waddling/climbing body, and a hover body; reserve an extra rig for a creature that genuinely needs it. Export only the clips used (idle, locomotion, signature behavior, and reaction). Limit active encounters and avoid complex transparent effects. Prefer existing town-event logic with persistent outcomes and no repeated rewards on reload.
+- **First preview:** render three contrasting silhouettes (Moss Hopper, Scrap Golem, Spore Floater) beside townfolk, at normal zoom, with a short movement loop each. Check readability without labels and verify the cost in a busy town on a physical Android device before expanding the roster.
+
 ## Town events and incidents
 
 - [XState](https://github.com/statelyai/xstate): Borrow statechart patterns for scheduling and resolution, without adding a dependency by default. Write an event as `eligible → announced → active → resolved → cooldown`, with a stable ID and an explicit save/resume path. Reuse GameOn’s inherited simulation and existing town shows rather than adding a competing scheduler.
