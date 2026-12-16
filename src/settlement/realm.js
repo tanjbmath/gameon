@@ -6,10 +6,10 @@ import {newSettlement, decodeSettlement, stepSettlement, developmentOptions, nex
 import {clearTownTreesAt} from './town-trees.js';
 import {placementProblem} from './layout.js';
 
-export const resources = ['lumber','gold','stone'];
+import {resources,goods,receive} from './budget.js';
+export {resources,share} from './budget.js';
 export const districts = {...sectors, watch:{name:'Westwatch',short:'Soldiers',icon:'shield',badge:[-39,0]}};
 const keys = Object.keys(districts);
-const goods = (lumber,gold,stone) => ({lumber,gold,stone});
 export const heroes = {
   vale:{name:'Vale',role:'Trail scout',model:'hero',power:4,guard:2,perk:'Brings back 50% more dungeon loot',cost:goods(24,40,12)},
   orla:{name:'Orla',role:'Warden',model:'guardian',power:6,guard:6,perk:'Halves the risk of casualties on patrol',cost:goods(28,55,30)},
@@ -63,6 +63,8 @@ export function newRealm(rng=Math.random) {
 
 const validNumber = x=>Number.isFinite(x) && x>=0;
 const validGoods = obj=>resources.every(k=>validNumber(obj?.[k]));
+const validReceipt=(receipt,sources)=>!receipt || (sources.includes(receipt.source)
+  && [receipt.gross,receipt.spent,receipt.kept].every(validGoods));
 const validLevel = x=>Number.isSafeInteger(x)&&x>=1;
 const validGate = i=>Number.isInteger(i)&&!!gates[i];
 const validLog = event=>event && typeof event.title==='string' && typeof event.text==='string'
@@ -74,7 +76,8 @@ export function decodeRealm(raw) {
   const s=decodeSettlement(raw),r=s.realm;
   const present=id=>typeof id==='string' && Object.hasOwn(r.people,id);
   const validBudget=b=>validGoods(b?.stock)&&validNumber(b.weight)&&b.weight<=100;
-  if (r?.version!==1 || !validGoods(s) || !keys.every(k=>validBudget(r.budgets[k]))
+  if (r?.version!==1 || !validGoods(s) || !r.budgets || Object.keys(r.budgets).length!==keys.length || !keys.every(k=>validBudget(r.budgets[k]))
+      || !validReceipt(r.payday,['work']) || !validReceipt(r.windfall,['trade','dungeon'])
       || ![r.serial,r.nextArrival,r.nextBuild,r.nextIncome,r.nextGate,r.nextRaid].every(validNumber)
       || !validLevel(r.watch) || !Number.isSafeInteger(r.serial)
       || ![r.log,r.fallen,r.known].every(Array.isArray) || !r.known.every(k=>Object.hasOwn(studies,k))
@@ -144,11 +147,14 @@ export function depart(s,ids) {
 function returnParty(s,rng) {
   const r=s.realm,{ids,index}=r.trip, g=gates[index];
   const bonus=ids.reduce((n,id)=>n+r.people[id].level,0);
+  const loot=goods();
   const gains=resources.map(k=>{
     const amount=Math.floor((7+3*bonus+rng()*20+(g.bonus===k?30:0))*(ids.includes('vale')?1.5:1));
-    s[k]+=amount;
+    loot[k]=amount;
     return amount+' '+k;
   });
+  const {spent}=receive(s,'dungeon',loot);
+  const costs=resources.filter(k=>spent[k]).map(k=>spent[k]+' '+k);
   if(rng()<.2+ids.length*.12) {
     gains.push(g.relic);
     r.relics[g.relic]=(r.relics[g.relic]??0)+1;
@@ -156,7 +162,7 @@ function returnParty(s,rng) {
   for (const id of ids) learn(r.people[id],48);
   r.trip=null;
   r.nextGate=s.time+35+rng()*60;
-  record(s,'Back from '+g.name,ids.map(id=>r.people[id].name).join(', ')+' returned with '+gains.join(', ')+'.',districts.watch.badge);
+  record(s,'Back from '+g.name,ids.map(id=>r.people[id].name).join(', ')+' returned with '+gains.join(', ')+'.'+(costs.length?' Districts received '+costs.join(', ')+'.':''),districts.watch.badge);
 }
 
 export const clashAt=10, outcomeAt=22, homeAt=32;
@@ -219,10 +225,6 @@ function events(s,rng) {
   }
 }
 
-export function share(s,id) {
-  const b=s.realm.budgets;
-  return b[id].weight/(keys.reduce((v,k)=>v+b[k].weight,0)||1);
-}
 export function level(s,id) {
   return id==='watch'?s.realm.watch:s.districts[id].level;
 }
@@ -246,11 +248,7 @@ function income(s) {
     production.stone*=1.3;
   }
   if(r.known.includes('markets')) production.gold*=1.4;
-  const active=keys.filter(id=>r.budgets[id].weight>0);
-  for(const k of resources) {
-    s[k]+=production[k]*(active.length ? .25 : 1);
-    for(const id of active) r.budgets[id].stock[k]+=production[k]*.75*share(s,id);
-  }
+  receive(s,'work',production);
 }
 
 // Only reuse a plot after the normal placement search, including reserves, fails.

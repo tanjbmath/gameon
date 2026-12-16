@@ -1,3 +1,4 @@
+import {contribution} from './budget.js';
 import {raidStyles} from './raid-catalog.js';
 import './realm.css';
 import {createSettlementView} from './view.js';
@@ -81,22 +82,41 @@ const input=bindWorldInput(world,view,{
     if(following) {following='';view.stopFollowing(true);}
   },
 });
+const amount=n=>n>0&&n<.01?'<0.01':Number(n.toFixed(2)).toLocaleString('en');
+function receipt({source,gross,spent,kept}) {
+  const label={work:'Last work payout',trade:'Last trade',dungeon:'Last expedition'}[source];
+  return `<div class="receipt"><strong>${label}</strong>`+
+    resources.map(k=>`<span title="${k}">${icon(k)}<span class="sr">${k}</span></span>`).join('')+
+    [['Income',gross],['To districts',spent],['Kept in town',kept]].map(([title,sum])=>
+      `<span>${title}</span>`+resources.map(k=>`<span>${amount(sum[k])}</span>`).join('')).join('')+'</div>';
+}
 function districtRows() {
-  return `<p>Drag to share 75% of new lumber, gold and stone. Keep the rest for heroes and research. Set a district to zero to stop new projects.</p>`+
+  return `<p>Each payout funds districts with up to ${goods(contribution)}. Drag to split that cost. The rest stays in the treasury.</p>
+    <div id="payday"></div><small id="split"></small>`+
     entries({watch:districts.watch,...districts},(id,d)=>`<div class="budget" data-id="${id}">
     <button data-act="visit" data-id="${id}" title="Visit ${d.name}">${icon(d.icon)}<span>${d.name}<small>${id==='education'?'Knowledge':d.short}</small></span></button>
-    <div><label><input type="range" aria-label="${d.name} funding" min="0" max="100" value="${r.budgets[id].weight}"><output></output></label><small></small></div></div>`);
+    <div><label><input type="range" aria-label="${d.name} funding" min="0" max="100" value="${r.budgets[id].weight}"><output></output></label>
+    <small></small><div class="allocation">${resources.map(k=>`<span title="${k}">${icon(k)}<b></b><span class="sr"> ${k}</span></span>`).join('')}</div></div></div>`);
 }
 function refreshBudgets() {
+  const active=Object.values(r.budgets).some(b=>b.weight);
+  $('#split').textContent=active?'Each district’s share of a full payout':'Funding paused · All income goes to the treasury';
+  const summary=(r.payday?receipt(r.payday):'')+(r.windfall?receipt(r.windfall):'');
+  if($('#payday').innerHTML!==summary)$('#payday').innerHTML=summary;
   for(const row of sheet.querySelectorAll('.budget')) {
     const id=row.dataset.id,b=r.budgets[id],cost=projectCost(s,id);
     const job=s.jobs.find(j=>j.pose.sector===id);
     const funded=Math.min(100,...resources.map(k=>Math.floor(100*b.stock[k]/cost[k])));
     const text=job?buildings[job.pose.kind].name+' · '+time(job.duration-job.elapsed):
       id==='watch'&&r.training?'Training · '+time(r.training.left):b.weight?funded+'% funded':'On hold';
-    row.querySelector('output').textContent=Math.round(share(s,id)*100)+'%';
+    const fraction=share(s,id);
+    const percent=amount(fraction*100)+'%';
+    row.querySelector('output').textContent=percent;
     row.querySelector('div > small').textContent='Lv '+level(s,id)+' · '+text;
-    row.querySelector('input').style.setProperty('--weight',b.weight+'%');
+    const slider=row.querySelector('input');
+    slider.style.setProperty('--weight',b.weight+'%');
+    slider.setAttribute('aria-valuetext',percent+' of the district budget');
+    row.querySelectorAll('.allocation b').forEach((node,i)=>node.textContent=amount(contribution[resources[i]]*fraction));
   }
 }
 function cards(isHero) {

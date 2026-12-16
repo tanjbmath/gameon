@@ -1,3 +1,4 @@
+import {receive,goods as payout} from './budget.js';
 import { clamp, freightRail, tradeRoad, tradeYard, tuning } from './definitions.js';
 import { isIndustrialOrLater } from './building-eras.js';
 
@@ -93,7 +94,9 @@ export function advanceTrade(state,dt) {
       cart.elapsed = 0;
     }
   } else if (cart.phase === 'outbound' && cart.elapsed >= travelTime(cart)) {
-    state.gold = Math.min(tuning.goldLimit,state.gold + shipmentValue(state,cart.cargo,cart.rateVersion ?? 0));
+    const value=shipmentValue(state,cart.cargo,cart.rateVersion ?? 0);
+    if(state.realm) receive(state,'trade',payout(0,value,0));
+    else state.gold = Math.min(tuning.goldLimit,state.gold + value);
     trade.cart = null;
   }
 }

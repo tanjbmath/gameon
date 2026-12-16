@@ -119,3 +119,23 @@ article p{font-size:14px;margin:5px 0 9px}
  #news{padding:3px 12px}
  dialog{max-height:96dvh}
 }
+#sheet p .goods{display:inline-flex;vertical-align:middle;gap:7px}
+.receipt{display:grid;grid-template-columns:auto repeat(3,minmax(0,1fr));align-items:center;background:#fffaeb;border:1px solid #e2c689;border-radius:13px;padding:6px 9px;margin-bottom:8px;font-size:13px;font-variant-numeric:tabular-nums}
+.receipt strong{font-size:15px}
+.receipt span{text-align:right}
+.receipt>span:nth-child(4n+1){text-align:left}
+.receipt>span:nth-child(n+9):nth-child(-n+12){color:#a35324}
+.receipt>span:nth-child(n+13){color:#227051}
+.receipt svg,#sheet p .goods svg{width:19px;height:19px}
+#split{color:#805429}
+.budget output{width:56px;font-size:13px}
+.allocation,.allocation>span{display:flex;align-items:center;gap:3px}
+.allocation{justify-content:space-between;margin-top:2px;max-width:194px;font-size:12px}
+.allocation svg{width:16px;height:16px}
+@media(max-width:380px){
+ .budget button{width:35%;font-size:13px}
+ .budget button svg{display:none}
+ .receipt{padding:5px;font-size:12px}
+ .receipt strong{font-size:13px}
+ .allocation{font-size:11px}
+}

@@ -4,7 +4,7 @@ Open `/` for a single-player 3D town that grows on its own. Start with the [deve
 
 ## Play the autonomous town
 
-- **Districts** divides 75% of new work income between nine districts. Drag a slider to change a district’s relative share of lumber, gold and stone. Zero stops new projects there. With all sliders at zero, the treasury keeps everything. Tap the name to visit.
+- **Districts** spends up to 6 lumber, 3 gold and 4 stone from each work payout, trade shipment or dungeon haul. Only incoming goods are used. For example, a 3 to 1 split gives one district 4.5 lumber, 2.25 gold and 3 stone from a full contribution. The other receives 1.5 lumber, 0.75 gold and 1 stone. Districts pay for projects from these balances without a second treasury charge. Drag a slider to change a district’s relative share of lumber, gold and stone. Zero stops new projects there. With all sliders at zero, the treasury keeps everything. Tap the name to visit.
 - **Heroes** shows Vale, Orla and Rune with stats, perks and hiring costs. Hired heroes defend Westwatch when home.
 - **Research** starts a timed project at Owlcrest. You can also tap a Knowledge building. The treasury pays once when work starts.
 - **People** lets you watch workers and see every resident’s job and level. New arrivals take open jobs as the town grows. Crews choose sites and replace nonessential buildings when development options run out.

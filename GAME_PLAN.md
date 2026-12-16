@@ -4,6 +4,16 @@
 
 The [original roadmap](PLAYSTORE_ROADMAP.md) is preserved. The numbers below are playtest settings. Existing educational saves remain in classic mode. Paid cosmetics, Android packaging and offline progress still need implementation.
 
+## Current implementation sequence
+
+1. **A living town and transparent budgets.** Charge district spending on every payout. Give citizens persistent personal details and role-specific clothing that evolves across eras. Extend existing routines with friendly visits, market breaks and neighbourhood celebrations. Make deliveries, construction stages and safe demolition easy to follow. Begin with the three approved visitor concepts below.
+2. **Optional encounters.** A Moss Hopper finds berries near Sunmeadow, a Scrap Golem gathers parts at Timberworks and a Spore Floater drifts toward a nursery beacon near Fernbank. A nearby resident can walk over and greet the visitor without player input. Keep these separate from raids and progression. Verify the silhouettes at normal zoom and profile a busy town on a physical Android device before adding more species.
+3. **Watchable expeditions.** Follow a party into a 3D dungeon, with automatic exploration, encounters, occasional bosses, treasure discovery and a visible journey home. Keep the same dispatch decision and single reward settlement.
+4. **Longer progression.** Test automatic hero equipment upgrades, citizen career specialisation, era research and bounded offline progress with a return recap. Check that the free path remains viable.
+5. **Android and cosmetics.** Prove save recovery and performance on phones before piloting optional building themes, hero outfits and seasonal decorations. Add Play billing after rights, privacy and free-play checks.
+
+Keep the polished Glowcap Lantern from PR #2. Use the approved offline TripoSR workflow for suitable rigid pieces only. Keep rigged and articulated parts intact and compare any changes at game zoom.
+
 ## 0 · Establish an independent baseline
 
 GameOn branch `import/lumvee2-game-plan` joins GameOn `80b1440` and [Lumvee2 main at 821a736](https://github.com/tanjbmath/lumvee2/commit/821a736e41e038117d4381af045294ab943f012c) in merge `58b845e`. All 714 source files, including 190 GLB/GLTF files, match at that merge. The only extra file is the original roadmap. Subsequent documentation and CI changes direct work here and disable inherited Pages publishing.
@@ -20,7 +30,7 @@ Start the commercial rights inventory now. Record source, author, license eviden
 
 | Decision | What happens next |
 | --- | --- |
-| Set priorities | One slider per district divides 75% of new work income by relative weight. Each district banks lumber, gold and stone until it can pay for a project. The treasury receives the balance, trade proceeds and dungeon loot. |
+| Set priorities | Each work payout, trade shipment and dungeon return spends up to 6 lumber, 3 gold and 4 stone from the incoming goods. Divide each contribution by relative slider weight. The treasury keeps the rest. Districts pay project costs from their accumulated stock. With all weights at zero, keep the entire payout. |
 | Hire a hero | A one-time contract adds a named hero to Westwatch. Compare power, guard, perk and all three costs. |
 | Research in Owlcrest | Choose forestry, framing, field medicine or caravan routes. Spend once. The effect begins on completion. Research runs at half speed when every scholar is away. |
 | Explore a dungeon | Send one to three residents to a randomly appearing gate. The party leaves work and defense until it returns. |
