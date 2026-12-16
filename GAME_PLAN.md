@@ -2,7 +2,9 @@
 
 **First playable goal** — A new player follows a worker, sees a cart leave Coppercross, chooses where to invest the proceeds, and watches a surprise take shape. On return, the same workers use what they built. A player can reach Space solo, offline, and for free.
 
-The [owner's roadmap](PLAYSTORE_ROADMAP.md) sets the direction. The mechanics, pacing and offers below are proposals to test. The current browser game still requires MiniSTEP to upgrade districts. It has an earned Gold Store and no real-money checkout.
+**After the first build** — Recruit a hero in place of the chieftain, send townspeople beyond Alderbrook to explore dungeons, and watch the town rally when monsters attack. Sending the best defender away means trusting the neighbours to protect their own district.
+
+These additions extend the [original roadmap](PLAYSTORE_ROADMAP.md). The roles, encounters, pacing and offers below are proposals to test. The imported browser game still has its roaming chieftain, MiniSTEP upgrades and earned Gold Store. Heroes, dungeons, raids and real-money checkout are planned.
 
 ## 0 · Establish an independent baseline
 
@@ -50,9 +52,58 @@ Use `progression.js` as the baseline. Simulate ordinary income across all eight 
 
 **Pass when** guest saves reach every era through normal production, mixed-era layouts remain valid and a returning player can identify their next goal. Observe players on short and repeated sessions before expanding the catalogue.
 
+### 2A · Replace the chieftain with recruits
+
+Prototype this after the first quiz-free commission, before balancing later eras. When a town reaches Woodland Village, travellers arrive at a trail marker by the town entrance. Tap the marker to choose a first hero for free and see how to recruit the others. The existing Travellers’ Hall can host the group once built. Keep the marker available if the hall is missing or stored. A player can eventually recruit all three in any order.
+
+| Hero | Away in a dungeon | Home during a raid | Later recruitment goal |
+| --- | --- | --- | --- |
+| Scout | Spots a hidden path to a map fragment | Warns the district early so fewer workers leave their jobs | Complete a Coppercross shipment |
+| Guardian | Keeps the party together through a tougher room | Rallies neighbours to drive monsters back faster | Finish a Hearthside project |
+| Keeper | Deciphers a seal to recover a decorative relic | Lights a protective ward over a worksite | Finish an Owlcrest project |
+
+Count prior accomplishments. Give each hero a short personal story, an earned title and a pennant at the meeting point after their first successful outing. Let players track an available hero on the map or inspect the expedition of an absent one.
+
+Retire the chieftain model's roaming role, introduction, name prompt, follow button and visitor title. Carry a returning player's chosen name and equipped look to their first recruit. Preserve every owned item in a shared wardrobe, including before recruitment. Reuse the outfit-compatible rig for the first prototype. Check every slot on alternate rigs before shipping them. Keep visitor appearances cosmetic and private names local.
+
+**Pass when** a new town has no chieftain, an old save can recruit exactly once without losing its look or Gold, and a hero can be followed at home or located on a trip. Keep heroes separate from the district workers assigned by `recruits.js`.
+
+### 2B · Send a party beyond the town
+
+**First outing — Lantern Hollow.** Tap a trail marker beyond the last houses. Pick one hero and up to two available adult residents. Preview the route, estimated return, possible finds and which work will slow down. A farmer can identify a rare bloom, while a miner can uncover a side chamber. Keep a hero-only route available when the town is short-handed.
+
+1. **Depart.** Wait for the current delivery to finish. The party meets at the trail marker and walks out together. Absent workers stop producing. Reserve their jobs and protect essential staffing so a town can always recover.
+2. **Explore.** Follow the party through a small animated cutaway, or stay in town. At a fork, choose the glowcap grove for garden discoveries or the sealed gallery for a relic. Preview each route before departure and set a default so the party can continue unattended. Show a distinct response to the party's skills in each room.
+3. **Return.** A party that retreats brings back its secured finds. On success, watch the group carry a chest home, unload and rejoin town life. A returning player can replay the highlights. Credit the haul even if the scene is skipped.
+
+| Find | How it changes Alderbrook |
+| --- | --- |
+| Guaranteed supplies | Grant a small amount of Gold or an existing district resource. Show any capacity limit before departure. |
+| Route discovery | Collect map fragments toward a guaranteed new chamber. A completed map gives the player another destination. |
+| Rare trophy | Place a glowcap lantern or an engraved arch in town. Convert repeats into progress toward an undiscovered design. |
+| Hero keepsake | Unlock a wearable badge or cloak through a named feat. Let the player see it on the next trip. |
+
+Start with one party and one short dungeon. Use the existing garden unlock for plantable rewards. Offer a display specimen before then. After testing replay value, extend the same system through Medieval catacombs, Industrial tunnels, a Modern underground station and a Space-era moon vault. Keep the old Forest Expedition entry retired and its saves separate.
+
+**Pass when** different party choices visibly change a run, a resident cannot work in two places, and reward totals survive a skipped return scene, reload and second tab. Compare earnings with the work forgone. Keep normal district production useful and every era reachable without a rare drop.
+
+### 2C · Let the town fend off monsters
+
+**First raid — The bell at Sunmeadow.** After Woodland Village, an occasional pack of mischievous monsters crosses the field boundary and heads for the harvest. The bell rings, farmers gather baskets, neighbours form a line and defenders drive the creatures back. Watch the pack retreat and the workers carry the harvest home. A hero at home adds their signature action. A hero underground stays underground.
+
+Give the player one optional decision. **Protect the fields** keeps the harvest moving while the square quiets down. **Rally at the square** ends the attack sooner but briefly pauses the harvest. Villagers choose a safe default when left alone. A strong response earns a small trophy. A slow response ends with a short cleanup, followed by automatic recovery. Keep homes, people, existing stock and permanent progress safe.
+
+Schedule attacks only during active play with a quiet interval between them. Respect the two-event limit in `town-incidents.js`, defer during other emergencies, and reserve the slot across `town-event-cycle.js` and `simulation.js`. Pause in Design mode and during suspension. Never queue missed raids. Restore interrupted tasks at valid destinations without repeating a delivery or paying twice.
+
+**Pass when** an unattended town with every hero away can recover, a hero at home visibly helps, and a saved mid-raid town resumes once. Test a crowded layout, blocked route, concurrent shipment, departing party and reduced motion.
+
+**First playable expansion test.** Recruit the Guardian, send them and a farmer into Lantern Hollow, trigger a controlled Sunmeadow raid while they are away, then reload before the party returns. Verify the villagers resolve the attack, the farmer resumes one job, and the player can place one recovered trophy. Repeat with the Guardian at home to compare outcomes. Trial the [bundled hero, creature and dungeon models](src/assets/forest/ATTRIBUTION.md) for scale, motion and mobile cost before commissioning new art.
+
 ## 3 · Make returning worthwhile
 
 Prototype four hours of capped progress. Save a checkpoint time and revision. On resume, settle elapsed production and paid jobs once, respecting supply, capacity and trade. Persist results and the new checkpoint atomically before showing a short recap. Offer **Show me** to jump to a finished site. Keep shows and incidents in active play. Fernbank already uses a real-time bloom deadline.
+
+For an expedition, persist a unique trip ID, party IDs, selected route, encounter state, resolved finds and last settled time. Split offline production at the return time so workers contribute only while home. Save the reward grant and party release together. Allow the dispatched trip to finish once while away. A new trip needs a new dispatch.
 
 **Pass when** zero time, a short break, overnight absence, rollback, simultaneous resumes, interrupted writes and repeated reopen all produce bounded rewards. Verify garden timers advance once, Design mode stays paused and no absence causes damage.
 
@@ -66,7 +117,9 @@ Bundle Vite's local `dist` in a Capacitor prototype. Confirm the permanent packa
 
 Keep all current Gold content earnable. The 40 Gold landmarks grant effects through `store-effects.js`, and Mystery Seeds produce random flowers. Selling Gold would indirectly sell both perks and chance. Keep real-money products separate from this economy.
 
-**First offer to test** — A permanent **Lantern Festival** pack with a lantern arch appearance, roof trim and a matching citizen cape. Let players preview the entire set in their own town, revert instantly and see the localized total price. Offer one free matching decoration. Reuse existing footprints and wardrobe attachment points. Verify that collision, paths, output, luck and timers match the default look. Test interest with a clearly labeled preview before producing more sets.
+**First offer to test** — A permanent **Lantern Festival** pack with a festival banner for the trail marker, roof trim and a matching hero cape. Preview the set on a recruited hero and in town, revert instantly and show the localized total price. Offer one free matching decoration. Keep earned dungeon trophies visually distinct. Verify identical paths, output, loot, trip time and defense with and without the pack. Test interest with a clearly labeled preview before producing more sets.
+
+Keep all hero roles, recruitment, dungeon routes, loot and defense abilities earnable through play. Exclude paid random chests, rerolls, raid protection, power boosts and trip skips. Keep purchase prompts out of raids and loot reveals.
 
 - Put optional themes in a separate shelf after the first reveal. Use a fixed list of contents and a one-time, non-consumable Play product. Keep the first session free of sales prompts. Defer ads, subscriptions and premium currency.
 - Map stable product IDs to cosmetic IDs. Keep verified ownership separate from per-town equipped items. Fetch current prices from Play. Handle pending, cancelled and failed checkout, verify purchase tokens securely, grant once, then acknowledge. Reconcile on restart, restore, reinstall and refund. Cache verified access for offline use. Keep existing towns playable when billing is unavailable.

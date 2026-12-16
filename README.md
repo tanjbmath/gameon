@@ -1,6 +1,6 @@
 # GameOn · Lumvee: Epochs
 
-This standalone fork is turning Alderbrook into a cozy, solo-first town builder for Google Play. See the [game and monetization plan](GAME_PLAN.md) and [original owner notes](PLAYSTORE_ROADMAP.md). The imported browser game still uses MiniSTEP for district upgrades. Android packaging and real-money purchases are planned.
+This standalone fork is turning Alderbrook into a cozy, solo-first town builder for Google Play. The plan replaces the chieftain with recruitable heroes who can lead residents into dungeons or stay home to help villagers repel monsters. See the [game and monetization plan](GAME_PLAN.md) and [original owner notes](PLAYSTORE_ROADMAP.md). The imported browser game still uses MiniSTEP for district upgrades. The adventure features, Android packaging and real-money purchases are planned.
 
 ## Imported game at 821a736
 
