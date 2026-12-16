@@ -40,6 +40,7 @@ import {createShootingStarVisual} from './shooting-star-visual.js';
 import {installMedievalSunmeadow,medievalSunmeadowKind,sunmeadowHasMedievalDressing} from './medieval-sunmeadow.js';
 import { createBuildingEffects } from './building-effects.js';
 import * as THREE from 'three';
+import { makeSpruceSnow, spruceSnowClock, spruceSnowVisible } from './spruce-snow.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { animalPose, animalRewards, animalRoutes } from './roaming-animals.js';
 import { storeLandmark, storeLandmarks } from './store-landmarks.js';
@@ -170,7 +171,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     ...Object.values(storeLandmarks).flatMap(({props})=>props.map(([name])=>name)),
     ...buildingFinishes.flatMap(({flag,accent})=>[flag,accent]),
     ...Object.values(districtDressing).flatMap(({props,upgrade,flag})=>[...props,upgrade,flag]),
-    ...decor.map(item => item.name), 'treeSmall','treeLarge','pine','deadTree','hero','keeper','guardian','workAnimations','tool','pickaxe','shovel',
+    ...decor.map(item => item.name), 'treeSmall','treeLarge','pine','pineSnow','pineSnowPeak','treeSmallHorizon','treeLargeHorizon','pineHorizon','pineSnowHorizon','pineSnowPeakHorizon','hero','keeper','guardian','workAnimations','tool','pickaxe','shovel',
     'mallet','flint','stump','farmSoil','farmCrop','projectBase','projectFrame','projectWall','scaffold',
     'bucket','mug','flame','rockTall','bridge','tradeWagon','waystone',
   ]);
@@ -181,10 +182,19 @@ export async function createSettlementView(container, state, village, {showPlaye
     [name, prepareAsset(await loader.loadAsync(URLs[name]))])));
   const laneScenery=new Map(), staticScenery=[], treeBatches=[];
   const seasonal=createSeasonalTreeMaterials();
-  function recordSceneryTrees(mesh,objects){
-    const name=objects[0].name, bare=name==='deadTree';
-    const style=bare||isDeciduous(name)?seasonal.tree(mesh,bare,objects.map(p=>treeSeasonKey(p.x,p.z))):null;
-    treeBatches.push({mesh,objects,hidden:new Map(),style,bare});
+  const spruceSnow=spruceSnowClock(), snowCaps=[];
+  const horizonAssets=Object.fromEntries(['pine','treeSmall','treeLarge'].map(name=>[
+    name,{...assets[name],scene:assets[name+'Horizon'].scene},
+  ]));
+  function recordSceneryTrees(mesh,objects,horizon=false){
+    const name=objects[0].name;
+    const style=isDeciduous(name)?seasonal.tree(mesh,objects.map(p=>treeSeasonKey(p.x,p.z))):null;
+    treeBatches.push({mesh,objects,hidden:new Map(),style});
+    if(name==='pine'){
+      const cap=makeSpruceSnow(mesh,assets[horizon?'pineSnowHorizon':'pineSnow'].scene,objects.map(p=>treeSeasonKey(p.x,p.z)),spruceSnow);
+      const peak=makeSpruceSnow(mesh,assets[horizon?'pineSnowPeakHorizon':'pineSnowPeak'].scene,objects.map(p=>treeSeasonKey(p.x,p.z)),spruceSnow,true);
+      mesh.add(cap,peak); snowCaps.push(cap,peak);
+    }
   }
   for(const item of decor){
     if(onFreightRightOfWay(item))continue;
@@ -306,8 +316,7 @@ export async function createSettlementView(container, state, village, {showPlaye
   // building, and that is the second way blossom outlived its tree.
   function drawnTrees(){
     const drawn=new Set();
-    for(const {mesh,objects,bare} of treeBatches){
-      if(bare)continue;
+    for(const {mesh,objects} of treeBatches){
       // Seasonal masks change later. The scene hierarchy still says if a
       // lane/reserve or the freight right-of-way has hidden these crowns.
       let node=mesh.parent??null, visible=true;
@@ -395,22 +404,33 @@ export async function createSettlementView(container, state, village, {showPlaye
     blossomMesh.visible=false;
     scene.add(blossomMesh);
   }
-  // Use the same footprint mask and lane group for both versions of a
-  // deciduous tree. Keep pines year-round, including the distant treeline.
+  // One mesh keeps the original branch silhouette through leaf fall and regrowth.
   function addSeasonalScenery(group,items){
-    addInstances(group,items,assets,recordSceneryTrees);
-    const bare=items.filter(item=>isDeciduous(item.name)).map(item=>({...item,name:'deadTree'}));
-    if(bare.length)addInstances(group,bare,assets,recordSceneryTrees);
+    // Spatial batches let the camera and shadow camera drop whole off-screen
+    // stretches of forest without any visible model switch as the player moves.
+    const props=[], treeTiles=new Map();
+    for(const item of items){
+      if(!isDeciduous(item.name)&&item.name!=='pine'){props.push(item);continue;}
+      // Fixed surroundings, not a camera-dependent LOD: any tree can be
+      // approached without a model suddenly changing during a pan or zoom.
+      const horizon=item.x<-34||item.x>36||item.z<-35||item.z>36;
+      const cell=Math.floor(item.x/24)+','+Math.floor(item.z/24)+':'+horizon;
+      if(!treeTiles.has(cell))treeTiles.set(cell,{horizon,trees:[]});
+      treeTiles.get(cell).trees.push(item);
+    }
+    addInstances(group,props,assets);
+    for(const {horizon,trees} of treeTiles.values())
+      addInstances(group,trees,horizon?horizonAssets:assets,(mesh,objects)=>recordSceneryTrees(mesh,objects,horizon));
   }
   addSeasonalScenery(scene,staticScenery);
   for(const {group,decor:items} of laneScenery.values()){
     addSeasonalScenery(group,items);
     scene.add(group);
   }
-  const bareTwins=new Map(), plantedStyles=new Map();
-  function plantedStyle(group,bare,key){
+  const plantedStyles=new Map();
+  function plantedStyle(group,key){
     const parts=[];
-    group.traverse(mesh=>{if(mesh.isMesh)parts.push(seasonal.tree(mesh,bare,[key]));});
+    group.traverse(mesh=>{if(mesh.isMesh)parts.push(seasonal.tree(mesh,[key]));});
     plantedStyles.set(group,parts);
   }
   function releaseTree(group){
@@ -420,54 +440,26 @@ export async function createSettlementView(container, state, village, {showPlaye
   }
   function dressSeasonTrees(profile){
     seasonal.update(profile);
+    spruceSnow.value.set(profile.mode,profile.age);
+    const baseSnow=spruceSnowVisible(profile.mode,profile.age);
+    const peakSnow=spruceSnowVisible(profile.mode,profile.age,true);
+    for(const cap of snowCaps)cap.visible=cap.userData.peak?peakSnow:baseSnow;
     const {season,age,storm}=profile;
-    const autumn=season==='autumn', spring=season==='spring';
-    const mayLose=(autumn&&age>12)||season==='winter'||(spring&&age<canopyDuration)||storm>0;
-    const mayKeep=season!=='winter'&&(!autumn||age<canopyDuration)&&(!spring||age>4)&&storm<1;
-    const transitional=mayLose&&mayKeep;
+    const needsCanopy=storm>0||season==='winter'||season==='spring'&&age<canopyDuration||season==='autumn'&&age>12;
+    const needsPaint=needsCanopy||profile.cold>0||profile.frost>0||season==='autumn'&&age>1;
     showSeasonBlossom(profile);
-    for(const {mesh,style,bare} of treeBatches)if(style){
-      mesh.visible=bare?mayLose:mayKeep;
-      // Outside a transition the leafy trees use the usual shader, and bare
-      // trees only need the bark's colour. The shadow map uses the same mask
-      // during a fade instead of leaving the ghost of a full leafy canopy.
-      if(mesh.visible)style.apply(transitional,bare||transitional||(autumn&&age>1));
-    }
-    for(const [id,item] of grownTrees){
-      if(!item.userData.seasonName)continue;
-      const twin=dressGrowingTree(item,bareTwins.get(id),profile);
-      if(twin)bareTwins.set(id,twin);
-    }
-    for(const [key,twin] of bareTwins)if(!grownTrees.has(key)){
-      releaseTree(twin);bareTwins.delete(key);
-    }
+    for(const {style} of treeBatches)if(style)style.apply(needsCanopy,needsPaint);
+    for(const item of grownTrees.values())if(item.userData.seasonName)dressGrowingTree(item,profile);
   }
   function showSeasonBlossom(profile){
     if(blossomMesh)blossomMesh.visible=profile.blossoms>0&&profile.age>=18&&profile.storm<1;
     if(blossomFlowers)blossomFlowers.visible=Boolean(blossomMesh?.visible);
   }
-  function dressGrowingTree(item,twin,profile,shown=true){
-    const {seasonName,seasonKey,baseScale,modelSize}=item.userData;
-    const stage=canopyAt(profile,seasonKey,seasonName);
-    const partial=stage.leaves>0&&stage.leaves<1;
-    item.visible=shown&&stage.leaves>0;
-    if(item.visible)for(const style of plantedStyles.get(item))style.apply(partial,partial||stage.colour>0);
-    if(shown&&!twin&&stage.leaves<1){
-      twin=object('deadTree',modelSize,scene);
-      twin.userData.baseScale=twin.scale.x;
-      plantedStyle(twin,true,seasonKey);
-    }
-    if(twin){
-      twin.visible=shown&&stage.leaves<1;
-      if(twin.visible){
-        twin.position.copy(item.position);
-        twin.rotation.copy(item.rotation);
-        // Match growth by fraction, since the two GLBs have different scales.
-        twin.scale.setScalar(twin.userData.baseScale*item.scale.x/baseScale);
-        for(const style of plantedStyles.get(twin))style.apply(partial,true);
-      }
-    }
-    return twin;
+  function dressGrowingTree(item,profile,shown=true){
+    const {seasonName,seasonKey}=item.userData;
+    const {leaves,colour}=canopyAt(profile,seasonKey,seasonName);
+    item.visible=shown;
+    if(shown)for(const style of plantedStyles.get(item))style.apply(leaves<1,leaves<1||colour>0||profile.cold>0||profile.frost>0);
   }
   let sceneryPlots=null, preparedReserves=null;
   function syncLaneScenery(paused){
@@ -535,10 +527,9 @@ export async function createSettlementView(container, state, village, {showPlaye
         item=object(name,2.65,scene,tree.x,tree.z,elevation(tree.x,tree.z),tree.x*1.18);
         grownTrees.set(key,item);item.userData.baseScale=item.scale.x;shadowDirty=true;
         if(isDeciduous(name)){
-          item.userData.modelSize=2.65;
           item.userData.seasonName=name;
           const phaseKey=item.userData.seasonKey=treeSeasonKey(tree.x,tree.z);
-          plantedStyle(item,false,phaseKey);
+          plantedStyle(item,phaseKey);
         }
       }
       const fraction=reduceMotion.matches?1:clamp((state.time-tree.at)/treeGrowthSeconds,0,1);
@@ -677,9 +668,8 @@ export async function createSettlementView(container, state, village, {showPlaye
   const treeScale = tree.scale.x;
   setPosition(tree, { ...workSites.chop, angle: -.34 });
   Object.assign(tree.userData,{seasonName:'treeLarge',seasonKey:treeSeasonKey(tree.position.x,tree.position.z),
-    baseScale:treeScale,modelSize:6.75});
-  plantedStyle(tree,false,tree.userData.seasonKey);
-  let workTreeTwin;
+    baseScale:treeScale});
+  plantedStyle(tree,tree.userData.seasonKey);
   const stump = object('stump',1.08,scene);
   setPosition(stump, workSites.chop);
   const ore = object('rockTall',2.35,scene);
@@ -2461,7 +2451,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     stump.visible = regrowth < .36;
     const strike = cutter.phase === 'work' && cutter.elapsed % 1.35;
     tree.rotation.z = strike ? Math.exp(-Math.abs(strike - .71) * 13) * Math.sin(strike * 33) * .1 : 0;
-    workTreeTwin=dressGrowingTree(tree,workTreeTwin,seasonalView,regrowth>.1);
+    dressGrowingTree(tree,seasonalView,regrowth>.1);
     const tap = miner.phase === 'work' && miner.elapsed % 1.35;
     ore.rotation.z = tap ? Math.exp(-Math.abs(tap - .71) * 14) * Math.sin(tap * 37) * .16 : 0;
     for (const [worker, drop, site] of [[cutter,timber,workSites.chop],[miner,stone,workSites.mine]]) {
@@ -2560,7 +2550,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     if (!candidates.length) return null;
 
     const occluders = [...sceneryOccluders];
-    for (const group of [railScenery,tree,workTreeTwin,stump,ore,bridgeDeck,...Array.from(houses.values(),entry=>entry.mesh),
+    for (const group of [railScenery,tree,stump,ore,bridgeDeck,...Array.from(houses.values(),entry=>entry.mesh),
       ...Array.from(projects.values(),entry=>entry.mesh)]) {
       group?.traverseVisible(item => { if (item.isMesh) occluders.push(item); });
     }
@@ -2678,7 +2668,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     const bounds=container.getBoundingClientRect();
     setRay(clientX-bounds.left,clientY-bounds.top);
     const candidates=[...houses].filter(([,entry])=>entry.mesh.visible).map(([id,entry])=>({id,mesh:entry.mesh}));
-    const blockers=[...sceneryOccluders,railScenery,tree,workTreeTwin,stump,ore,bridgeDeck,...Array.from(projects.values(),entry=>entry.mesh)].filter(Boolean);
+    const blockers=[...sceneryOccluders,railScenery,tree,stump,ore,bridgeDeck,...Array.from(projects.values(),entry=>entry.mesh)].filter(Boolean);
     const hit=pickBuilding(raycast,candidates,blockers);
     if(hit)return hit.id?state.buildings.find(pose=>pose.id===hit.id):null;
     // Fields, yards and late-loaded models have selectable open ground inside

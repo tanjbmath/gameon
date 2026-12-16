@@ -33,7 +33,7 @@ float canopyNoise(vec3 p) {
   p+=dot(p,p.yzx+33.33);
   return fract((p.x+p.y)*p.z);
 }
-void maskCrown(float coverage, bool bare){
+void maskCrown(float coverage){
   if(coverage<=0.0)discard;
   if(coverage>=1.0)return;
   // Whole little patches disappear before their neighbours. Only the narrow
@@ -41,8 +41,7 @@ void maskCrown(float coverage, bool bare){
   vec3 p=vSeason.xyz*3.9;
   float canopyPatch=.50+.22*sin(p.x+p.y*.53+vLeafData.y*6.28)*cos(p.z*.84-p.y*.47)
     +.23*sin(p.y*.91-p.x*.41+p.z*.52);
-  float threshold=bare?1.0-canopyPatch:canopyPatch;
-  float edge=coverage-threshold;
+  float edge=coverage-canopyPatch;
   if(edge<-.055)discard;
   if(edge<.055 && canopyNoise(floor(vSeason.xyz*25.0))*.11>edge+.055)discard;
 }
@@ -52,8 +51,8 @@ export function createSeasonalTreeMaterials(){
   const clock={value:new THREE.Vector4()};
   const frost={value:0};
   const shared=new WeakMap();
-  function decorate(source,key,bare,depth=false){
-    source.customProgramCacheKey=()=>`season-canopy-${bare?'bare':'live'}-${depth?'depth':'colour'}`;
+  function decorate(source,key,depth=false){
+    source.customProgramCacheKey=()=>`season-canopy-${depth?'depth':'colour'}`;
     source.onBeforeCompile=shader=>{
       shader.uniforms.seasonClock=clock;
       shader.uniforms.barkCold=frost;
@@ -75,22 +74,27 @@ uniform float barkCold;
 varying vec4 vSeason;
 varying vec2 vLeafData;
 ${dissolve}`).replace('#include <map_fragment>',`#include <map_fragment>
-maskCrown(${bare?'1.0-vSeason.w, true':'vSeason.w, false'});
-${depth?'':bare?`diffuseColor.rgb*=mix(vec3(1.0),vec3(.62,.63,.64),barkCold);`:`
-  // KayKit's warm wood uses more red than green, so only the foliage turns.
-  float leaf=smoothstep(.005,.055,diffuseColor.g-diffuseColor.r);
+  // Sample the untinted texture so instance tints never turn wood into foliage.
+  // The same mask runs in the depth pass, keeping seasonal shadows in sync.
+  float leaf=0.0;
+  #ifdef USE_MAP
+    leaf=step(.015,sampledDiffuseColor.g-sampledDiffuseColor.r);
+  #endif
+  if(leaf>0.5)maskCrown(vSeason.w);
+  ${depth?'':`
   float lum=dot(diffuseColor.rgb,vec3(.25,.60,.15));
   vec3 colour=mix(vec3(.59,.19,.043),vec3(.67,.43,.065),vLeafData.y);
   diffuseColor.rgb=mix(diffuseColor.rgb,colour*clamp(.69+lum*1.32,.69,1.18),vLeafData.x*leaf);
+  diffuseColor.rgb*=mix(vec3(1.0),vec3(.67,.68,.69),barkCold*(1.0-leaf));
 `}
 `);
     };
     return source;
   }
-  function pair(original, key, bare){
+  function pair(original, key){
     return {
-      paint:decorate(original.clone(),key,bare),
-      depth:decorate(new THREE.MeshDepthMaterial({map:original.map}),key,bare,true),
+      paint:decorate(original.clone(),key),
+      depth:decorate(new THREE.MeshDepthMaterial({map:original.map,side:original.side,alphaTest:original.alphaTest}),key,true),
       key,
     };
   }
@@ -107,16 +111,15 @@ ${depth?'':bare?`diffuseColor.rgb*=mix(vec3(1.0),vec3(.62,.63,.64),barkCold);`:`
     geometry.setAttribute('seasonKey',new THREE.InstancedBufferAttribute(new Float32Array(points.flat()),3));
     mesh.geometry=geometry;
   }
-  function tree(mesh,bare,points){
+  function tree(mesh,points){
     const original=mesh.material;
     let style;
     if(mesh.isInstancedMesh){
       addGeometryKeys(mesh,points);
-      let variants=shared.get(original);
-      if(!variants){variants={};shared.set(original,variants);}
-      style=variants[bare?'bare':'live']??=pair(original,{value:new THREE.Vector3()},bare);
+      style=shared.get(original);
+      if(!style){style=pair(original,{value:new THREE.Vector3()});shared.set(original,style);}
     }else{
-      style=pair(original,{value:new THREE.Vector3(...points[0])},bare);
+      style=pair(original,{value:new THREE.Vector3(...points[0])});
     }
     const apply=(active,usePaint=active)=>{
       mesh.material=usePaint?style.paint:original;
