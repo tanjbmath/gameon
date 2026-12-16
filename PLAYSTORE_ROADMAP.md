@@ -45,6 +45,11 @@ Proposed loop: collect/produce → choose district development → commission a 
 - [ ] Keep Firestore operations bounded and cost-effective. Existing revision/checkpoint safeguards must survive any change. No unnecessary listeners or high-frequency cloud writes.
 - [ ] Playtest economy across eras, including potential deadlocks, excessive waits and progression without paid items. Offline advancement is a product recommendation, not a Play Store requirement.
 
+### First planned monster encounters
+
+- [ ] Prototype **Moss Hopper** (Forest), **Scrap Golem** (Industrial), and **Spore Floater** (Space) as optional town encounters. The owner accepted their in-engine visual direction; the models and encounter mechanics are not yet integrated. See the [first planned monster set](GAMEON_DESIGN_REFERENCES.md#first-planned-monster-set) for visual and movement notes.
+- [ ] Keep encounters separate from mandatory district progression and avoid penalties while offline. Validate readability beside citizens at normal town zoom and profile them on a physical Android phone before expanding the [five-era roster](GAMEON_DESIGN_REFERENCES.md#monsters-across-all-five-eras).
+
 ## 6. Phase 3 — Android packaging and native reliability
 
 - [ ] Keep Three.js/Vite initially; do not rewrite in Unity/Godot unless device benchmarks demonstrate a material blocker. Prototype Capacitor with the built `dist` assets bundled locally rather than wrapping the hosted GitHub Pages URL.
