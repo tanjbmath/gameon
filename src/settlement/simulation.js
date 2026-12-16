@@ -263,7 +263,7 @@ export function stepSettlement(state, seconds) {
   if (completed.length) state.jobs = state.jobs.filter(job => !completed.includes(job));
   if (dt > 0) {
     advanceHighland(state,pose=>!placementProblem(pose,occupied(state),state.ownedPlots));
-    stepIncidents(state,Math.random,activeEventFamilies(state));
+    stepIncidents(state,Math.random,state.realm?.raid ? 2 : activeEventFamilies(state));
     advanceTownEventCycle(state);
   }
   return completed;
@@ -370,7 +370,7 @@ function districtSite(state,item,preferred,placements,turns,spacing,range) {
   return null;
 }
 
-function developmentOptions(state, sector) {
+export function developmentOptions(state, sector) {
   const builds = occupied(state);
   const { plots, extraPlots, developments, mature } = sectors[sector];
   const catalog = forestProgress(state).stageIndex >= townshipMilestone ? [...developments,mature] : developments;
@@ -614,6 +614,18 @@ function rollFinish(strength, previous, random) {
   return options.find(index=>(roll -= weight(index)) < 0) ?? options.at(-1);
 }
 
+export function nextConversion(state,sector,progress) {
+  const {medieval,industrial,modern,space}=progress??{
+    medieval:districtMedievalProgress(state,sector), industrial:districtIndustrialProgress(state,sector),
+    modern:districtModernProgress(state,sector), space:districtSpaceProgress(state,sector),
+  };
+  // Complete every earlier site in the district before branching into new rewards.
+  return industrial.ready && industrial.first ? [industrial.first,industrialEra]
+    : modern.ready && modern.first ? [modern.first,modernEra]
+    : medieval.ready && medieval.first ? [medieval.first,medievalEra]
+    : space.ready && space.first ? [space.first,spaceEra] : null;
+}
+
 export function settleLesson(state, request, result, random = Math.random) {
   const { id, sector, activity } = request;
   if (!Object.hasOwn(sectors,sector) || !result || !Number.isFinite(result.score) || result.score < 10 || result.score > 100
@@ -628,11 +640,7 @@ export function settleLesson(state, request, result, random = Math.random) {
   const industrial=districtIndustrialProgress(state,sector);
   const modern=districtModernProgress(state,sector);
   const space=districtSpaceProgress(state,sector);
-  // Complete every earlier site in the district before branching into new rewards.
-  const conversion=industrial.ready && industrial.first ? [industrial.first,industrialEra]
-    : modern.ready && modern.first ? [modern.first,modernEra]
-    : medieval.ready && medieval.first ? [medieval.first,medievalEra]
-    : space.ready && space.first ? [space.first,spaceEra] : null;
+  const conversion=nextConversion(state,sector,{medieval,industrial,modern,space});
   if(conversion){
     const [target,era]=conversion;
     return startLessonProject(state,request,{...target,era,level:target.level+1},true,strength,cost,discount);

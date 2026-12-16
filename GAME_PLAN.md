@@ -1,10 +1,8 @@
-# GameOn · From first shipment to a living Space town
+# GameOn · An autonomous Alderbrook
 
-**First playable goal** — A new player follows a worker, sees a cart leave Coppercross, chooses where to invest the proceeds, and watches a surprise take shape. On return, the same workers use what they built. A player can reach Space solo, offline, and for free.
+**Playable now.** The main browser game gives the player four decisions. Set district priorities, hire heroes, choose research and send people into dungeons. The town handles work, construction, careers and defense. A player who just watches still sees new buildings and events.
 
-**After the first build** — Recruit a hero in place of the chieftain, send townspeople beyond Alderbrook to explore dungeons, and watch the town rally when monsters attack. Sending the best defender away means trusting the neighbours to protect their own district.
-
-These additions extend the [original roadmap](PLAYSTORE_ROADMAP.md). The roles, encounters, pacing and offers below are proposals to test. The imported browser game still has its roaming chieftain, MiniSTEP upgrades and earned Gold Store. Heroes, dungeons, raids and real-money checkout are planned.
+The [original roadmap](PLAYSTORE_ROADMAP.md) is preserved. The numbers below are playtest settings. Existing educational saves remain in classic mode. Paid cosmetics, Android packaging and offline progress still need implementation.
 
 ## 0 · Establish an independent baseline
 
@@ -18,27 +16,22 @@ At 960 × 540 with headless SwiftShader and tests running, Forest became ready i
 
 Start the commercial rights inventory now. Record source, author, license evidence, permitted redistribution, attribution and edits for models, textures, art, fonts, audio and bundled libraries. The [six music masters](public/music/credits.md) are documented for the current free, noncommercial game. Obtain commercial clearance or ship replacements before monetization.
 
-## 1 · Make the first ten minutes playable without a quiz
+## 1 · Follow a growing town
 
-| Moment | What the player does | What changes in town |
-| --- | --- | --- |
-| Arrival | Follow Moss or another available worker. Skip the hint freely. | See an actual task finish and materials move. |
-| First earnings | Watch a shipment or return directly to a ready district. | The cart pays Gold. A district icon lights up when both budgets cover a project. |
-| First decision | Choose a ready district, inspect the price and tap **Commission**. | A crew delivers materials. The result stays hidden until the reveal. |
-| First payoff | Follow a citizen using the result. Pick the next improvement or rearrange the town. | A visible benefit, a new discovery and a clear next goal survive reload. |
+| Decision | What happens next |
+| --- | --- |
+| Set priorities | One slider per district divides 75% of new work income by relative weight. Each district banks lumber, gold and stone until it can pay for a project. The treasury receives the balance, trade proceeds and dungeon loot. |
+| Hire a hero | A one-time contract adds a named hero to Westwatch. Compare power, guard, perk and all three costs. |
+| Research in Owlcrest | Choose forestry, framing, field medicine or caravan routes. Spend once. The effect begins on completion. Research runs at half speed when every scholar is away. |
+| Explore a dungeon | Send one to three residents to a randomly appearing gate. The party leaves work and defense until it returns. |
 
-Start with one standard commission. A shipment or task can prompt Rowan to suggest a project, but watching it is optional. Measure how long it takes to go from the starting 34 Gold to the current 110 Gold and 54 district resource requirement. Tune income and the first quote if players stall.
+The main entry uses `realm-main.js`, `realm.js` and `realm-view.js`. The existing settlement engine supplies jobs, navigation, era gates, staged building meshes, trade and seasons. Districts have up to three concurrent civilian construction projects townwide. A funded district searches open land and reserves before replacing an eligible site. Starters, staffed workplaces and essential sites are protected.
 
-1. In `src/settlement/main.js`, replace both district entry points, the tutorial shortcut, iframe, message handler and challenge help. Keep the district picker, camera focus, in-world reveal and localized Rowan hints.
-2. Extract a commission operation from `simulation.js` around `upgradeCost`, `canUpgrade`, `settleLesson` and its spending branches. Recheck price, district availability and placement inside the transaction. Commit a unique request ID, deduction, resolved outcome and job or immediate reward together. A failed write must recover without spending or rerolling.
-3. Remove score inputs from `rarity.js`, `modern-discoveries.js`, `space-landmarks.js`, recruitment, duration and finish selection. Preserve guaranteed finds, one-time blueprints, reserved plots, stored buildings and conversion priority.
-4. Migrate version 9 saves with pending jobs intact. Replace lesson-history checks in `first-play.js` and `town-event-cycle.js` with commission and completed-development state. Preserve existing tutorial completion and shows. Keep old IDs readable for deduplication.
-
-**Pass when** a fresh guest with all external traffic blocked can finish the first project within ten minutes, close mid-build, resume and commission again. Test repeated taps, stale tabs, full plots, insufficient funds and write failures. Verify one debit and one outcome, including after reload.
+**Next playtest.** Watch for ten minutes without tapping. Then focus one district, change the focus mid-build, send the main lumberjack away and compare production. Check that the slider percentages explain where supplies go and that a player can find a particular resident, an active crew and a casualty report. Test depleted and crowded districts over multiple sessions.
 
 ## 2 · Give every era a reason to stay
 
-Prototype three approaches after the first reveal. **Efficient** saves Gold but takes longer. **Rapid** finishes sooner at full cost. **Innovative** spends more district resources for better discovery odds when eligible. Quote the actual trade-off before confirmation. Hide irrelevant options for guaranteed conversions. Compare against the single-button version and keep only choices that players understand and use.
+Keep upgrades automatic. Test district funding and the value of research across eras. Show the cause of a delay in the district list when funds, crew or prerequisites are missing.
 
 | Chapter | Player goal and visible payoff |
 | --- | --- |
@@ -52,54 +45,23 @@ Use `progression.js` as the baseline. Simulate ordinary income across all eight 
 
 **Pass when** guest saves reach every era through normal production, mixed-era layouts remain valid and a returning player can identify their next goal. Observe players on short and repeated sessions before expanding the catalogue.
 
-**Playable art prototype** — The [Lantern Hollow development scene](preview/lantern-hollow/index.html) stages three heroes, a farmer, two routes through the Star Vault, an automatic or player-directed defense and two collectible models. See the [asset inventory](src/assets/lantern-hollow/ATTRIBUTION.md). It uses temporary choices and scripted scenes. The persistent roster, travel simulation, occasional raids in the main town and save migration remain implementation work.
+### 2A · Residents and heroes
 
-### 2A · Replace the chieftain with recruits
+Citizens gain experience with time on duty and on expeditions. Job openings depend on completed workplaces and the training rank of Westwatch. The [profession models](src/assets/professions/ATTRIBUTION.md) extend the shared character rigs. Vale boosts loot by half, Orla halves casualty risk when defending and Rune cuts 15 seconds from journeys. Heroes can be wounded. Soldiers can also die.
 
-Prototype this after the first quiz-free commission, before balancing later eras. When a town reaches Woodland Village, travellers arrive at a trail marker by the town entrance. Tap the marker to choose a first hero for free and see how to recruit the others. The existing Travellers’ Hall can host the group once built. Keep the marker available if the hall is missing or stored. A player can eventually recruit all three in any order.
+Next, test whether people can identify workers at town zoom. Give each hero more personal history. Plan a separately approved migration for names and cosmetics before changing the classic profile route.
 
-| Hero | Away in a dungeon | Home during a raid | Later recruitment goal |
-| --- | --- | --- | --- |
-| Scout | Spots a hidden path to a map fragment | Warns the district early so fewer workers leave their jobs | Complete a Coppercross shipment |
-| Guardian | Keeps the party together through a tougher room | Rallies neighbours to drive monsters back faster | Finish a Hearthside project |
-| Keeper | Deciphers a seal to recover a decorative relic | Lights a protective ward over a worksite | Finish an Owlcrest project |
+### 2B · Dungeon parties
 
-Count prior accomplishments. Give each hero a short personal story, an earned title and a pennant at the meeting point after their first successful outing. Let players track an available hero on the map or inspect the expedition of an absent one.
+Moonlit Hollow favors stone, Glowcap Grotto favors lumber and Starfall Vault favors gold. The gate appears at a random edge location and closes after 110 seconds if ignored. Expeditions last 50 seconds before perks. Experience increases returns. A chance of finding a collectible displays a trophy in Westwatch. Arrival and departure happen at the arch. The middle of the trip is simulated.
 
-Retire the chieftain model's roaming role, introduction, name prompt, follow button and visitor title. Carry a returning player's chosen name and equipped look to their first recruit. Preserve every owned item in a shared wardrobe, including before recruitment. Reuse the outfit-compatible rig for the first prototype. Check every slot on alternate rigs before shipping them. Keep visitor appearances cosmetic and private names local.
-
-**Pass when** a new town has no chieftain, an old save can recruit exactly once without losing its look or Gold, and a hero can be followed at home or located on a trip. Keep heroes separate from the district workers assigned by `recruits.js`.
-
-### 2B · Send a party beyond the town
-
-**First outing — Lantern Hollow.** Tap a trail marker beyond the last houses. Pick one hero and up to two available adult residents. Preview the route, estimated return, possible finds and which work will slow down. A farmer can identify a rare bloom, while a miner can uncover a side chamber. Keep a hero-only route available when the town is short-handed.
-
-1. **Depart.** Wait for the current delivery to finish. The party meets at the trail marker and walks out together. Absent workers stop producing. Reserve their jobs and protect essential staffing so a town can always recover.
-2. **Explore.** Follow the party through a small animated cutaway, or stay in town. At a fork, choose the glowcap grove for garden discoveries or the sealed gallery for a relic. Preview each route before departure and set a default so the party can continue unattended. Show a distinct response to the party's skills in each room.
-3. **Return.** A party that retreats brings back its secured finds. On success, watch the group carry a chest home, unload and rejoin town life. A returning player can replay the highlights. Credit the haul even if the scene is skipped.
-
-| Find | How it changes Alderbrook |
-| --- | --- |
-| Guaranteed supplies | Grant a small amount of Gold or an existing district resource. Show any capacity limit before departure. |
-| Route discovery | Collect map fragments toward a guaranteed new chamber. A completed map gives the player another destination. |
-| Rare trophy | Place a glowcap lantern or an engraved arch in town. Convert repeats into progress toward an undiscovered design. |
-| Hero keepsake | Unlock a wearable badge or cloak through a named feat. Let the player see it on the next trip. |
-
-Start with one party and one short dungeon. Use the existing garden unlock for plantable rewards. Offer a display specimen before then. After testing replay value, extend the same system through Medieval catacombs, Industrial tunnels, a Modern underground station and a Space-era moon vault. Keep the old Forest Expedition entry retired and its saves separate.
-
-**Pass when** different party choices visibly change a run, a resident cannot work in two places, and reward totals survive a skipped return scene, reload and second tab. Compare earnings with the work forgone. Keep normal district production useful and every era reachable without a rare drop.
+Test additional dungeon interiors using the [Lantern Hollow scene](preview/lantern-hollow/index.html) as an art reference. Keep encounters autonomous. Check that reloads cannot duplicate rewards or put an explorer on duty at home.
 
 ### 2C · Let the town fend off monsters
 
-**First raid — The bell at Sunmeadow.** After Woodland Village, an occasional pack of mischievous monsters crosses the field boundary and heads for the harvest. The bell rings, farmers gather baskets, neighbours form a line and defenders drive the creatures back. Watch the pack retreat and the workers carry the harvest home. A hero at home adds their signature action. A hero underground stays underground.
+At irregular intervals, spirits approach Westwatch. Available soldiers and heroes respond on their own. The player may watch the clash. The journal names the wounded and fallen. A defeat costs up to 14 gold. Volunteers replace losses without a paid recovery or player command.
 
-Give the player one optional decision. **Protect the fields** keeps the harvest moving while the square quiets down. **Rally at the square** ends the attack sooner but briefly pauses the harvest. Villagers choose a safe default when left alone. A strong response earns a small trophy. A slow response ends with a short cleanup, followed by automatic recovery. Keep homes, people, existing stock and permanent progress safe.
-
-Schedule attacks only during active play with a quiet interval between them. Respect the two-event limit in `town-incidents.js`, defer during other emergencies, and reserve the slot across `town-event-cycle.js` and `simulation.js`. Pause in Design mode and during suspension. Never queue missed raids. Restore interrupted tasks at valid destinations without repeating a delivery or paying twice.
-
-**Pass when** an unattended town with every hero away can recover, a hero at home visibly helps, and a saved mid-raid town resumes once. Test a crowded layout, blocked route, concurrent shipment, departing party and reduced motion.
-
-**First playable expansion test.** Recruit the Guardian, send them and a farmer into Lantern Hollow, trigger a controlled Sunmeadow raid while they are away, then reload before the party returns. Verify the villagers resolve the attack, the farmer resumes one job, and the player can place one recovered trophy. Repeat with the Guardian at home to compare outcomes. Trial the [bundled hero, creature and dungeon models](src/assets/forest/ATTRIBUTION.md) for scale, motion and mobile cost before commissioning new art.
+Next, test raid frequency, the quiet interval after casualties, accessibility of the report and whether trained defenses stay useful at high levels. Try additional approaches to the town only after checking routes, sight lines and performance.
 
 ## 3 · Make returning worthwhile
 
@@ -113,7 +75,7 @@ For an expedition, persist a unique trip ID, party IDs, selected route, encounte
 
 Bundle Vite's local `dist` in a Capacitor prototype. Confirm the permanent package ID before Play setup. Test native save recovery, offline first launch, suspend, force-stop, updates, storage exhaustion, audio focus, back navigation, touch targets, orientation and WebGL context recovery. Profile Forest and a dense Space town on budget and midrange phones. Record cold start, frame times, memory, heat and battery over a sustained session. Start with a budget-device target of 30 FPS.
 
-**Pass when** a debug APK survives these checks on multiple phones. Run an ad-free, free internal playtest. Record first reveal, second voluntary commission, next-day return and reasons for leaving through observed play and follow-up. Resolve stalls before testing sales. Decide audience, account scope and data handling before adding SDKs.
+**Pass when** a debug APK survives these checks on multiple phones. Run an ad-free, free internal playtest. Record first reveal, first change of district focus, next-day return and reasons for leaving through observed play and follow-up. Resolve stalls before testing sales. Decide audience, account scope and data handling before adding SDKs.
 
 ## 5 · Sell a look the player can preview
 

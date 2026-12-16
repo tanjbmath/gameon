@@ -96,7 +96,7 @@ const tentPalettes = {
   nursery: ['#bfdc99','#b4dca9','#d1e5ad'],
 };
 
-export async function createSettlementView(container, state, village, {showPlayerAvatar=true,onWorldSound,onWorldSoundTrack,showReview=false,trafficPreview=null,keepFrame=false,cameraHeadroom=0,dressGround,groundReviewTint,settledSeason=false}={}) {
+export async function createSettlementView(container, state, village, {extension,showPlayerAvatar=true,onWorldSound,onWorldSoundTrack,showReview=false,trafficPreview=null,keepFrame=false,cameraHeadroom=0,dressGround,groundReviewTint,settledSeason=false}={}) {
   // keepFrame keeps the drawing buffer after a frame composites, which is what lets
   // a preview page read back the pixels it just drew. Off by default: the game
   // never reads its own frames.
@@ -162,7 +162,7 @@ export async function createSettlementView(container, state, village, {showPlaye
   scene.add(sun,sun.target,hemi);
   const water = addLandscape(scene,dressGround);
   const roads=installEraRoads(scene);
-  const decor = landscapeDecor();
+  const decor = landscapeDecor().filter(item=>!extension?.clear(item));
   const doorstepLanes=installLocalLaneVisual(scene,decor,elevation,roads);
 
   const names = new Set([
@@ -180,6 +180,7 @@ export async function createSettlementView(container, state, village, {showPlaye
   const flowersView=createFlowerWorld(scene,state,loader,elevation,()=>{dirty=true;shadowDirty=true;});
   const assets = Object.fromEntries(await Promise.all([...names].map(async name =>
     [name, prepareAsset(await loader.loadAsync(URLs[name]))])));
+  const renderExtension = await extension?.create({scene,assets,loader,walkingHeight});
   const laneScenery=new Map(), staticScenery=[], treeBatches=[];
   const seasonal=createSeasonalTreeMaterials();
   const spruceSnow=spruceSnowClock(), snowCaps=[];
@@ -2290,7 +2291,7 @@ export async function createSettlementView(container, state, village, {showPlaye
     hemi.intensity *= 1-Math.max(cold,frost)*.22;
     water.time.value = baseTime;
     water.light.value = .64 + daylight * .36;
-    const medievalDistricts = new Set(state.buildings.filter(eraModel).map(pose=>pose.sector));
+    const medievalDistricts = new Set(state.realm ? Object.keys(state.districts) : state.buildings.filter(eraModel).map(pose=>pose.sector));
     if (state.trade.cart) dressMedieval(carter,medievalDistricts);
     renderTrade(dt,seasonalView);
     renderCow(dt);
@@ -2334,9 +2335,11 @@ export async function createSettlementView(container, state, village, {showPlaye
     const effects = new Set();
     const indoors = new Map();
     for (const actor of people) {
-      const { person } = actor;
-      const { motion, tool, hidden, carry } = village.visual(person);
       actor.group.visible = false;
+      const travel = actor.person.away && extension?.traveller(actor.person.id);
+      if (actor.person.away && !travel) continue;
+      const person = travel ? {...actor.person,...travel} : actor.person;
+      const { motion, tool, hidden, carry } = travel || village.visual(person);
       if (hidden) {
         if (person.phase === 'standby') continue;
         indoors.set(person.placeId, (indoors.get(person.placeId) ?? 0) + 1);
@@ -2472,6 +2475,7 @@ export async function createSettlementView(container, state, village, {showPlaye
       shadowDirty = false;
       shadowsAt = baseTime;
     }
+    renderExtension?.(dt);
     renderer.render(scene,camera);
     blossomAudit.calls=renderer.info.render.calls;
     blossomAudit.triangles=renderer.info.render.triangles;

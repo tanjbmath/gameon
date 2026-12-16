@@ -2,17 +2,17 @@
 
 Repository: `tanjbmath/gameon`
 
-Develop the standalone game here. Read [the owner notes](PLAYSTORE_ROADMAP.md) and [phase plan](GAME_PLAN.md) before changing progression. The approved direction is quiz-free play. Treat proposed mechanics, prices and launch decisions as experiments. The imported version still contains the educational flow. Keep the source repository, deployments, credentials and player data isolated. Use a fresh guest profile or local emulators for testing.
+Develop the standalone game here. Read [the owner notes](PLAYSTORE_ROADMAP.md) and [phase plan](GAME_PLAN.md) before changing progression. The approved direction is quiz-free play. Treat proposed mechanics, prices and launch decisions as experiments. The default town uses realm-main.js. The imported educational flow is isolated at /?classic and on existing profile links. Older sections about manual commissions, placement, lessons, chieftains and Design mode apply only to that imported flow. Keep the source repository, deployments, credentials and player data isolated. Use a fresh guest profile or local emulators for testing.
 
 Forest Expedition is retired: do not link to it from player-facing screens, build its playable entry, or resume its development without explicit approval. Keep the former URL as a redirect to Alderbrook, preserve legacy browser saves in their separate namespace, and retain shared assets and MiniSTEP content. The Forest Epoch within Alderbrook remains active.
 
 ## 1. Game Identity and Core Loop
 
 - Alderbrook is a solo-first 3D idle civilisation builder for Google Play. Keep it family-friendly and confirm the intended age groups before release.
-- The player manages a living civilisation. Recruitable heroes replace the roaming chieftain. Preserve existing names and wardrobe ownership when migrating saves. The imported build still uses the chieftain until this phase ships.
+- The player manages a living civilisation. Recruitable heroes replace the roaming chieftain. Preserve existing names and wardrobe ownership when migrating saves. Only classic mode uses the chieftain.
 - Players can dispatch heroes and residents to explore dungeons for loot. Keep party assignments exclusive and credit each return once. Townspeople must be able to repel occasional monster attacks autonomously, including when all heroes are away. Follow the adventure phases in GAME_PLAN.md. Keep gameplay power and random rewards out of paid offers.
-- Core loop: follow a worker → see resources arrive → choose a district project → watch construction → discover the result → personalise the town → open the next era.
-- **Governing experience: easy to play, fascinating to watch.** The primary attraction is watching a vibrant autonomous civilisation and its citizens performing varied, purposeful actions. The next major attraction is watching distinctive buildings take shape and discovering completed developments. District commissions unlock upgrades. Simple taps and minimalistic KayKit-style buttons make interaction accessible to children.
+- The player adjusts district funding, recruits heroes, picks research and chooses explorers. Citizens choose work, build and replace sites, gain levels and defend Westwatch automatically.
+- **Governing experience: easy to play, fascinating to watch.** The primary attraction is watching a vibrant autonomous civilisation and its citizens performing varied, purposeful actions. The next major attraction is watching distinctive buildings take shape and discovering completed developments. Funded districts develop automatically. Simple taps and minimalistic KayKit-style buttons make interaction accessible to children.
 - Prioritise (1) living citizens and observable behaviours, (2) distinctive architecture and satisfying construction, (3) easy, forgiving interaction, (4) surprise discoveries, and (5) a clean visual interface. Ease of play and interface clarity are non-negotiable throughout, not features to defer. Do not prioritise extra sectors, epochs, economy complexity or multiplayer over a compelling living world.
 - Rich in possibilities, simple in execution. Do not turn the game into a dashboard or a tapping marathon.
 - Keep every era attainable through solo play without sign-in, purchases or external lessons.

@@ -4,6 +4,12 @@ const workerModel = 'medieval/citizens/village-worker';
 const beardModel = 'medieval/citizens/bearded-head';
 
 const looks = {
+  Lumberjack: { dye:'#c4513e', beard:true, hat:'lumberjack', apron:'#714731' },
+  Miner: { dye:'#385264', hat:'miner', apron:'#8e6841' },
+  Teacher: { dye:'#404c89', body:'keeper', hat:'teacher', mantle:'#d99445' },
+  Gardener: { dye:'#528f51', hat:'gardener', apron:'#dcb57b' },
+  Healer: { dye:'#398482', body:'keeper', hat:'healer', mantle:'#f9eed2' },
+  Entertainer: { dye:'#8c47a0', body:'keeper', hat:'entertainer', mantle:'#f7bc5e' },
   farmer: { dye:'#78964f', hat:'straw', apron:'#a78352' },
   blacksmith: { dye:'#806055', beard:true, apron:'#634437', leather:true },
   merchant: { dye:'#ad6245', hat:'beret', mantle:'#dfb26c' },
@@ -14,6 +20,7 @@ const looks = {
 
 export function medievalCitizenLook(person) {
   if (person.source === 'goldStore') return null;
+  if (Object.hasOwn(looks,person.profession)) return person.profession;
   if (person.role === 'farm') return 'farmer';
   if (person.role === 'staff' && person.sector === 'industry') return 'blacksmith';
   if (person.role === 'trade' || (person.role === 'staff' && person.sector === 'commerce')) return 'merchant';
@@ -54,7 +61,7 @@ function mesh(geometry,color) {
   return node;
 }
 
-function hatOn(rig, kind, headTop, x, z) {
+function hatOn(rig, kind, headTop, x, z, accessory) {
   const hat = new THREE.Group();
   const add = (geometry,color,y,dx=0) => {
     const part = mesh(geometry,color);
@@ -63,7 +70,9 @@ function hatOn(rig, kind, headTop, x, z) {
     return part;
   };
   const cylinder = (top,bottom,height,color,y) => add(new THREE.CylinderGeometry(top,bottom,height,14),color,y);
-  if (kind === 'straw') {
+  if (accessory) {
+    hat.add(accessory.scene.clone(true));
+  } else if (kind === 'straw') {
     cylinder(.495,.522,.062,'#d7ad56',-.108);
     cylinder(.237,.316,.209,'#e5c16d',.009);
     cylinder(.313,.327,.035,'#8c5438',-.078);
@@ -202,7 +211,7 @@ export function createMedievalWardrobe(assets, extras, wantExtra) {
     for (const node of originalMeshes) node.visible = false;
     if (look.hat && headBounds) {
       const center = headBounds.getCenter(new THREE.Vector3());
-      parts.push(hatOn(rig,look.hat,headBounds.max.y,center.x,center.z));
+      parts.push(hatOn(rig,look.hat,headBounds.max.y,center.x,center.z,assets['hat-'+look.hat]));
     }
     parts.push(...addWorkwear(rig,parent,look));
     actor.outfit = {parts,active:true};

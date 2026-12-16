@@ -189,9 +189,9 @@ export function createCitizens(state, random = Math.random) {
   welcomeTownshipCitizens();
   welcomeRecruits();
   const activeProject = person => {
-    const available = state.jobs.filter(job => !people.some(other => other !== person && other.projectId === job.id));
+    const available = state.jobs.filter(job => !people.some(other => other !== person && !other.away && other.projectId === job.id));
     const principal = people.find(other => other.id === 'ash');
-    return available[person.depot && !principal.projectId ? 1 : 0];
+    return available[person.depot && !principal.away && !principal.projectId ? 1 : 0];
   };
 
   function snapshot() {
@@ -953,6 +953,14 @@ export function createCitizens(state, random = Math.random) {
     const chance = -Math.expm1(-illnessRate * dt);
     const usedSeats = new Set(people.map(person=>person.careSlot));
     for (const person of people) {
+      if (person.away) {
+        // Release the job and the corresponding carry/prepare phase together.
+        if (person.projectId) {
+          finish(person);
+          if (person.depot) { person.placeId=person.depot; phase(person,'return'); }
+        }
+        continue;
+      }
       if (patientPhases.has(person.phase)) {
         stepPatient(person,dt,restSeconds);
         continue;
@@ -973,7 +981,7 @@ export function createCitizens(state, random = Math.random) {
       }
       stepPerson(person,dt);
     }
-    state.trade.staffed = people.some(person => person.role === 'trade' && !patientPhases.has(person.phase));
+    state.trade.staffed = people.some(person => !person.away && person.role === 'trade' && !patientPhases.has(person.phase));
   }
   function rebuild(movedId) {
     nav = makeNavigation(occupied(state),state.ownedPlots);

@@ -1,0 +1,377 @@
+import {sectors, buildings, buildingFinishes} from './definitions.js';
+import {createCitizens} from './citizens.js';
+import {recruitSite, recruitSpecs} from './recruits.js';
+import {newSettlement, decodeSettlement, stepSettlement, developmentOptions, nextConversion, storageBlockReason} from './simulation.js';
+import {clearTownTreesAt} from './town-trees.js';
+import {placementProblem} from './layout.js';
+
+export const resources = ['lumber','gold','stone'];
+export const districts = {...sectors, watch:{name:'Westwatch',short:'Soldiers',icon:'shield',badge:[-39,0]}};
+const keys = Object.keys(districts);
+const goods = (lumber,gold,stone) => ({lumber,gold,stone});
+export const heroes = {
+  vale:{name:'Vale',role:'Trail scout',model:'hero',power:4,guard:2,perk:'Brings back 50% more dungeon loot',cost:goods(24,40,12)},
+  orla:{name:'Orla',role:'Warden',model:'guardian',power:6,guard:6,perk:'Halves the risk of casualties on patrol',cost:goods(28,55,30)},
+  rune:{name:'Rune',role:'Star mage',model:'keeper',power:8,guard:3,perk:'Shortens expeditions by 15 seconds',cost:goods(35,65,22)},
+};
+export const studies = {
+  forestry:{name:'Woodland lore',perk:'30% more lumber and stone',cost:goods(30,25,15),duration:45},
+  joinery:{name:'Timber framing',perk:'25% shorter construction times',cost:goods(55,40,30),duration:70},
+  care:{name:'Field medicine',perk:'Halves recovery time and risk of death',cost:goods(40,70,50),duration:90},
+  markets:{name:'Caravan routes',perk:'40% more gold from daily work',cost:goods(72,80,60),duration:105},
+};
+export const gates = [
+  {name:'Moonlit Hollow',x:0,z:-51,bonus:'stone',relic:'Sky prism'},
+  {name:'Glowcap Grotto',x:0,z:50,bonus:'lumber',relic:'Glowcap lantern'},
+  {name:'Starfall Vault',x:57,z:0,bonus:'gold',relic:'Star vault'},
+];
+const roles = {chop:'Lumberjack',mine:'Miner',farm:'Farmer',home:'Housekeeper',play:'Entertainer',
+  study:'Teacher',trade:'Merchant',tend:'Gardener',builder:'Builder',healer:'Healer',story:'Storyteller',joiner:'Carpenter'};
+const names = ['Finch','Dell','Brook','Jay','Basil','Ember','Pearl','Oak','Holly','Dawn','Rowan','Sol','Alder','Sky','Aspen','Clay'];
+const pick = (list,rng) => list[Math.floor(rng()*list.length)];
+function choose(list,weight,rng) {
+  let n = list.reduce((sum,id)=>sum+weight(id),0)*rng();
+  return list.find(id=>(n-=weight(id))<0);
+}
+function record(s,title,text,location) {
+  s.realm.log.unshift({time:Math.floor(s.time),title,text,location});
+  s.realm.log.length=Math.min(s.realm.log.length,60);
+}
+function resident(name,role,sector) {
+  return {name,role,sector,level:1,xp:0,rest:0};
+}
+function enlist(s) {
+  const r=s.realm, i=r.serial++;
+  const name=names[i%names.length]+(i>=names.length?' '+(1+Math.floor(i/names.length)):'');
+  r.people['watch-'+i]=resident(name,'Soldier','watch');
+  return name;
+}
+export function newRealm(rng=Math.random) {
+  const s=newSettlement();
+  Object.assign(s,goods(80,100,55));
+  s.ownedPlots.push('bridgewood');
+  s.realm={version:1,serial:0,people:{},log:[],fallen:[],relics:{},known:[],study:null,
+    budgets:Object.fromEntries(keys.map(id=>[id,{weight:id==='industry'?30:id==='watch'?20:10,stock:goods(0,0,0)}])),
+    watch:1,training:null,gate:null,raid:null,trip:null,nextGate:18+rng()*15,nextRaid:65+rng()*42,
+    nextArrival:32,nextBuild:6,nextIncome:1};
+  enlist(s);
+  enlist(s);
+  record(s,'A new summer','Set priorities in Districts or watch the town grow.',[0,0]);
+  return s;
+}
+
+const validNumber = x=>Number.isFinite(x) && x>=0;
+const validGoods = obj=>resources.every(k=>validNumber(obj?.[k]));
+const validLevel = x=>Number.isSafeInteger(x)&&x>=1;
+const validGate = i=>Number.isInteger(i)&&!!gates[i];
+const validLog = event=>event && typeof event.title==='string' && typeof event.text==='string'
+  && Array.isArray(event.location) && event.location.length===2 && event.location.every(Number.isFinite);
+const validPerson = p=>p && Object.hasOwn(districts,p.sector) && typeof p.name==='string' && typeof p.role==='string'
+  && validLevel(p.level) && validNumber(p.rest) && validNumber(p.xp);
+export function decodeRealm(raw) {
+  if (raw===null) return newRealm();
+  const s=decodeSettlement(raw),r=s.realm;
+  const present=id=>typeof id==='string' && Object.hasOwn(r.people,id);
+  const validBudget=b=>validGoods(b?.stock)&&validNumber(b.weight)&&b.weight<=100;
+  if (r?.version!==1 || !validGoods(s) || !keys.every(k=>validBudget(r.budgets[k]))
+      || ![r.serial,r.nextArrival,r.nextBuild,r.nextIncome,r.nextGate,r.nextRaid].every(validNumber)
+      || !validLevel(r.watch) || !Number.isSafeInteger(r.serial)
+      || ![r.log,r.fallen,r.known].every(Array.isArray) || !r.known.every(k=>Object.hasOwn(studies,k))
+      || !r.log.length || !r.log.every(validLog) || (r.report && !validLog(r.report))
+      || !r.relics || !Object.values(r.relics).every(validLevel)
+      || !r.people || Array.isArray(r.people) || !Object.values(r.people).every(validPerson)
+      || (r.study && (!Object.hasOwn(studies,r.study.id)||!validNumber(r.study.left)))
+      || (r.training && !validNumber(r.training.left)) || (r.gate && (!validGate(r.gate.index)||!validNumber(r.gate.until)))
+      || (r.trip && (r.gate||!validGate(r.trip.index)||!validNumber(r.trip.start)||!validNumber(r.trip.end)
+        || !Array.isArray(r.trip.ids)||!r.trip.ids.length||r.trip.ids.length>3||new Set(r.trip.ids).size!==r.trip.ids.length
+        || !r.trip.ids.every(present)))
+      || (r.raid && (!validNumber(r.raid.start)||!validLevel(r.raid.count)||!Array.isArray(r.raid.ids)
+        || (!r.raid.resolved && !r.raid.ids.every(id=>present(id)&&!r.trip?.ids.includes(id)))))) throw Error('Invalid town save');
+  return s;
+}
+export function canPay(stock,cost) {
+  return resources.every(k=>stock[k]>=cost[k]);
+}
+function pay(stock,cost) {
+  if (!canPay(stock,cost)) return false;
+  for (const k of resources) stock[k]-=cost[k];
+  return true;
+}
+export function hire(s,id) {
+  if (!Object.hasOwn(heroes,id) || s.realm.people[id] || !pay(s,heroes[id].cost)) return false;
+  const h=heroes[id];
+  s.realm.people[id]=resident(h.name,h.role,'watch');
+  record(s,'Hero recruited',h.name+' joined Westwatch as a '+h.role.toLowerCase()+'.',districts.watch.badge);
+  return true;
+}
+export function research(s,id) {
+  const r=s.realm;
+  if (!Object.hasOwn(studies,id)||r.study||r.known.includes(id)||!pay(s,studies[id].cost)) return false;
+  r.study={id,left:studies[id].duration};
+  record(s,'Owlcrest','The scholars began work on '+studies[id].name+'.',sectors.education.badge);
+  return true;
+}
+export function status(s,id) {
+  const r=s.realm;
+  if (r.trip?.ids.includes(id)) return 'Exploring';
+  if (r.people[id].rest>s.time) return 'Recovering';
+  if (r.raid?.ids.includes(id)) return r.raid.resolved?'Returning':'Defending';
+  return '';
+}
+export function stats(s,id) {
+  const p=s.realm.people[id], h=heroes[id];
+  return {power:(h?.power??(p.sector==='watch'?3:1))+p.level-1,guard:(h?.guard??2)+Math.floor((p.level-1)/2)};
+}
+function learn(p,xp) {
+  p.xp+=xp;
+  while(p.xp>=p.level*60) {
+    p.xp-=p.level*60;
+    p.level++;
+  }
+}
+export function depart(s,ids) {
+  const r=s.realm;
+  if (!r.gate || r.trip || !ids.length || ids.length>3 || new Set(ids).size!==ids.length ||
+      ids.some(id=>!Object.hasOwn(r.people,id)||status(s,id))) return false;
+  r.trip={index:r.gate.index,ids:[...ids],start:s.time,end:s.time+50-(ids.includes('rune')?15:0)};
+  const g=gates[r.gate.index];
+  record(s,g.name,ids.map(id=>r.people[id].name).join(', ')+' set out to explore.',[g.x,g.z]);
+  r.gate=null;
+  return true;
+}
+function returnParty(s,rng) {
+  const r=s.realm,{ids,index}=r.trip, g=gates[index];
+  const bonus=ids.reduce((n,id)=>n+r.people[id].level,0);
+  const gains=resources.map(k=>{
+    const amount=Math.floor((7+3*bonus+rng()*20+(g.bonus===k?30:0))*(ids.includes('vale')?1.5:1));
+    s[k]+=amount;
+    return amount+' '+k;
+  });
+  if(rng()<.2+ids.length*.12) {
+    gains.push(g.relic);
+    r.relics[g.relic]=(r.relics[g.relic]??0)+1;
+  }
+  for (const id of ids) learn(r.people[id],48);
+  r.trip=null;
+  r.nextGate=s.time+35+rng()*60;
+  record(s,'Back from '+g.name,ids.map(id=>r.people[id].name).join(', ')+' returned with '+gains.join(', ')+'.',districts.watch.badge);
+}
+
+export const clashAt=10, outcomeAt=22, homeAt=32;
+function invasion(s,rng) {
+  const r=s.realm;
+  const ids=Object.keys(r.people).filter(id=>r.people[id].sector==='watch'&&!status(s,id));
+  const count=2+Math.floor(rng()*3)+Math.min(3,Math.floor(r.watch/2));
+  r.raid={start:s.time,count,ids,resolved:false};
+  record(s,'Monsters at the bridge',count+' hollow spirits are approaching. '+ids.length+' defenders answered the call.',[-40,0]);
+}
+function outcome(s,rng) {
+  const r=s.realm, a=r.raid;
+  const strength=a.ids.reduce((sum,id)=>sum+stats(s,id).power,0)+r.watch;
+  const held=a.ids.length>0 && strength+rng()*4>=a.count*2.6;
+  const lost=[],hurt=[];
+  for(const id of a.ids) {
+    const p=r.people[id];
+    const risk=(held ? .26 : .65)*(a.ids.includes('orla') ? .5 : 1)*2/stats(s,id).guard;
+    const roll=rng();
+    if(!heroes[id] && roll<risk*(r.known.includes('care') ? .14 : .28)) {
+      lost.push(p.name);
+      r.fallen.push({name:p.name,level:p.level,time:s.time});
+      delete r.people[id];
+    } else {
+      learn(p,40);
+      if(roll<risk) {
+        p.rest=s.time+(r.known.includes('care')?30:60);
+        hurt.push(p.name);
+      }
+    }
+  }
+  a.resolved=true;
+  const loss=held?0:Math.min(14,Math.floor(s.gold));
+  s.gold-=loss;
+  record(s,held?'Westwatch held':'The bridge fell',
+    (lost.length?'Fallen — '+lost.join(', ')+'. ':'No deaths. ')+(hurt.length?'Wounded — '+hurt.join(', ')+'.':'No injuries.')+(loss?' Lost '+loss+' gold.':''),[-39,0]);
+  r.report=r.log[0];
+}
+function events(s,rng) {
+  const r=s.realm;
+  if(r.trip && s.time>=r.trip.end) returnParty(s,rng);
+  if(r.gate && s.time>=r.gate.until) {
+    r.gate=null;
+    r.nextGate=s.time+30+rng()*45;
+  }
+  if(!r.gate&&!r.trip&&s.time>=r.nextGate) {
+    const g=pick(gates,rng);
+    r.gate={index:gates.indexOf(g),until:s.time+110};
+    record(s,'Dungeon discovered',g.name+' opened at the edge of town.',[g.x,g.z]);
+  }
+  if(!r.raid&&!s.incidents?.active&&s.time>=r.nextRaid) invasion(s,rng);
+  if(r.raid) {
+    const elapsed=s.time-r.raid.start;
+    if(!r.raid.resolved&&elapsed>=outcomeAt) outcome(s,rng);
+    if(elapsed>=homeAt) {
+      r.raid=null;
+      r.nextRaid=s.time+95+rng()*140;
+    }
+  }
+}
+
+export function share(s,id) {
+  const b=s.realm.budgets;
+  return b[id].weight/(keys.reduce((v,k)=>v+b[k].weight,0)||1);
+}
+export function level(s,id) {
+  return id==='watch'?s.realm.watch:s.districts[id].level;
+}
+export function projectCost(s,id) {
+  const n=level(s,id);
+  return goods(5+n*2,3+n,3+n);
+}
+function income(s) {
+  const r=s.realm;
+  const production=goods(1,1,1);
+  for (const [id,p] of Object.entries(r.people)) {
+    if (status(s,id)) continue;
+    learn(p,1);
+    if(p.sector==='watch') continue;
+    const k=p.role==='Lumberjack'?'lumber':p.role==='Miner'?'stone':
+      ({industry:'stone',residential:'lumber',environment:'lumber',agriculture:'lumber',healthcare:'stone'})[p.sector]??'gold';
+    production[k]+=(p.role==='Miner'?1.6:1)*(1+.06*(p.level-1)+.04*(level(s,p.sector)-1));
+  }
+  if(r.known.includes('forestry')) {
+    production.lumber*=1.3;
+    production.stone*=1.3;
+  }
+  if(r.known.includes('markets')) production.gold*=1.4;
+  const active=keys.filter(id=>r.budgets[id].weight>0);
+  for(const k of resources) {
+    s[k]+=production[k]*(active.length ? .25 : 1);
+    for(const id of active) r.budgets[id].stock[k]+=production[k]*.75*share(s,id);
+  }
+}
+
+// Only reuse a plot after the normal placement search, including reserves, fails.
+// Leave the original in place unless a legal replacement has been found.
+export function planSite(s,id,rng=Math.random) {
+  const conversion=nextConversion(s,id);
+  if(conversion) {
+    const [p,era]=conversion;
+    return {pose:{...p,era,level:p.level+1},upgrade:true};
+  }
+  const options=developmentOptions(s,id);
+  if(options.length) return {pose:pick(options,rng),upgrade:false};
+  const candidates=s.buildings.filter(p=>p.sector===id&&p.id.startsWith('building-')&&!storageBlockReason(s,p.id))
+    .sort((a,b)=>a.level-b.level);
+  for (const old of candidates) {
+    const others=s.buildings.filter(p=>p!==old).concat(s.jobs.filter(j=>!j.upgrade).map(j=>j.pose));
+    const kinds=sectors[id].developments.filter(k=>!s.buildings.some(p=>p.sector===id&&p.kind===k));
+    for(const kind of [...kinds,old.kind]) {
+      const pose={...old,kind,id:'building-'+s.nextId,level:old.level+1,finish:((old.finish??0)+1)%buildingFinishes.length};
+      if(kind!==old.kind) delete pose.era;
+      if(!placementProblem(pose,others,s.ownedPlots,s.reserveTiers)) return {pose,upgrade:false,demolish:old};
+    }
+  }
+  return null;
+}
+
+export function townLife(s,rng=Math.random) {
+  const village=createCitizens(s,rng),r=s.realm;
+  function register() {
+    for(const p of village.people) {
+      const role=p.recruitSite?recruitSpecs[p.sector].occupation:roles[p.role];
+      r.people[p.id]??=resident(p.name,role,p.sector);
+      p.profession=role;
+      p.away=!!status(s,p.id);
+    }
+  }
+  register();
+
+  function arrive() {
+    const soldiers=Object.values(r.people).filter(p=>p.role==='Soldier').length;
+    const openings=keys.filter(id=>id==='watch'?soldiers<Math.min(9,r.watch+2):recruitSite(s,id));
+    const id=soldiers<2?'watch':choose(openings,k=>r.budgets[k].weight,rng);
+    if(!id)return;
+    let name,job;
+    if(id==='watch') {
+      name=enlist(s);
+      job='Soldier';
+    } else {
+      s.recruits[id]=recruitSite(s,id).id;
+      village.rebuild();
+      register();
+      name=recruitSpecs[id].name;
+      job=recruitSpecs[id].occupation;
+    }
+    record(s,'A new face',name+' became a '+job.toLowerCase()+' in '+districts[id].name+'.',districts[id].badge);
+  }
+
+  function build() {
+    const ready=keys.filter(id=>r.budgets[id].weight>0 && canPay(r.budgets[id].stock,projectCost(s,id)) &&
+      (id==='watch'?!r.training:!s.jobs.some(j=>j.pose.sector===id)));
+    const id=choose(ready,k=>r.budgets[k].weight,rng);
+    if(!id)return;
+    const duration=(21+Math.min(30,level(s,id)*2))*(r.known.includes('joinery') ? .75 : 1);
+    if(id==='watch') {
+      pay(r.budgets[id].stock,projectCost(s,id));
+      r.training={left:duration,duration};
+      record(s,'Westwatch','The company began training for rank '+(r.watch+1)+'.',districts.watch.badge);
+      return;
+    }
+    const site=planSite(s,id,rng);
+    if(!site)return;
+    const {pose,upgrade,demolish}=site;
+    pay(r.budgets[id].stock,projectCost(s,id));
+    if(demolish) s.buildings.splice(s.buildings.indexOf(demolish),1);
+    if(pose.reserve>(s.reserveTiers[id]??0)) s.reserveTiers[id]=pose.reserve;
+    clearTownTreesAt(s,pose);
+    s.jobs.push({id:'project-'+s.nextId++,pose,upgrade,elapsed:0,duration});
+    village.rebuild();
+    const verb=demolish?'Crews cleared '+buildings[demolish.kind].name+' to rebuild ':upgrade?'Renovating ':'Building ';
+    record(s,districts[id].name,verb+buildings[pose.kind].name+'.',[pose.x,pose.z]);
+  }
+
+  function step(dt) {
+    for(const d of Object.values(s.districts)) d.activity=100;
+    for(const p of village.people) {
+      p.away=!!status(s,p.id);
+    }
+    const completed=stepSettlement(s,dt);
+    if(completed.length) {
+      village.rebuild();
+      register();
+      for(const {pose} of completed) record(s,'Building complete',buildings[pose.kind].name+' opened in '+districts[pose.sector].name+'.',[pose.x,pose.z]);
+    }
+    village.step(dt);
+    events(s,rng);
+    if(r.study) {
+      const scholar=village.people.some(p=>p.sector==='education'&&!p.away);
+      r.study.left-=dt*(scholar?1:.5);
+      if(r.study.left<=0) {
+        const {id}=r.study;
+        r.known.push(id);
+        r.study=null;
+        record(s,'Research complete',studies[id].name+' · '+studies[id].perk+'.',sectors.education.badge);
+      }
+    }
+    if(r.training && (r.training.left-=dt)<=0) {
+      r.watch++;
+      r.training=null;
+      record(s,'Westwatch','Training complete. The watch reached rank '+r.watch+'.',districts.watch.badge);
+    }
+    if(s.time>=r.nextIncome) {
+      r.nextIncome++;
+      income(s);
+    }
+    if(s.time>=r.nextBuild) {
+      r.nextBuild=s.time+6+rng()*5;
+      const crew=village.people.filter(p=>p.role==='builder'&&!p.away);
+      if(s.jobs.length<Math.min(3,crew.length)) build();
+    }
+    if(s.time>=r.nextArrival) {
+      arrive();
+      r.nextArrival=s.time+25+35*rng();
+    }
+    return completed;
+  }
+  return {village,step};
+}

@@ -1,20 +1,31 @@
-# GameOn · Lumvee: Epochs
+# GameOn · Alderbrook
 
-This standalone fork is turning Alderbrook into a cozy, solo-first town builder for Google Play. The plan replaces the chieftain with recruitable heroes who can lead residents into dungeons or stay home to help villagers repel monsters. See the [game and monetization plan](GAME_PLAN.md) and [original owner notes](PLAYSTORE_ROADMAP.md). The imported browser game still uses MiniSTEP for district upgrades. The adventure features, Android packaging and real-money purchases are planned.
+Open `/` for a single-player 3D town that grows on its own. Start with the [development commands](#develop), [game and monetization plan](GAME_PLAN.md) or [owner notes](PLAYSTORE_ROADMAP.md). The main town is playable in a browser. Android packaging and real-money purchases remain planned.
+
+## Play the autonomous town
+
+- **Districts** divides 75% of new work income between nine districts. Drag a slider to change a district’s relative share of lumber, gold and stone. Zero stops new projects there. With all sliders at zero, the treasury keeps everything. Tap the name to visit.
+- **Heroes** shows Vale, Orla and Rune with stats, perks and hiring costs. Hired heroes defend Westwatch when home.
+- **Research** starts a timed project at Owlcrest. You can also tap a Knowledge building. The treasury pays once when work starts.
+- **People** lets you watch workers and see every resident’s job and level. New arrivals take open jobs as the town grows. Crews choose sites and replace nonessential buildings when development options run out.
+- **Dungeons** appear along the map edges. Select the arch or purple alert and send one to three available people. Travelers leave their jobs until they return. A hero is optional.
+- **Journal** records construction, loot and battle reports. Soldiers and heroes respond automatically. Injuries heal over time. Fallen soldiers are remembered by name and new volunteers can take their places.
+
+Drag to move the camera, pinch or scroll to zoom and use the town emblem to return home. Pause or cycle through 1×, 2× and 4×. The game runs while visible and saves locally under `gameon:alderbrook:1`. The imported game remains available at `/?classic` and on existing profile links. Its saves are separate. See the [profession model credits](src/assets/professions/ATTRIBUTION.md).
 
 ## Lantern Hollow adventure preview
 
 Run the development server below and open `/preview/lantern-hollow/`. Choose a Scout, Guardian or Keeper, then send your hero and a farmer to one of two routes. Explore the Star Vault, rally Sunmeadow's residents against a skeleton raid, and see the party's reward. The villagers respond on their own after 15 seconds. Replay to see the other trophy.
 
-This is an isolated art and interaction prototype with scripted encounters. Choices last for one run. Production towns still use the original avatar and receive no rewards from the preview. See the [model inventory and credits](src/assets/lantern-hollow/ATTRIBUTION.md).
+This is an isolated art and interaction prototype with scripted encounters. Choices last for one run. The preview has no effect on your saved town. See the [model inventory and credits](src/assets/lantern-hollow/ATTRIBUTION.md).
 
 ## Imported game at 821a736
 
 Alderbrook is a 3D educational civilisation simulator set in the Forest Epoch. Watch citizens cut timber, mine stone, farm, carry goods, go indoors, rest and play. Tap a district occasionally to give it energy. Alderbrook has eight districts. Timberworks is industry, Hearthside is residential, Sunmeadow is agriculture, Lantern Green is recreation, Owlcrest is education and research, Coppercross is commerce, Fernbank is environmental stewardship, and Willowrest is healthcare. Research helps industry, trade supports recreation, and stewardship supports farms.
 
-## Play
+## Play the imported version
 
-Run the local development server below and open the root page as a guest in a fresh browser profile. Drag the scenery to pan. Scroll or pinch to zoom, and shift-drag, right-drag or twist with two fingers to orbit. Open Districts to jump to any area. Tap its icon to see its name, resources and next challenge. On touchscreens, a small gold dot marks a ready challenge. Tap a citizen to read their current task and follow them up close. Close their card to return to the previous view, or drag the scenery to take over from the follow camera.
+Run the local development server below and open `/?classic` as a guest in a fresh browser profile. Drag the scenery to pan. Scroll or pinch to zoom, and shift-drag, right-drag or twist with two fingers to orbit. Open Districts to jump to any area. Tap its icon to see its name, resources and next challenge. On touchscreens, a small gold dot marks a ready challenge. Tap a citizen to read their current task and follow them up close. Close their card to return to the previous view, or drag the scenery to take over from the follow camera.
 
 The installed web app has an original roof-and-sprout emblem, including a maskable Android launcher icon. The map entry screen uses an original storybook illustration of Alderbrook, with portrait and landscape crops and no extra 3D downloads. Its loading cue respects reduced motion and the screen clears when the finished map is ready. The native icon embedded in a separately built Android APK is not updated by the website.
 

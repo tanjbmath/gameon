@@ -70,7 +70,7 @@ export function advanceTownEventCycle(state,random=Math.random){
     inviteTownMoment(state,'fiddler',moment.startedAt);
   const cycle=state.townEventCycle;
   if(!cycle){
-    if(!state.lessons.length||!Object.values(state.districts).some(d=>d.level>1))return;
+    if((!state.realm&&!state.lessons.length)||!Object.values(state.districts).some(d=>d.level>1))return;
     const seed=Math.floor(random()*2**32)>>>0;
     state.townEventCycle={seed,serial:0,nextAt:state.time+delay(seed,0,first)};
     return;
