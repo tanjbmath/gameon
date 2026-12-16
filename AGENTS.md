@@ -55,6 +55,14 @@ Forest Expedition is retired: do not link to it from player-facing screens, buil
 - Store approved assets in the appropriate repository directories.
 - Do not hotlink external asset files for essential gameplay.
 
+### Offline image-to-3D with TripoSR
+
+[TripoSR](https://github.com/VAST-AI-Research/TripoSR) (MIT-licensed code and weights) is approved as an offline authoring tool for original GameOn props, monsters, and rigid model parts. It can run on CPU or GPU; no hosted GPU credits are needed when run locally. Keep KayKit as the visual baseline. Use a clean, rights-cleared image or a render of an existing GameOn asset. Do not upload private or unreleased project art to a hosted generator without approval.
+
+- Use the generated mesh as a draft, not a drop-in replacement. Inspect the back and underside, simplify it, set the correct scale and origin, and export a self-contained GLB with shared or baked materials. Keep model weights and the generator out of the shipped game and do not add a runtime dependency or API call.
+- Preserve original source files, stable asset IDs, rig and attachment names, pivots, animation clips, colliders, and emissive layers wherever they matter. Reconstruct only a rigid part when animating the original model depends on separate limbs or joints. Do not swap an animated model for an unrigged mesh.
+- Log the source image, model version, license, triangle count and file size in the asset manifest. Compare before and after in the actual scene at town zoom (and test the motion if animated). Prefer the original if reconstruction reduces clarity, animation quality or mobile performance. Keep experiments separate and get visual approval before merging or deploying.
+
 ## 4. Visual Quality and Performance
 
 - Wardrobe additions should offer clearly different, readable silhouettes and item types, not mainly palette swaps. Original playful models are welcome when they fit the citizen rig, move correctly, have accurate store renders, and stay lightweight. Keep existing unlocked wardrobe items and cosmetics purely cosmetic.
