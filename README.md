@@ -1,10 +1,14 @@
-# Lumvee: Epochs
+# GameOn · Lumvee: Epochs
+
+This standalone fork is turning Alderbrook into a cozy, solo-first town builder for Google Play. See the [game and monetization plan](GAME_PLAN.md) and [original owner notes](PLAYSTORE_ROADMAP.md). The imported browser game still uses MiniSTEP for district upgrades. Android packaging and real-money purchases are planned.
+
+## Imported game at 821a736
 
 Alderbrook is a 3D educational civilisation simulator set in the Forest Epoch. Watch citizens cut timber, mine stone, farm, carry goods, go indoors, rest and play. Tap a district occasionally to give it energy. Alderbrook has eight districts. Timberworks is industry, Hearthside is residential, Sunmeadow is agriculture, Lantern Green is recreation, Owlcrest is education and research, Coppercross is commerce, Fernbank is environmental stewardship, and Willowrest is healthcare. Research helps industry, trade supports recreation, and stewardship supports farms.
 
 ## Play
 
-Open [Lumvee: Epochs on GitHub Pages](https://tanjbmath.github.io/lumvee2/). Drag the scenery to pan. Scroll or pinch to zoom, and shift-drag, right-drag or twist with two fingers to orbit. Open Districts to jump to any area. Tap its icon to see its name, resources and next challenge. On touchscreens, a small gold dot marks a ready challenge. Tap a citizen to read their current task and follow them up close. Close their card to return to the previous view, or drag the scenery to take over from the follow camera.
+Run the local development server below and open the root page as a guest in a fresh browser profile. Drag the scenery to pan. Scroll or pinch to zoom, and shift-drag, right-drag or twist with two fingers to orbit. Open Districts to jump to any area. Tap its icon to see its name, resources and next challenge. On touchscreens, a small gold dot marks a ready challenge. Tap a citizen to read their current task and follow them up close. Close their card to return to the previous view, or drag the scenery to take over from the follow camera.
 
 The installed web app has an original roof-and-sprout emblem, including a maskable Android launcher icon. The map entry screen uses an original storybook illustration of Alderbrook, with portrait and landscape crops and no extra 3D downloads. Its loading cue respects reduced motion and the screen clears when the finished map is ready. The native icon embedded in a separately built Android APK is not updated by the website.
 
@@ -52,16 +56,18 @@ In Design mode, choose a district and one of its buildings. Drag the 3D preview,
 
 Alderbrook keeps guest progress in this browser. Days advance while you actively play. The expanded map adds space in each original district and includes building areas to the north and east, with Willowrest on the southern road. Existing layouts, progress and already-paid construction carry forward. The Space Era starts in Owlcrest after 36 distinct ordinary Modern sites, including three per district. Use the usual MiniSTEP challenge; completed rebuilds open the existing district pathway without moving buildings or retiring Modern discoveries. Rowan explains the pathway and Village Milestones tracks rebuilding. Rebuilt districts can also discover two optional Space landmarks each through ordinary challenges. MiniSTEP runs within its published embed and keeps its authoritative questions in the original service.
 
-## Family lodge
+## Family Lodge in the imported version
 
-Open Family lodge from the village controls. Parents sign in with Google to create, rename, select or delete up to four child profiles. Each child needs only a nickname and starts with their own village. Guest saves stay separate. Only the active village loads its full save. Cloud progress is checkpointed about once a minute during play and is synced when leaving for the Family lodge. An older session cannot overwrite a newer revision.
+For local work use guest mode. The inherited production configuration points to the original project. Keep cloud profiles, private visits and external challenges disconnected until the isolation checklist in the game plan passes.
+
+In the original game, parents sign in with Google to create, rename, select or delete up to four child profiles. Each child needs only a nickname and starts with their own village. Guest saves stay separate. Only the active village loads its full save. Cloud progress is checkpointed about once a minute during play and is synced when leaving for the Family lodge. An older session cannot overwrite a newer revision.
 
 The login uses original Alderbrook artwork with visual inspiration from [Vektora’s Snout Scouts login illustration](https://dribbble.com/shots/25184536-Snout-Scouts-Login-Page-Illustration).
 
-### Firebase setup
+### Optional emulator testing
 
-- In the `lumvee-epochs` project, enable the Google provider and allow `tanjbmath.github.io` under Authentication → Settings → Authorized domains. Add any other intended sign-in origin by hostname when needed.
-- Review and publish `firestore.rules` and `firestore.indexes.json` to the project’s default Cloud Firestore database. The CLI command is `firebase deploy --project lumvee-epochs --only firestore:rules,firestore:indexes`.
+Use a demo project locally. The emulator flag only applies to Vite development on localhost or 127.0.0.1. Never deploy this checkout to Lumvee2 services.
+
 - The optional Firestore document `epochSettings/family` accepts an integer `profileLimit` from one to four. It defaults to four. Reducing it preserves existing profiles and limits new additions.
 - For local verification, start the emulators with `firebase emulators:start --project demo-lumvee-epochs --only auth,firestore`, then run `VITE_FIREBASE_EMULATORS=true npm run dev`. For the access-rule tests, run `FIRESTORE_EMULATOR_HOST=127.0.0.1:8086 node --test test/family-rules.test.js`.
 
@@ -71,12 +77,12 @@ Use Node.js 20.19+ within the 20.x release line or Node.js 22.12+.
 
 ```sh
 npm ci
-npm run dev
 npm test
 npm run build
+VITE_FIREBASE_EMULATORS=true npm run dev
 ```
 
-`src/settlement/` contains the simulation, citizen schedules, navigation, layout, MiniSTEP bridge and Three.js presentation. The [settlement asset manifest](src/assets/settlement/ATTRIBUTION.md) documents the KayKit artwork. The production build serves Alderbrook, the Family Lodge and private village visits. GitHub Actions builds and tests pull requests and publishes pushes to `main`.
+`src/settlement/` contains the simulation, citizen schedules, navigation, layout, MiniSTEP bridge and Three.js presentation. The [settlement asset manifest](src/assets/settlement/ATTRIBUTION.md) documents the KayKit artwork. The production build serves Alderbrook, the Family Lodge and private village visits. GameOn CI runs tests and builds the browser bundle. Publishing requires a separate decision.
 
 ## Retired mode
 
