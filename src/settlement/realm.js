@@ -1,3 +1,4 @@
+import {battleEra,raidStyles,restoreWave,wave,waveName} from './raid-catalog.js';
 import {sectors, buildings, buildingFinishes} from './definitions.js';
 import {createCitizens} from './citizens.js';
 import {recruitSite, recruitSpecs} from './recruits.js';
@@ -85,8 +86,9 @@ export function decodeRealm(raw) {
       || (r.trip && (r.gate||!validGate(r.trip.index)||!validNumber(r.trip.start)||!validNumber(r.trip.end)
         || !Array.isArray(r.trip.ids)||!r.trip.ids.length||r.trip.ids.length>3||new Set(r.trip.ids).size!==r.trip.ids.length
         || !r.trip.ids.every(present)))
-      || (r.raid && (!validNumber(r.raid.start)||!validLevel(r.raid.count)||!Array.isArray(r.raid.ids)
+      || (r.raid && (!validNumber(r.raid.start)||!validLevel(r.raid.count)||r.raid.count>7||!Array.isArray(r.raid.ids)
         || (!r.raid.resolved && !r.raid.ids.every(id=>present(id)&&!r.trip?.ids.includes(id)))))) throw Error('Invalid town save');
+  if(r.raid)restoreWave(r.raid);
   return s;
 }
 export function canPay(stock,cost) {
@@ -162,8 +164,9 @@ function invasion(s,rng) {
   const r=s.realm;
   const ids=Object.keys(r.people).filter(id=>r.people[id].sector==='watch'&&!status(s,id));
   const count=2+Math.floor(rng()*3)+Math.min(3,Math.floor(r.watch/2));
-  r.raid={start:s.time,count,ids,resolved:false};
-  record(s,'Monsters at the bridge',count+' hollow spirits are approaching. '+ids.length+' defenders answered the call.',[-40,0]);
+  const era=battleEra(s);
+  r.raid={start:s.time,count,ids,resolved:false,era,foes:wave(era,count,rng)};
+  record(s,raidStyles[era].title+' raid',waveName(r.raid)+' at the bridge. '+ids.length+' defenders answered the call.',[-44,0]);
 }
 function outcome(s,rng) {
   const r=s.realm, a=r.raid;
@@ -190,7 +193,7 @@ function outcome(s,rng) {
   const loss=held?0:Math.min(14,Math.floor(s.gold));
   s.gold-=loss;
   record(s,held?'Westwatch held':'The bridge fell',
-    (lost.length?'Fallen — '+lost.join(', ')+'. ':'No deaths. ')+(hurt.length?'Wounded — '+hurt.join(', ')+'.':'No injuries.')+(loss?' Lost '+loss+' gold.':''),[-39,0]);
+    waveName(a)+'. '+(lost.length?'Fallen — '+lost.join(', ')+'. ':'No deaths. ')+(hurt.length?'Wounded — '+hurt.join(', ')+'.':'No injuries.')+(loss?' Lost '+loss+' gold.':''),[-39,0]);
   r.report=r.log[0];
 }
 function events(s,rng) {

@@ -59,7 +59,17 @@ Test additional dungeon interiors using the [Lantern Hollow scene](preview/lante
 
 ### 2C · Let the town fend off monsters
 
-At irregular intervals, spirits approach Westwatch. Available soldiers and heroes respond on their own. The player may watch the clash. The journal names the wounded and fallen. A defeat costs up to 14 gold. Volunteers replace losses without a paid recovery or player command.
+At irregular intervals, monsters approach Westwatch. Available soldiers and heroes respond on their own. The player may watch the clash. The journal names the wounded and fallen. A defeat costs up to 14 gold. Volunteers replace losses without a paid recovery or player command.
+
+The highest era of a completed building sets the watch’s uniform and the next wave. The era and creature lineup are saved at the start of each raid. Existing raids from older saves finish with their original skeletons. The presentation changes by era while outcome and casualty rules stay consistent.
+
+| Era | Defenders | Monster pair |
+| --- | --- | --- |
+| Forest | Leather, leaf caps and carved oak boughs | Mossbacks and Redcaps |
+| Medieval | Plumed steel helms, swords and shields | Bone Wardens and Hollow Sentries |
+| Industrial | Brass goggles, steam packs and smoky single shots | Boiler Beetles and Cog Crabs |
+| Modern | Blue helmets, headsets and rapid bursts | Volt Wasps and Storm Drones |
+| Space | Sealed suits and cyan laser beams | Nova Rays and Star Jellies |
 
 Next, test raid frequency, the quiet interval after casualties, accessibility of the report and whether trained defenses stay useful at high levels. Try additional approaches to the town only after checking routes, sight lines and performance.
 

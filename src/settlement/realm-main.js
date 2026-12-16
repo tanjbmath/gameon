@@ -1,3 +1,4 @@
+import {raidStyles} from './raid-catalog.js';
 import './realm.css';
 import {createSettlementView} from './view.js';
 import {frontier} from './realm-view.js';
@@ -196,7 +197,7 @@ document.body.addEventListener('click',e=>{
     }
     case 'battle':
       if(r.report&&(!r.raid||r.raid.resolved))open('journal');
-      else centre(-43,0,15);
+      else if(r.raid)centre(-43.9,0,raidStyles[r.raid.era].reach>3?15:11);
       break;
     case 'pause':paused=!paused;break;
     case 'speed':speed=speed===4?1:speed*2;paused=false;break;
@@ -217,7 +218,7 @@ function hud() {
   $('[data-act="speed"]').textContent=speed+'×';
   const alarm=$('#alarm'),dungeon=$('#dungeon');
   alarm.hidden=!r.report&&!r.raid;
-  alarm.innerHTML=icon('shield')+(r.raid&&!r.raid.resolved?'Watch defense':r.report?'Battle report':'Returning');
+  alarm.innerHTML=icon('shield')+(r.raid&&!r.raid.resolved?('Watch defense · '+raidStyles[r.raid.era].title):r.report?'Battle report':'Returning');
   dungeon.hidden=!r.gate&&!r.trip;
   dungeon.innerHTML=icon('spark')+(r.gate?'Dungeon · '+time(r.gate.until-s.time):r.trip?'Exploring · '+time(r.trip.end-s.time):'');
   news=r.log[0];
