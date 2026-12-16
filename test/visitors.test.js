@@ -50,9 +50,14 @@ test('raid takes precedence, expeditions interrupt greetings, old towns load saf
   const s=decodeRealm(JSON.stringify(old));
   assert.ok(s.realm.nextVisitor>s.time);
   s.realm.nextVisitor=s.realm.nextRaid=0;
-  townLife(s,rng).step(.2);
+  const life=townLife(s,rng);
+  life.step(.2);
   assert.ok(s.realm.raid);
   assert.equal(s.realm.visitor,null);
+  for(let i=0;i<170;i++)life.step(.2);
+  assert.equal(s.realm.raid,null);
+  assert.equal(s.realm.visitor,null);
+  assert.ok(s.realm.nextVisitor>s.time+15);
   const {s:f,game}=start(null);
   game.step(.2);
   const host=f.realm.visitor.host;

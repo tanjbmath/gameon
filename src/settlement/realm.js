@@ -228,6 +228,8 @@ function events(s,rng) {
     if(elapsed>=homeAt) {
       r.raid=null;
       r.nextRaid=s.time+95+rng()*140;
+      // Leave room for the casualty report before an overdue visit can start.
+      r.nextVisitor=Math.max(r.nextVisitor,s.time+20);
     }
   }
 }
