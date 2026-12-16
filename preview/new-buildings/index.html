@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lumvee: Epochs · new building kinds</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#b9c4a4;font:600 15px/1.3 system-ui;color:#28463d}
+#stage{position:absolute;inset:0}
+#stage canvas{display:block;width:100%;height:100%}
+.label{position:absolute;transform:translate(-50%,0);white-space:nowrap;padding:3px 9px;border-radius:10px;background:#28463d;color:#fff4d8;font-size:13px}
+.label.new{background:#3f6f4f}
+.label.old{background:#6d6350}
+#title{position:absolute;top:18px;left:22px;font:800 22px system-ui;color:#28463d}
+#title small{display:block;font:600 13px system-ui;letter-spacing:.12em;text-transform:uppercase;color:#5c7568;margin-bottom:4px}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="title"><small>Lumvee: Epochs · development preview</small><span id="heading">New building kinds</span></div>
+<script>
+window.addEventListener('error',e=>{document.querySelector('#heading').textContent='ERR: '+e.message;});
+window.addEventListener('unhandledrejection',e=>{document.querySelector('#heading').textContent='REJ: '+(e.reason&&e.reason.message||e.reason);});
+</script>
+<script type="importmap">
+{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}
+</script>
+<script type="module" src="./main.js"></script>
+</body></html>
