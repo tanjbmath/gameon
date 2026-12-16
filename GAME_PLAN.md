@@ -52,6 +52,8 @@ Use `progression.js` as the baseline. Simulate ordinary income across all eight 
 
 **Pass when** guest saves reach every era through normal production, mixed-era layouts remain valid and a returning player can identify their next goal. Observe players on short and repeated sessions before expanding the catalogue.
 
+**Playable art prototype** — The [Lantern Hollow development scene](preview/lantern-hollow/index.html) stages three heroes, a farmer, two routes through the Star Vault, an automatic or player-directed defense and two collectible models. See the [asset inventory](src/assets/lantern-hollow/ATTRIBUTION.md). It uses temporary choices and scripted scenes. The persistent roster, travel simulation, occasional raids in the main town and save migration remain implementation work.
+
 ### 2A · Replace the chieftain with recruits
 
 Prototype this after the first quiz-free commission, before balancing later eras. When a town reaches Woodland Village, travellers arrive at a trail marker by the town entrance. Tap the marker to choose a first hero for free and see how to recruit the others. The existing Travellers’ Hall can host the group once built. Keep the marker available if the hall is missing or stored. A player can eventually recruit all three in any order.

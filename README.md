@@ -2,6 +2,12 @@
 
 This standalone fork is turning Alderbrook into a cozy, solo-first town builder for Google Play. The plan replaces the chieftain with recruitable heroes who can lead residents into dungeons or stay home to help villagers repel monsters. See the [game and monetization plan](GAME_PLAN.md) and [original owner notes](PLAYSTORE_ROADMAP.md). The imported browser game still uses MiniSTEP for district upgrades. The adventure features, Android packaging and real-money purchases are planned.
 
+## Lantern Hollow adventure preview
+
+Run the development server below and open `/preview/lantern-hollow/`. Choose a Scout, Guardian or Keeper, then send your hero and a farmer to one of two routes. Explore the Star Vault, rally Sunmeadow's residents against a skeleton raid, and see the party's reward. The villagers respond on their own after 15 seconds. Replay to see the other trophy.
+
+This is an isolated art and interaction prototype with scripted encounters. Choices last for one run. Production towns still use the original avatar and receive no rewards from the preview. See the [model inventory and credits](src/assets/lantern-hollow/ATTRIBUTION.md).
+
 ## Imported game at 821a736
 
 Alderbrook is a 3D educational civilisation simulator set in the Forest Epoch. Watch citizens cut timber, mine stone, farm, carry goods, go indoors, rest and play. Tap a district occasionally to give it energy. Alderbrook has eight districts. Timberworks is industry, Hearthside is residential, Sunmeadow is agriculture, Lantern Green is recreation, Owlcrest is education and research, Coppercross is commerce, Fernbank is environmental stewardship, and Willowrest is healthcare. Research helps industry, trade supports recreation, and stewardship supports farms.
