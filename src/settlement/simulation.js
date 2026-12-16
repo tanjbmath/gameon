@@ -263,7 +263,7 @@ export function stepSettlement(state, seconds) {
   if (completed.length) state.jobs = state.jobs.filter(job => !completed.includes(job));
   if (dt > 0) {
     advanceHighland(state,pose=>!placementProblem(pose,occupied(state),state.ownedPlots));
-    stepIncidents(state,Math.random,state.realm?.raid ? 2 : activeEventFamilies(state));
+    stepIncidents(state,Math.random,state.realm?.raid || state.realm?.visitor ? 2 : activeEventFamilies(state));
     advanceTownEventCycle(state);
   }
   return completed;

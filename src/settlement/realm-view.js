@@ -1,3 +1,4 @@
+import {createVisitorView} from './visitor-view.js';
 import * as THREE from 'three';
 import {assetObject,prepareAsset} from '../view/models.js';
 import {gates} from './realm.js';
@@ -6,6 +7,7 @@ import {createBattleView} from './battle-view.js';
 const files=import.meta.glob([
   '../assets/forest/{warden,sentry}.glb',
   '../assets/westwatch/*.glb',
+  '../assets/visitors/*.glb',
   '../assets/medieval/{Stable,SmallSquareTower,PointyTower}.glb',
   '../assets/lantern-hollow/*.glb',
   '../assets/professions/*.glb',
@@ -31,7 +33,8 @@ export function frontier(s) {
   async function create({scene,assets,loader,walkingHeight}) {
     await Promise.all(Object.entries(files).map(async ([path,url])=>{
       const name=path.split('/').pop().slice(0,-4);
-      assets[(path.includes('professions')?'hat-':'')+name]=prepareAsset(await loader.loadAsync(url));
+      const prefix=path.includes('professions')?'hat-':path.includes('visitors')?'visitor-':'';
+      assets[prefix+name]=prepareAsset(await loader.loadAsync(url));
     }));
     function place(name,size,x,z) {
       const obj=assetObject(assets[name],size);
@@ -48,7 +51,9 @@ export function frontier(s) {
     const aura=new THREE.Mesh(new THREE.RingGeometry(2.15,2.32,32).rotateX(-Math.PI/2),
       new THREE.MeshBasicMaterial({color:'#70ffdf',transparent:true,depthWrite:false}));
     scene.add(aura);
-    const battle=createBattleView(scene,assets,walkingHeight,traveller,matchMedia('(prefers-reduced-motion: reduce)'));
+    const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+    const battle=createBattleView(scene,assets,walkingHeight,traveller,reduced);
+    const visitor=createVisitorView(scene,assets,walkingHeight,reduced);
     return ()=>{
       const t=s.time;
       watch.forEach((obj,i)=>{obj.visible=r.watch>=i+2;});
@@ -63,6 +68,7 @@ export function frontier(s) {
         aura.position.y+=.08;
         aura.material.opacity=.58+.35*Math.sin(t*3);
       }
+      visitor(s);
       battle(s);
     };
   }

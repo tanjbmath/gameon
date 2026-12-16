@@ -1,3 +1,4 @@
+import {visitors,stepVisitor} from './visitors.js';
 import {battleEra,raidStyles,restoreWave,wave,waveName} from './raid-catalog.js';
 import {sectors, buildings, buildingFinishes} from './definitions.js';
 import {createCitizens} from './citizens.js';
@@ -54,7 +55,7 @@ export function newRealm(rng=Math.random) {
   s.realm={version:1,serial:0,people:{},log:[],fallen:[],relics:{},known:[],study:null,
     budgets:Object.fromEntries(keys.map(id=>[id,{weight:id==='industry'?30:id==='watch'?20:10,stock:goods(0,0,0)}])),
     watch:1,training:null,gate:null,raid:null,trip:null,nextGate:18+rng()*15,nextRaid:65+rng()*42,
-    nextArrival:32,nextBuild:6,nextIncome:1};
+    visitor:null,nextVisitor:12+rng()*22,nextArrival:32,nextBuild:6,nextIncome:1};
   enlist(s);
   enlist(s);
   record(s,'A new summer','Set priorities in Districts or watch the town grow.',[0,0]);
@@ -91,6 +92,11 @@ export function decodeRealm(raw) {
         || !r.trip.ids.every(present)))
       || (r.raid && (!validNumber(r.raid.start)||!validLevel(r.raid.count)||r.raid.count>7||!Array.isArray(r.raid.ids)
         || (!r.raid.resolved && !r.raid.ids.every(id=>present(id)&&!r.trip?.ids.includes(id)))))) throw Error('Invalid town save');
+  r.nextVisitor??=s.time+20;
+  r.visitor??=null;
+  const v=r.visitor;
+  if(!validNumber(r.nextVisitor)||(v!==null&&(!Object.hasOwn(visitors,v.kind)||!validNumber(v.start)||
+      v.start>s.time||(v.host!==null&&!present(v.host)))))throw Error('Invalid visitor');
   if(r.raid)restoreWave(r.raid);
   return s;
 }
@@ -214,7 +220,8 @@ function events(s,rng) {
     r.gate={index:gates.indexOf(g),until:s.time+110};
     record(s,'Dungeon discovered',g.name+' opened at the edge of town.',[g.x,g.z]);
   }
-  if(!r.raid&&!s.incidents?.active&&s.time>=r.nextRaid) invasion(s,rng);
+  if(r.visitor||s.time>=r.nextVisitor)stepVisitor(s,battleEra(s),rng,record);
+  if(!r.raid&&!r.visitor&&!s.incidents?.active&&s.time>=r.nextRaid) invasion(s,rng);
   if(r.raid) {
     const elapsed=s.time-r.raid.start;
     if(!r.raid.resolved&&elapsed>=outcomeAt) outcome(s,rng);

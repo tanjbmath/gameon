@@ -1,3 +1,4 @@
+import {greetVisitor} from './visitors.js';
 import {finishFlowerPlanting,flowerSpot} from './flowers.js';
 import {landscapeDecor} from './landscape.js';
 import {findTownTreeSite,finishTownTreePlanting,maxTownTrees,plantingPhases} from './town-trees.js';
@@ -951,8 +952,10 @@ export function createCitizens(state, random = Math.random) {
   function step(dt) {
     const { illnessRate, restSeconds } = healthcareConditions(state);
     const chance = -Math.expm1(-illnessRate * dt);
+    const host=greetVisitor(state,people,move,face,dt);
     const usedSeats = new Set(people.map(person=>person.careSlot));
     for (const person of people) {
+      if (person===host) continue;
       if (person.away) {
         // Release the job and the corresponding carry/prepare phase together.
         if (person.projectId) {
@@ -1061,6 +1064,7 @@ export function createCitizens(state, random = Math.random) {
     }
   }
   function visual(person) {
+    if(person.greeting)return {motion:person.greeting};
     const { phase: mode, elapsed: time, role } = person;
     const place = byId(person.placeId);
     const industrial = isIndustrialOrLater(place?.era);

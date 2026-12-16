@@ -1,3 +1,4 @@
+import {visitors} from './visitors.js';
 import {contribution} from './budget.js';
 import {raidStyles} from './raid-catalog.js';
 import './realm.css';
@@ -42,7 +43,7 @@ document.body.insertAdjacentHTML('beforeend',`
 </header>
 <div id="warning" role="alert"></div>
 <aside><button data-act="in" aria-label="Zoom in">+</button><button data-act="home" aria-label="Town centre">${icon('home')}</button><button data-act="out" aria-label="Zoom out">−</button></aside>
-<div id="alerts"><button id="alarm" data-act="battle" hidden></button><button id="dungeon" data-act="gate" hidden></button></div>
+<div id="alerts"><button id="alarm" data-act="battle" hidden></button><button id="visitor" data-act="visitor" hidden></button><button id="dungeon" data-act="gate" hidden></button></div>
 <div id="bottom">
 <button id="news" class="plate" data-act="news"></button>
 <nav class="plate">${entries(tabs,(k,[name,glyph])=>`<button data-act="${k}">${icon(glyph)}${name}</button>`)}</nav>
@@ -215,6 +216,11 @@ document.body.addEventListener('click',e=>{
       if(r.gate)open('party');
       break;
     }
+    case 'visitor':{
+      const v=visitors[r.visitor?.kind];
+      if(v)centre(v.x,v.z,12);
+      break;
+    }
     case 'battle':
       if(r.report&&(!r.raid||r.raid.resolved))open('journal');
       else if(r.raid)centre(-43.9,0,raidStyles[r.raid.era].reach>3?15:11);
@@ -239,6 +245,9 @@ function hud() {
   const alarm=$('#alarm'),dungeon=$('#dungeon');
   alarm.hidden=!r.report&&!r.raid;
   alarm.innerHTML=icon('shield')+(r.raid&&!r.raid.resolved?('Watch defense · '+raidStyles[r.raid.era].title):r.report?'Battle report':'Returning');
+  const visitor=$('#visitor');
+  visitor.hidden=!r.visitor;
+  if(r.visitor)visitor.innerHTML=icon('leaf')+'Watch '+visitors[r.visitor.kind].name;
   dungeon.hidden=!r.gate&&!r.trip;
   dungeon.innerHTML=icon('spark')+(r.gate?'Dungeon · '+time(r.gate.until-s.time):r.trip?'Exploring · '+time(r.trip.end-s.time):'');
   news=r.log[0];
