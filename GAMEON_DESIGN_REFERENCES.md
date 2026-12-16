@@ -40,7 +40,17 @@ Aim for two distinct creatures per era in the first roster: one common encounter
 - **Best asset starting point:** [Quaternius Cute Animated Monsters](https://quaternius.com/packs/cutemonsters.html) (21 animated creatures, CC0). Preview a few at normal town zoom and choose only models that match the established proportions and materials. [Ultimate Monsters](https://quaternius.com/packs/ultimatemonsters.html) is a larger CC0 fallback, not a pack to import wholesale.
 - **Era supplements:** [KayKit Skeletons](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0) (CC0) is a style-matched medieval reference; [Quaternius Animated Robot](https://quaternius.com/packs/animatedrobot) and [Sci-Fi Essentials](https://quaternius.com/packs/scifiessentialskit.html) (CC0) supply mechanical and space-era bases. Adapt licensed assets and create original parts where no existing model fits.
 - **Keep the crowd light:** Reuse rigs or part-animation setups where sensible, not every silhouette. Start with a hopper/crawler, a waddling/climbing body, and a hover body; reserve an extra rig for a creature that genuinely needs it. Export only the clips used (idle, locomotion, signature behavior, and reaction). Limit active encounters and avoid complex transparent effects. Prefer existing town-event logic with persistent outcomes and no repeated rewards on reload.
-- **First preview:** render three contrasting silhouettes (Moss Hopper, Scrap Golem, Spore Floater) beside townfolk, at normal zoom, with a short movement loop each. Check readability without labels and verify the cost in a busy town on a physical Android device before expanding the roster.
+### First planned monster set
+
+The three original 3D creature models below were previewed using the town scenes and camera that GameOn inherits from Lumvee2. The visual direction was accepted; the models are not integrated into GameOn, and the encounter rules remain to be playtested.
+
+| Era | Creature | Visual and movement direction |
+| --- | --- | --- |
+| Forest | **Moss Hopper** | Low, moss-backed body with a springy hop. Keep its silhouette readable among plants and foragers. |
+| Industrial | **Scrap Golem** | Chunky scrap-metal body with a heavy rolling gait. Widen the shoulders so it reads separately from nearby workers at normal town zoom. |
+| Space | **Spore Floater** | Round alien drifter with a gentle bob. Use a simple silhouette and avoid costly layered transparency. |
+
+Start with one optional town encounter per creature using the roster ideas above. Review movement and readability at normal town zoom; measure frame times in a busy town on a physical Android device before expanding to the Medieval and Modern creatures or deploying anything.
 
 ## Town events and incidents
 
