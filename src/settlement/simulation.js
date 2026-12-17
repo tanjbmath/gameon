@@ -378,6 +378,15 @@ function districtSite(state,item,preferred,placements,turns,spacing,range) {
   return null;
 }
 
+// The autonomous town and classic rewards use the same legal plots.
+export function discoverySite(state,build) {
+  const {plots,extraPlots}=sectors[build.sector];
+  const preferred=[...extraPlots,...plots],placements=occupied(state);
+  return districtSite(state,build,preferred,placements,[0,Math.PI/2],1.6,'open')
+    ?? districtSite(state,build,preferred,placements,[0,Math.PI/2],.64,'open')
+    ?? districtSite(state,build,preferred,placements,[0,Math.PI/2],.64,'next');
+}
+
 export function developmentOptions(state, sector) {
   const builds = occupied(state);
   const { plots, extraPlots, developments, mature } = sectors[sector];
@@ -657,11 +666,7 @@ export function settleLesson(state, request, result, random = Math.random) {
   const discovery=modernDiscoveryProgress(state,sector,modern);
   if(discovery && (discovery.guaranteed || random()<modernDiscoveryChance(result))){
     const build={id:`building-${state.nextId}`,kind:discovery.kind,sector,era:modernEra};
-    const {plots,extraPlots}=sectors[sector];
-    const preferred=[...extraPlots,...plots],placements=occupied(state);
-    const spot=districtSite(state,build,preferred,placements,[0,Math.PI/2],1.6,'open')
-      ?? districtSite(state,build,preferred,placements,[0,Math.PI/2],.64,'open')
-      ?? districtSite(state,build,preferred,placements,[0,Math.PI/2],.64,'next');
+    const spot=discoverySite(state,build);
     if(spot)return startLessonProject(state,request,spot,false,strength,cost,discount);
     return earnLandmarkPlan(state,request,build,strength,cost,discount);
   }
@@ -672,14 +677,10 @@ export function settleLesson(state, request, result, random = Math.random) {
   if(rare.length){
     let blocked=null;
     const roll=rare.every(candidate=>candidate.guaranteed)?0:random();
-    const {plots,extraPlots}=sectors[sector], preferred=[...extraPlots,...plots];
-    const placements=occupied(state);
     for(const candidate of [...rare].sort((a,b)=>b.tier-a.tier)){
       if(!candidate.guaranteed && roll>=spaceLandmarkChance(result,candidate.tier))continue;
       const draft={id:`building-${state.nextId}`,kind:candidate.kind,sector,era:spaceEra};
-      const spot=districtSite(state,draft,preferred,placements,[0,Math.PI/2],1.6,'open')
-        ?? districtSite(state,draft,preferred,placements,[0,Math.PI/2],.64,'open')
-        ?? districtSite(state,draft,preferred,placements,[0,Math.PI/2],.64,'next');
+      const spot=discoverySite(state,draft);
       if(spot)return startLessonProject(state,request,spot,false,strength,cost,discount);
       blocked??=draft;
     }

@@ -1,4 +1,4 @@
-import {townNeeds,townProduction,onMoraleBreak} from './realm-economy.js';
+import {specialty,practiceLimit,townNeeds,townProduction,onMoraleBreak} from './realm-economy.js';
 import {chapters,newClock,restoreClock,checkpoint,idleRate} from './realm-idle.js';
 import {createDungeon,advanceDungeon,claimDungeon,validateDungeon} from './dungeon.js';
 import {ensureHeroGear,validateHeroGear,gearStats,rollGear,awardGear,gearItems} from './hero-gear.js';
@@ -7,11 +7,14 @@ import {gather,validGathering} from './gatherings.js';
 import {appearance,districtWardrobes} from './workwear.js';
 import {visitors,stepVisitor} from './visitors.js';
 import {battleEra,raidStyles,restoreWave,wave,waveName} from './raid-catalog.js';
+import {forestProgress,districtEnteredEra,modernDiscoveryProgress,spaceLandmarkProgress} from './progression.js';
+import {modernDiscoveries} from './modern-discoveries.js';
+import {spaceLandmarks} from './space-landmarks.js';
 import {buildingName} from './building-eras.js';
 import {sectors, buildingFinishes} from './definitions.js';
 import {createCitizens} from './citizens.js';
 import {recruitSite, recruitSpecs} from './recruits.js';
-import {newSettlement, decodeSettlement, stepSettlement, developmentOptions, nextConversion, storageBlockReason} from './simulation.js';
+import {newSettlement, decodeSettlement, stepSettlement, discoverySite, developmentOptions, nextConversion, storageBlockReason} from './simulation.js';
 import {clearTownTreesAt} from './town-trees.js';
 import {placementProblem} from './layout.js';
 
@@ -32,6 +35,10 @@ export const studies = {
   cropRotation:{minLevel:3,name:'Crop rotation',perk:'Food supports two more residents',cost:goods(720,1060,510),duration:125},
   toolmaking:{minLevel:4,name:'Precision tools',perk:'12% more lumber and stone',cost:goods(980,1290,670),duration:155},
   townFairs:{minLevel:5,name:'Town fairs',perk:'Adds seven motivation points',cost:goods(1100,1550,760),duration:180},
+  guilds:{era:'medieval',name:'Craft guilds',perk:'Residents earn twice the experience on duty',cost:goods(2400,3100,1600),duration:240},
+  cranes:{era:'industrial',name:'Steam cranes',perk:'Crews rebuild older sites 25% faster',cost:goods(6400,8500,4200),duration:360},
+  rescue:{era:'modern',name:'Rescue teams',perk:'Wounded defenders recover twice as fast',cost:goods(11500,15400,8300),duration:480},
+  synthesis:{era:'space',name:'Orbital recycling',perk:'Each district project needs 20% less lumber and stone',cost:goods(21000,28000,15500),duration:600},
 };
 export const gates = [
   {name:'Moonlit Hollow',theme:'Crystal cave',x:0,z:-51,bonus:'stone',relic:'Sky prism'},
@@ -126,6 +133,11 @@ export function decodeRealm(raw) {
   r.buildQuietUntil??=0;
   if(r.pacing!==1||!validNumber(r.buildQuietUntil))throw Error('Invalid town pacing');
   for(const p of Object.values(r.people)){
+    if(p.practice!==undefined&&(!p.practice||typeof p.practice!=='object'||Array.isArray(p.practice)||
+        !Object.entries(p.practice).every(([k,n])=>Object.hasOwn(sectors,k)&&Number.isInteger(n)&&n>=0&&n<=practiceLimit)))
+      throw Error('Invalid district experience');
+    if(p.expeditions!==undefined&&(!Number.isSafeInteger(p.expeditions)||p.expeditions<0))
+      throw Error('Invalid expedition history');
     if(p.careerSince!=null&&!validNumber(p.careerSince))throw Error('Invalid career time');
     if(p.careerSite!=null&&(!Object.hasOwn(recruitSpecs,p.sector)||
         !s.buildings.some(b=>b.id===p.careerSite&&b.sector===p.sector&&recruitSpecs[p.sector].kinds.includes(b.kind))))
@@ -161,9 +173,14 @@ export function hire(s,id) {
   return true;
 }
 export const researchLevel=id=>studies[id]?.minLevel??1;
+export function researchLock(s,id) {
+  const era=studies[id]?.era;
+  if(era&&!districtEnteredEra(s,'education',era))return raidStyles[era].title+' Owlcrest';
+  return s.districts.education.level<researchLevel(id)?'Owlcrest Lv '+researchLevel(id):'';
+}
 export function research(s,id) {
   const r=s.realm;
-  if (!Object.hasOwn(studies,id)||r.study||r.known.includes(id)||s.districts.education.level<researchLevel(id)||!pay(s,studies[id].cost)) return false;
+  if (!Object.hasOwn(studies,id)||r.study||r.known.includes(id)||researchLock(s,id)||!pay(s,studies[id].cost)) return false;
   r.study={id,left:studies[id].duration};
   record(s,'Owlcrest','The scholars began work on '+studies[id].name+'.',sectors.education.badge);
   return true;
@@ -218,7 +235,15 @@ export function collectExpedition(s,rng=Math.random) {
   if(!chest)return false;
   const leader=run.party[0].id;
   const item=rollGear(chest.seed,chest.theme);
-  const earned=item&&awardGear(s.realm.people[leader],item)?item:null;
+  const hero=s.realm.people[leader];
+  const earned=item&&awardGear(hero,item)?item:null;
+  hero.expeditions=(hero.expeditions??0)+1;
+  // Equip only the first find per slot. Never override a player's choice
+  // to keep a different item equipped or return to a starter weapon.
+  if(earned){
+    const slot=gearItems[earned].slot;
+    if(hero.gear.bag.filter(k=>gearItems[k].slot===slot).length===1)hero.gear[slot]=earned;
+  }
   returnParty(s,rng,earned,leader);
   return true;
 }
@@ -247,7 +272,10 @@ function returnParty(s,rng,earned=null,leader=null) {
     gains.push(g.relic);
     r.relics[g.relic]=(r.relics[g.relic]??0)+1;
   }
-  if(earned)gains.push((gearItems[earned]?.name??'rare gear')+' for '+r.people[leader].name+' (in their inventory)');
+  if(earned){
+    const item=gearItems[earned],hero=r.people[leader];
+    gains.push(item.name+' for '+hero.name+(hero.gear[item.slot]===earned?' (equipped)':' (in pack)'));
+  }
   for (const id of ids) learn(r.people[id],48);
   r.trip=null;
   r.nextGate=s.time+waitFor(pace.gateQuiet,pace.gateJitter,rng);
@@ -279,7 +307,7 @@ function outcome(s,rng) {
     } else {
       learn(p,40);
       if(roll<risk) {
-        p.rest=s.time+(r.known.includes('care')?30:60);
+        p.rest=s.time+(r.known.includes('care')?30:60)*(r.known.includes('rescue') ? .5 : 1);
         hurt.push(p.name);
       }
     }
@@ -324,12 +352,31 @@ export function level(s,id) {
 }
 export function projectCost(s,id) {
   const n=level(s,id);
-  return goods(5+n*2,3+n,3+n);
+  const materials=s.realm.known.includes('synthesis') ? .8 : 1;
+  return goods((5+n*2)*materials,3+n,(3+n)*materials);
 }
 export const economy=s=>townNeeds(s,id=>!status(s,id));
 function income(s,idleSeconds=0) {
   const {production,present}=townProduction(s,economy(s),id=>!status(s,id));
-  if(!idleSeconds)for(const id of present)learn(s.realm.people[id],1);
+  const promotions=new Map();
+  if(!idleSeconds)for(const id of present){
+    const p=s.realm.people[id];
+    learn(p,s.realm.known.includes('guilds')?2:1);
+    if(p.sector==='watch')continue;
+    const previous=specialty(p);
+    p.practice??={};
+    p.practice[p.sector]=Math.min(practiceLimit,(p.practice[p.sector]??0)+1);
+    const rank=specialty(p);
+    if(previous!==rank){
+      if(!promotions.has(rank))promotions.set(rank,[]);
+      promotions.get(rank).push(p);
+    }
+  }
+  for(const [rank,people] of promotions){
+    const [first]=people;
+    const who=people.length===1?first.name:first.name+' and '+(people.length-1)+' more';
+    record(s,'Career milestone',who+' reached '+rank.title+' rank. District output bonus +'+rank.gain*100+'%.',districts[first.sector].badge);
+  }
   if(!idleSeconds)return receive(s,'work',production);
   const payouts=idleSeconds*idleRate/pace.workPayout;
   for(const k of resources)production[k]*=payouts;
@@ -341,7 +388,7 @@ export function resumeTown(s,now=Date.now()){
   const receipt=income(s,seconds);
   if(seconds>=60)record(s,'Welcome back',Math.floor(seconds/60)+' min away at 15%: '+
     resources.map(k=>Math.floor(receipt.gross[k])+' '+k).join(', ')+'. District shares included.',[0,0]);
-  return receipt;
+  return {...receipt,seconds};
 }
 
 // Only reuse a plot after the normal placement search, including reserves, fails.
@@ -352,18 +399,35 @@ export function planSite(s,id,rng=Math.random,people=[]) {
     const [p,era]=conversion;
     return {pose:{...p,era,level:p.level+1},upgrade:true};
   }
+  // Use the existing district catalogues. These sites are optional and
+  // never replace an ordinary plot needed for an era threshold.
+  const discovery=modernDiscoveryProgress(s,id);
+  const landmarks=spaceLandmarkProgress(s,id);
+  for(const reward of [...(discovery?[discovery]:[]),...landmarks]){
+    const era=reward===discovery?'modern':'space';
+    if(s.realm.clock.active<chapters[era]||(!reward.guaranteed&&rng()>=.18))continue;
+    const pose=discoverySite(s,{id:'building-'+s.nextId,kind:reward.kind,sector:id,era});
+    if(pose)return {pose,upgrade:false};
+  }
   const options=developmentOptions(s,id);
   if(options.length) return {pose:pick(options,rng),upgrade:false};
+  // A full district can improve its finishes once. Don't demolish the
+  // same houses indefinitely while the next chapter is still locked.
+  const mature=forestProgress(s).ready && level(s,id)>=6;
   const inUse=new Set([...people.map(p=>p.placeId),...Object.values(s.realm.people).map(p=>p.careerSite)]);
   inUse.add(s.realm.gathering?.site);
-  const candidates=s.buildings.filter(p=>p.sector===id&&p.id.startsWith('building-')&&!inUse.has(p.id)&&!storageBlockReason(s,p.id))
+  const candidates=s.buildings.filter(p=>p.sector===id&&p.id.startsWith('building-')&&
+      !Object.hasOwn(modernDiscoveries,p.kind)&&!Object.hasOwn(spaceLandmarks,p.kind)&&
+      (!mature||p.finish==null)&&!inUse.has(p.id)&&!storageBlockReason(s,p.id))
     .sort((a,b)=>a.level-b.level);
   for (const old of candidates) {
     const others=s.buildings.filter(p=>p!==old).concat(s.jobs.filter(j=>!j.upgrade).map(j=>j.pose));
+    // Maintain a converted site in place so its district can't lose an
+    // earned era, wardrobe or study while the work is underway.
+    if(old.era)return {pose:{...old,level:old.level+1,finish:1},upgrade:true};
     const kinds=sectors[id].developments.filter(k=>!s.buildings.some(p=>p.sector===id&&p.kind===k));
     for(const kind of [...kinds,old.kind]) {
       const pose={...old,kind,id:'building-'+s.nextId,level:old.level+1,finish:((old.finish??0)+1)%buildingFinishes.length};
-      if(kind!==old.kind) delete pose.era;
       if(!placementProblem(pose,others,s.ownedPlots,s.reserveTiers)) return {pose,upgrade:false,demolish:old};
     }
   }
@@ -462,11 +526,37 @@ export function townLife(s,rng=Math.random) {
     return Math.min(1.22,.72+Math.min(.30,fraction*.6)+Math.min(.20,hands*.10));
   }
 
+  function constructionRate(job){
+    return (job.cozyRate?buildingPace(job.pose.sector):1)*(job.upgrade&&r.known.includes('cranes')?1.25:1);
+  }
+
+  // Remember failed searches until the layout changes. The HUD must never
+  // run the placement search or draw from the simulation's random source.
+  const noSite=new Set();
+  function crewSlots(){
+    return Math.min(2,village.people.filter(p=>p.role==='builder'&&!p.away).length);
+  }
   function build(civilianRoom) {
     const ready=keys.filter(id=>r.budgets[id].weight>0 && canPay(r.budgets[id].stock,projectCost(s,id)) &&
       (id==='watch'?!r.training:civilianRoom&&!s.jobs.some(j=>j.pose.sector===id)));
-    const id=choose(ready,k=>r.budgets[k].weight,rng);
-    if(!id)return;
+    // Keep funded districts in the draw. Give an eligible era rebuild a
+    // head start over cosmetic work, especially the first site on each path.
+    const weights={};
+    for(const k of ready){
+      const change=k!=='watch'&&nextConversion(s,k);
+      const due=change&&r.clock.active>=chapters[change[1]];
+      weights[k]=r.budgets[k].weight*(due?(districtEnteredEra(s,k,change[1])?2:5):1);
+    }
+    let id,site;
+    while(ready.length){
+      id=choose(ready,k=>weights[k],rng);
+      if(id==='watch')break;
+      site=planSite(s,id,rng,village.people);
+      if(site){noSite.delete(id);break;}
+      noSite.add(id);
+      ready.splice(ready.indexOf(id),1);
+    }
+    if(!site&&id!=='watch')return;
     const duration=(pace.constructionBase+Math.min(64,level(s,id)*pace.constructionPerLevel))*(r.known.includes('joinery') ? .75 : 1);
     if(id==='watch') {
       r.buildQuietUntil=s.time+pace.buildQuiet;
@@ -475,8 +565,6 @@ export function townLife(s,rng=Math.random) {
       record(s,'Westwatch','The company began fortifying the watch for rank '+(r.watch+1)+'.',districts.watch.badge);
       return;
     }
-    const site=planSite(s,id,rng,village.people);
-    if(!site)return;
     const {pose,upgrade,demolish}=site;
     r.buildQuietUntil=s.time+pace.buildQuiet;
     pay(r.budgets[id].stock,projectCost(s,id));
@@ -504,12 +592,20 @@ export function townLife(s,rng=Math.random) {
       p.away=!member||member.sector==='watch'||!!status(s,p.id);
       p.discontent=Boolean(!p.away&&onMoraleBreak(p.id,member,civic,s.time));
     }
-    const rates=Object.fromEntries([...new Set(s.jobs.map(j=>j.pose.sector))].map(id=>[id,buildingPace(id)]));
-    const completed=stepSettlement(s,dt,job=>job.cozyRate===true ? rates[job.pose.sector]??1 : 1);
+    const before=s.jobs.length?battleEra(s):null;
+    const completed=stepSettlement(s,dt,constructionRate);
     if(completed.length) {
+      noSite.clear();
       village.rebuild();
       register();
       for(const {pose} of completed) record(s,'Building complete',buildingName(pose)+' opened in '+districts[pose.sector].name+'.',[pose.x,pose.z]);
+      const era=battleEra(s);
+      if(before!==era){
+        const p=completed.find(j=>j.pose.era===era).pose;
+        const study=Object.keys(studies).find(id=>studies[id].era===era);
+        const note=study&&!researchLock(s,study)?' Owlcrest can now study '+studies[study].name+'.':'';
+        record(s,raidStyles[era].title+' epoch',buildingName(p)+' opened.'+note,[p.x,p.z]);
+      }
     }
     village.step(dt);
     events(s,rng);
@@ -536,8 +632,7 @@ export function townLife(s,rng=Math.random) {
     if(s.time>=r.nextBuild) {
       const review=Math.min(210,Math.max(0,(r.clock.active-900)/20));
       r.nextBuild=s.time+review+waitFor(pace.buildReview,pace.buildJitter,rng);
-      const crew=village.people.filter(p=>p.role==='builder'&&!p.away);
-      if(s.time>=r.buildQuietUntil) build(s.jobs.length<Math.min(2,crew.length));
+      if(s.time>=r.buildQuietUntil)build(s.jobs.length<crewSlots());
     }
     if(s.time>=r.nextArrival) {
       arrive();
@@ -545,5 +640,5 @@ export function townLife(s,rng=Math.random) {
     }
     return completed;
   }
-  return {village,step,buildingPace};
+  return {village,step,buildingPace,constructionRate,crewSlots,noSite};
 }

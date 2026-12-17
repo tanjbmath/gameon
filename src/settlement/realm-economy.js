@@ -43,6 +43,16 @@ export function onMoraleBreak(id,p,needs,now){
   return ((hash+Math.floor(now/20)*17)>>>0)%100<Math.min(32,68-needs.morale);
 }
 
+// Practice stays with the district when a resident changes jobs. At the
+// ordinary payout cadence these are half an hour and three hours on duty.
+export const practiceRanks=[
+  {at:0,title:'',gain:0},
+  {at:225,title:'Skilled',gain:.05},
+  {at:1350,title:'Master',gain:.10},
+];
+export const practiceLimit=practiceRanks.at(-1).at;
+export const specialty=p=>practiceRanks.findLast(rank=>rank.at<=(p.practice?.[p.sector]??0));
+
 function output(p) {
   switch(p.sector){
     case 'industry':
@@ -68,7 +78,7 @@ export function townProduction(s,needs,working=()=>true) {
     if(p.sector==='watch')continue;
     const [wood,gold,stone]=output(p);
     const districtGain=({industry:.13,commerce:.20,environment:.08})[p.sector]??.04;
-    const boost=(1+.06*(p.level-1))*(1+districtGain*(level(s,p.sector)-1))*needs.multiplier;
+    const boost=(1+specialty(p).gain)*(1+.06*(p.level-1))*(1+districtGain*(level(s,p.sector)-1))*needs.multiplier;
     production.lumber+=wood*boost;
     production.gold+=gold*boost;
     production.stone+=stone*boost;

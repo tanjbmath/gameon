@@ -253,9 +253,10 @@ export function placementProblem(pose, placements, ownedPlots = []) {
   }
   const all = [...others, pose];
   const nav = makeNavigation(all,ownedPlots);
-  if (all.some(item => {
-    const points = buildings[item.kind].style === 'field' ? fieldSpots(item).map(spot => spot.edge) : [entrance(item)];
-    return points.some(point => !nav.clear(point) || !nav.route({ x: 0, z: 0 },point));
-  })) return 'Leave a clear path to doors and crop rows.';
+  // Reject a blocked doorway before computing routes to every other site.
+  // This matters for automated searches through crowded late-era plots.
+  const access=all.flatMap(item=>buildings[item.kind].style==='field'
+    ?fieldSpots(item).map(spot=>spot.edge):[entrance(item)]);
+  if(access.some(point=>!nav.clear(point))||access.some(point=>!nav.route({x:0,z:0},point))) return 'Leave a clear path to doors and crop rows.';
   return '';
 }

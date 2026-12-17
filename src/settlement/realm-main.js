@@ -1,3 +1,5 @@
+import {townGoal,projectStatus,eraHint} from './realm-progress.js';
+import {districtEras} from './progression.js';
 import {checkpoint,chapterHint} from './realm-idle.js';
 import {stepDungeon} from './dungeon.js';
 import {heroGearMarkup,handleGearAction} from './hero-gear-ui.js';
@@ -5,7 +7,7 @@ import {constructionPhase} from './construction-material.js';
 import {entrance} from './layout.js';
 import {visitors} from './visitors.js';
 import {contribution} from './budget.js';
-import {districtService} from './realm-economy.js';
+import {specialty,districtService} from './realm-economy.js';
 import {raidStyles} from './raid-catalog.js';
 import './realm.css';
 import './hero-gear.css';
@@ -15,8 +17,8 @@ import {bindWorldInput} from './input.js';
 import {settlementStorage} from './persistence.js';
 import {buildingName} from './building-eras.js';
 import {carvedSymbol} from './carved-icons.js';
-import {resources,districts,heroes,studies,gates,resumeTown,newRealm,decodeRealm,townLife,level,share,projectCost,
-  hire,research,researchLevel,economy,status,stats,canPay,depart,isHero,descend,collectExpedition,retireExpedition} from './realm.js';
+import {resources,districts,heroes,studies,gates,resumeTown,newRealm,decodeRealm,townLife,level,share,
+  hire,research,researchLock,economy,status,stats,canPay,depart,isHero,descend,collectExpedition,retireExpedition} from './realm.js';
 
 const art={
   pause:'<path fill="#ffe4a2" d="M5 4h5v16H5zm9 0h5v16h-5z"/>',
@@ -37,7 +39,11 @@ const goods=(obj,cost=false)=>`<span class="goods">${resources.map(k=>`<span tit
 let warning='';
 const storage=settlementStorage(msg=>{ warning=msg;if($('#warning'))$('#warning').textContent=msg; },{key:'gameon:alderbrook:1',decode:decodeRealm,create:newRealm});
 const s=storage.state,r=s.realm,game=townLife(s);
-let away=document.hidden;
+let away=document.hidden,returnReceipt;
+function catchUp(){
+  const receipt=resumeTown(s);
+  if(receipt?.seconds>=60)returnReceipt=receipt;
+}
 const save=()=>{
   if(!away)checkpoint(r.clock,Date.now());
   return storage.transact(game.village.snapshot);
@@ -45,11 +51,11 @@ const save=()=>{
 function presence(hidden){
   if(hidden===away)return;
   if(hidden)checkpoint(r.clock,Date.now());
-  else resumeTown(s);
+  else catchUp();
   away=hidden;
   save();
 }
-if(!away){resumeTown(s);save();}
+if(!away){catchUp();save();}
 const world=$('#settlement-world'),loading=$('#loading');
 world.setAttribute('aria-label','Alderbrook. Drag to pan, tap a citizen to follow, or select a dungeon to choose explorers.');
 document.body.replaceChildren(world,loading);
@@ -150,9 +156,13 @@ function receipt({source,gross,spent,kept}) {
       `<span>${title}</span>`+resources.map(k=>`<span>${amount(sum[k])}</span>`).join('')).join('')+'</div>';
 }
 function districtRows() {
-  return `<div class="town-needs"><strong id="town-morale"></strong><small id="town-capacity"></small></div><small id="chapter"></small><div id="payday"></div><small id="split"></small>`+
+  return `<section id="journey" aria-label="Town progress">
+    <div><strong id="era-title"></strong><small id="era-label"></small></div>
+    <ol>${['forest',...districtEras].map(era=>`<li data-era="${era}">${raidStyles[era].title}</li>`).join('')}</ol>
+    <b id="next-goal"></b><small id="next-hint"></small>
+    </section><div class="town-needs"><strong id="town-morale"></strong><small id="town-capacity"></small></div><details class="accounts"><summary>Income &amp; away earnings</summary><small id="chapter"></small><div id="payday"></div></details><small id="split"></small>`+
     entries({watch:districts.watch,...districts},(id,d)=>`<div class="budget" data-id="${id}">
-    <button data-act="visit" data-id="${id}" title="Visit ${d.name}">${icon(d.icon)}<span>${d.name}<small>${id==='education'?'Knowledge':d.short}</small></span></button>
+    <button data-act="visit" data-id="${id}" title="Visit ${d.name}">${icon(d.icon)}<span>${d.name}<small>${id==='education'?'Knowledge':d.short}</small><small class="era-hint"></small></span></button>
     <div><label><input type="range" aria-label="${d.name} funding" min="0" max="100" value="${r.budgets[id].weight}"><output></output></label>
     <small></small><small class="district-service"></small><div class="allocation">${resources.map(k=>`<span title="${k}">${icon(k)}<b></b><span class="sr"> ${k}</span></span>`).join('')}</div></div></div>`);
 }
@@ -169,17 +179,27 @@ function refreshBudgets() {
     agriculture:'Food for '+needs.food,
     education:'Research tier '+Math.min(5,level(s,'education')),
   };
+  const progress=townGoal(s);
+  $('#era-title').textContent=raidStyles[progress.era].title+' epoch';
+  $('#era-label').textContent=progress.label;
+  $('#next-goal').textContent=progress.goal;
+  $('#next-hint').textContent=progress.hint;
+  for(const li of sheet.querySelectorAll('#journey li')){
+    const era=li.dataset.era;
+    li.classList.toggle('reached',districtEras.indexOf(era)<=districtEras.indexOf(progress.era));
+    li.setAttribute('aria-current',era===progress.era?'step':'false');
+  }
   $('#chapter').textContent=chapterHint(r.clock);
   $('#split').textContent=active?'Share of each payout':'Funding paused · Income goes to town';
-  const summary=(r.payday?receipt(r.payday):'')+(r.windfall?receipt(r.windfall):'');
+  const summary=(returnReceipt?receipt(returnReceipt):'')+(r.payday?receipt(r.payday):'')+(r.windfall?receipt(r.windfall):'');
   if($('#payday').innerHTML!==summary)$('#payday').innerHTML=summary;
   for(const row of sheet.querySelectorAll('.budget')) {
-    const id=row.dataset.id,b=r.budgets[id],cost=projectCost(s,id);
+    const id=row.dataset.id,b=r.budgets[id];
     const job=s.jobs.find(j=>j.pose.sector===id);
-    const funded=Math.min(100,...resources.map(k=>Math.floor(100*b.stock[k]/cost[k])));
+    row.querySelector('.era-hint').textContent=eraHint(s,id);
     const headcount=Object.values(r.people).filter(p=>p.sector===id&&(id!=='watch'||p.role==='Soldier')).length;
-    const text=job?constructionPhase(job).label+' · '+buildingName(job.pose)+' · ~'+time((job.duration-job.elapsed)/(job.cozyRate?game.buildingPace(id):1)):
-      id==='watch'&&r.training?'Fortifying · ~'+time(r.training.left/(r.training.cozyRate?game.buildingPace(id):1)):b.weight?funded+'% funded':'On hold';
+    const text=job?constructionPhase(job).label+' · '+buildingName(job.pose)+' · ~'+time((job.duration-job.elapsed)/game.constructionRate(job)):
+      id==='watch'&&r.training?'Fortifying · ~'+time(r.training.left/(r.training.cozyRate?game.buildingPace(id):1)):projectStatus(s,game,id);
     const fraction=share(s,id);
     const percent=amount(fraction*100)+'%';
     row.querySelector('output').textContent=percent;
@@ -197,11 +217,11 @@ function cards(isHero) {
       const done=isHero?r.people[id]:r.known.includes(id);
       const active=!isHero&&r.study?.id===id;
       const statsNow=done&&isHero?stats(s,id):item;
-      const locked=!isHero&&!done&&!active&&level(s,'education')<researchLevel(id);
+      const locked=!isHero&&!done&&!active&&researchLock(s,id);
       const disabled=done||locked||!canPay(s,item.cost)||(!isHero&&r.study);
-      const label=done?(isHero?'Hired':'Learned'):active?time(r.study.left):locked?'Owlcrest Lv '+researchLevel(id):isHero?'Recruit':'Study';
+      const label=done?(isHero?'Hired':'Learned'):active?time(r.study.left):locked?locked:isHero?'Recruit':'Study';
       return `<article><h2>${icon(isHero?'crown':'guide')}${item.name}</h2>
-      <small>${isHero?item.role+' · Lv '+(done?.level??1)+' · Power '+statsNow.power+' · Guard '+statsNow.guard:item.duration+'s research'}</small>
+      <small>${isHero?item.role+' · Lv '+(done?.level??1)+' · Power '+statsNow.power+' · Guard '+statsNow.guard:(item.era?raidStyles[item.era].title+' · ':'')+item.duration+'s research'}</small>
       <p>${item.perk}</p><div class="buy">${goods(item.cost,!done&&!active)}
       <button class="primary" data-act="${isHero?'hire':'study'}" data-id="${id}" ${disabled?'disabled':''}>${label}</button></div>${done&&isHero?heroGearMarkup(id,done,!!status(s,id)):''}</article>`;
     });
@@ -211,14 +231,15 @@ function people(select) {
     entries(Object.fromEntries(Object.entries(r.people).sort(([a],[b])=>Number(!!heroes[b])-Number(!!heroes[a]))),(id,p)=>{
       const busy=status(s,id),selected=party.includes(id);
       const worker=game.village.people.find(w=>w.id===id);
+      const rank=specialty(p);
       const note=worker&&!select&&!busy?game.village.details(worker).activity:'';
       return `<button class="person" data-id="${esc(id)}" data-act="${select?'pick':'watch'}" ${select?'aria-pressed="'+selected+'"':''} ${select&&busy?'disabled':''}>
-      ${icon(heroes[id]?'crown':districts[p.sector].icon)}<span>${esc(p.name)} · Lv ${p.level}<small>${esc(p.role)} · ${districts[p.sector].name}</small>${note?'<small class="doing">'+esc(note)+'</small>':''}</span>
+      ${icon(heroes[id]?'crown':districts[p.sector].icon)}<span>${esc(p.name)} · Lv ${p.level}<small>${rank.title?rank.title+' ':''}${esc(p.role)} · ${districts[p.sector].name}${rank.gain?' · +'+rank.gain*100+'%':''}</small>${note?'<small class="doing">'+esc(note)+'</small>':''}</span>
       <b>${busy||(select?selected?'Ready':'+':'Watch ›')}</b></button>`;
     });
 }
 function journal() {
-  return (report?`<article><h2>${icon('shield')}${esc(report.title)}</h2><p>${esc(report.text)}</p></article>`:'')+
+  return (returnReceipt?receipt(returnReceipt):'')+(report?`<article><h2>${icon('shield')}${esc(report.title)}</h2><p>${esc(report.text)}</p></article>`:'')+
     (r.fallen.length?`<article><h2>In memory</h2>${r.fallen.map(p=>esc(p.name)+' · Lv '+p.level).join(', ')}</article>`:'')+
     (Object.keys(r.relics).length?`<article><h2>Westwatch treasures</h2>${entries(r.relics,(k,n)=>esc(k)+' × '+n+' ')}</article>`:'')+
     r.log.map((item,i)=>`<button class="entry" data-act="event" data-id="${i}"><strong>${esc(item.title)} ›</strong><small>${esc(item.text)}</small></button>`).join('');
@@ -275,7 +296,7 @@ document.body.addEventListener('click',e=>{
     case 'watch':watch(id);break;
     case 'visit':dialog.close();centre(...districts[id].badge,id==='watch'?16:22);break;
     case 'event':dialog.close();centre(...r.log[id].location);break;
-    case 'news':if(following){following='';view.stopFollowing(true);}else centre(...news.location);break;
+    case 'news':if(following){following='';view.stopFollowing(true);}else if(news.title==='Welcome back')open('journal');else centre(...news.location);break;
     case 'hire':if(hire(s,id))save();break;
     case 'study':if(research(s,id))save();break;
     case 'gear':if(handleGearAction(s,btn))save();break;
