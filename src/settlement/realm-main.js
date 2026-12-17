@@ -150,8 +150,7 @@ function receipt({source,gross,spent,kept}) {
       `<span>${title}</span>`+resources.map(k=>`<span>${amount(sum[k])}</span>`).join('')).join('')+'</div>';
 }
 function districtRows() {
-  return `<p>Each payout funds districts with up to ${goods(contribution)}. Drag to split that cost. The rest stays in the treasury. Funded jobs attract volunteers; you don’t pick who switches.</p>
-    <small id="chapter"></small><div class="town-needs"><strong id="town-morale"></strong><small id="town-capacity"></small></div><div id="payday"></div><small id="split"></small>`+
+  return `<div class="town-needs"><strong id="town-morale"></strong><small id="town-capacity"></small></div><small id="chapter"></small><div id="payday"></div><small id="split"></small>`+
     entries({watch:districts.watch,...districts},(id,d)=>`<div class="budget" data-id="${id}">
     <button data-act="visit" data-id="${id}" title="Visit ${d.name}">${icon(d.icon)}<span>${d.name}<small>${id==='education'?'Knowledge':d.short}</small></span></button>
     <div><label><input type="range" aria-label="${d.name} funding" min="0" max="100" value="${r.budgets[id].weight}"><output></output></label>
@@ -160,18 +159,18 @@ function districtRows() {
 function refreshBudgets() {
   const active=Object.values(r.budgets).some(b=>b.weight);
   const needs=economy(s);
-  const shift=needs.morale<68?' · Some residents are taking breaks':'';
-  $('#town-morale').textContent='Motivation '+needs.morale+'% · Work output ×'+amount(needs.multiplier)+shift;
-  $('#town-capacity').textContent=needs.people+' residents / '+needs.capacity+' supported'+
-    (needs.people>=needs.capacity?' · Improve '+needs.blocked.toLowerCase()+' for new arrivals':'');
+  const shift=needs.morale<68?' · Taking breaks':'';
+  $('#town-morale').textContent='Motivation '+needs.morale+'% · Work rate '+Math.round(needs.multiplier*100)+'%'+shift;
+  $('#town-capacity').textContent=needs.people+' residents · Limit '+needs.capacity+
+    (needs.people>=needs.capacity?' · Need more '+needs.blocked.toLowerCase():'');
   const values={
-    residential:'Housing for '+needs.housing,
-    healthcare:'Care for '+needs.healthcare+' · Faster recovery',
+    residential:'Beds: '+needs.housing,
+    healthcare:'Care capacity: '+needs.healthcare,
     agriculture:'Food for '+needs.food,
-    education:'Research up to Owlcrest Lv '+Math.min(5,level(s,'education')),
+    education:'Research tier '+Math.min(5,level(s,'education')),
   };
   $('#chapter').textContent=chapterHint(r.clock);
-  $('#split').textContent=active?'Each district’s share of a full payout':'Funding paused · All income goes to the treasury';
+  $('#split').textContent=active?'Share of each payout':'Funding paused · Income goes to town';
   const summary=(r.payday?receipt(r.payday):'')+(r.windfall?receipt(r.windfall):'');
   if($('#payday').innerHTML!==summary)$('#payday').innerHTML=summary;
   for(const row of sheet.querySelectorAll('.budget')) {
@@ -200,7 +199,7 @@ function cards(isHero) {
       const statsNow=done&&isHero?stats(s,id):item;
       const locked=!isHero&&!done&&!active&&level(s,'education')<researchLevel(id);
       const disabled=done||locked||!canPay(s,item.cost)||(!isHero&&r.study);
-      const label=done?(isHero?'Hired':'Learned'):active?time(r.study.left):locked?'Needs Owlcrest Lv '+researchLevel(id):isHero?'Recruit':'Study';
+      const label=done?(isHero?'Hired':'Learned'):active?time(r.study.left):locked?'Owlcrest Lv '+researchLevel(id):isHero?'Recruit':'Study';
       return `<article><h2>${icon(isHero?'crown':'guide')}${item.name}</h2>
       <small>${isHero?item.role+' · Lv '+(done?.level??1)+' · Power '+statsNow.power+' · Guard '+statsNow.guard:item.duration+'s research'}</small>
       <p>${item.perk}</p><div class="buy">${goods(item.cost,!done&&!active)}

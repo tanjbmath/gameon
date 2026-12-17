@@ -1,15 +1,15 @@
 import {goods} from './budget.js';
 
 export const districtService={
-  industry:'Timber and quarry output',
-  commerce:'Market and trade gold',
+  industry:'Lumber and stone',
+  commerce:'Gold',
   residential:'Housing and resident capacity',
   healthcare:'Care capacity and recovery',
-  entertainment:'Motivation and work attendance',
+  entertainment:'Motivation',
   education:'Study unlocks and research speed',
   agriculture:'Food to support population',
-  environment:'Woodland supplies and wellbeing',
-  watch:'Defense and expedition support',
+  environment:'Wood and wellbeing',
+  watch:'Town defense',
 };
 
 const level=(s,id)=>s.districts[id].level;

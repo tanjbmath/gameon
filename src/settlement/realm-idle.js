@@ -18,9 +18,9 @@ export function restoreClock(s){
 
 export function chapterHint(clock){
   const next=Object.entries(chapters).find(([,floor])=>clock.active<floor);
-  const text=next?next[0][0].toUpperCase()+next[0].slice(1)+' · '+Math.floor(clock.active/360)/10+' / '+next[1]/3600+
-    ' active hours, plus town goals. ':'All chapter hours met. ';
-  return text+'Away: 15% of work income, up to 8h per local day. '+Math.floor(clock.used/hour*10)/10+'h used today.';
+  const text=next?next[0][0].toUpperCase()+next[0].slice(1)+' '+Math.floor(clock.active/360)/10+'/'+next[1]/3600+
+    'h + town goals':'Chapter hours met';
+  return text+' · Away: 15%, '+Math.floor(clock.used/hour*10)/10+'/8h today';
 }
 
 // Visible heartbeats move the watermark without awarding resources. Hidden tabs
