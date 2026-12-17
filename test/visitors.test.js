@@ -79,7 +79,7 @@ test('all visitor models load, move at game time, pause, and leave cleanly',asyn
     }
   }
   const reduce={matches:false},draw=createVisitorView(scene,assets,()=>0,reduce);
-  const s=newRealm();
+  const s=newRealm(),halo=scene.getObjectByName('Nursery beacon halo');
   for(const kind of Object.keys(visitors)) {
     s.realm.visitor={kind,start:0};
     for(const time of [1,4.2,9,11,13,17,visitLength-.5]) {
@@ -87,14 +87,22 @@ test('all visitor models load, move at game time, pause, and leave cleanly',asyn
       draw(s);
       scene.updateMatrixWorld();
       scene.traverseVisible(node=>assert.ok(node.matrixWorld.elements.every(Number.isFinite)));
-      const body=scene.children.find(n=>n.visible);
+      const body=scene.children.find(n=>n.visible&&n!==halo);
       const before=body.position.clone();
       draw(s);
       assert.deepEqual(body.position,before);
-      if(time===9)assert.equal(scene.children.filter(n=>n.visible).length,2);
+      if(time===9){
+        assert.equal(scene.children.filter(n=>n.visible&&n!==halo).length,2);
+        assert.equal(halo.visible,kind==='sporeFloater');
+      }
     }
     reduce.matches=true;
     draw(s);
+    if(kind==='sporeFloater'){
+      const still=halo.scale.x;
+      s.time=9;draw(s);
+      assert.equal(halo.scale.x,still);
+    }
     reduce.matches=false;
     s.realm.visitor=null;
     draw(s);

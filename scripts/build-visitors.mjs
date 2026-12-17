@@ -34,7 +34,7 @@ const wheel=joint('Wheel',1,0,.361,0);
 round(wheel,dark,0,0,0,.338,.338,.53,12).rotation.z=pi/2;
 for(let i=0;i<10;i++) {
   const a=i*pi/5;
-  block(wheel,night,0,.325*Math.cos(a),.325*Math.sin(a),.57,.07,.103).rotation.x=a;
+  block(wheel,i%2?'#948f75':'#675545',0,.325*Math.cos(a),.325*Math.sin(a),.57,.07,.103).rotation.x=a;
 }
 block(root,teal,0,.884,0,.99,.672,.669);
 block(root,night,0,.834,.341,.733,.359,.089);
@@ -43,7 +43,7 @@ round(root,rust,0,1.39,0,.39,.469,.44,8);
 band(root,brass,1.587,.438,.098);
 block(root,night,0,1.383,.33,.686,.275,.18);
 for(const d of sides) {
-  round(wheel,brass,.278*d,0,0,.196,.196,.064,8).rotation.z=pi/2;
+  round(wheel,brass,.299*d,0,0,.226,.226,.071,10).rotation.z=pi/2;
   eye(root,d*.153,1.394,.433,.079,ice);
   const arm=joint('Arm',d,.622,1.166,0);
   block(arm,night,d*.12,-.294,.043,.262,.63,.325);

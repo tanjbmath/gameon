@@ -8,7 +8,7 @@ Run `node scripts/build-visitors.mjs` from the project root. The generator uses 
 | --- | --- | ---: | ---: |
 | mossHopper.glb | Moss mantle, spring feet and leaf fronds | 1,584 | 132,968 |
 | berries.glb | Berry basket | 376 | 25,852 |
-| scrapGolem.glb | Broad shoulders, swinging arms and rolling axle | 976 | 72,360 |
+| scrapGolem.glb | Broad shoulders, swinging arms and high-contrast rolling axle | 992 | 73,320 |
 | cog.glb | Spare gear | 232 | 18,384 |
 | sporeFloater.glb | Opaque luminous cap, waving fins and tendrils | 1,620 | 146,364 |
 | beacon.glb | Nursery light | 196 | 15,144 |

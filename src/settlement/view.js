@@ -29,7 +29,7 @@ import {installEraRoads,pavingScene} from './era-roads.js';
 import {meteorFlights} from './town-event-cycle.js';
 import {activeModernTownEvent,modernEventGroundClear} from './modern-town-events.js';
 import {createModernTownEventVisual} from './modern-town-event-visual.js';
-import {constructionSlice} from './construction-view.js';
+import {constructionSlice,rebuildStructure} from './construction-view.js';
 import { constructionMaterial, constructionReleaseTime, constructionPhase } from './construction-material.js';
 import { activeSantaVisit, santaGiftSeconds } from './santa-visit.js';
 import { createSantaVisual } from './santa-visual.js';
@@ -1530,8 +1530,13 @@ export async function createSettlementView(container, state, village, {extension
     if(pose.kind==='smithYard')wantExtra('anvil');
     const stages = [new THREE.Group(), new THREE.Group(), new THREE.Group()];
     mesh.add(...stages);
+    const {width,depth}=buildings[pose.kind];
+    const framed=state.realm&&job.previous&&width>=2&&depth>=2&&!['field','orchard','fair'].includes(style);
+    const structure=framed?rebuildStructure(width,depth,pose.era):null;
+    if(structure)mesh.add(structure.root);
     for (let i = 0; i < stages.length; i++) {
       const stage = stages[i];
+      if(structure&&i<2)continue; // Keep the footprint and front opening legible.
       if (eraAsset) {
         const {width,depth} = buildings[pose.kind];
         object('rock',.9,stage,-width*.35,depth*.31);
@@ -1610,7 +1615,7 @@ export async function createSettlementView(container, state, village, {extension
       object('scaffold',Math.min(3.4,size*.68),clearing,-1,.56);
       object('wheelbarrow',1.36,clearing,1.4,1.34,0,.51);
       mesh.add(clearing);
-      return {mesh,stages,delivered,clearing};
+      return {mesh,stages,delivered,clearing,structure};
     }
     return { mesh, stages, delivered };
   }
@@ -1618,6 +1623,10 @@ export async function createSettlementView(container, state, village, {extension
   function renderConstruction(job,entry,dt) {
     const {stage,height}=constructionPhase(job);
     entry.clearing.visible=stage===-1;
+    if(entry.structure){
+      entry.structure.root.visible=stage===0||stage===1;
+      entry.structure.frame.visible=stage===1;
+    }
     const pose=stage===-1?job.previous:stage===2&&!job.upgrade?job.pose:null;
     if(entry.shell && (entry.shell.pose!==pose || entry.shell.waiting.some(asset=>extras.has(asset)) ||
         (entry.shell.pendingSpace&&spaceArt))) {

@@ -82,7 +82,9 @@ export function joinGathering(s,people,move,face,dt) {
     }
     face(p,a.kind==='market'?point:site);
     const turn=(age+i*1.6)%4.8;
-    const motion=a.kind==='opening'?(turn<2.45?'cheer':'talk'):(turn<2.5?'talk':'idle');
+    // A shared cheer reads as a celebration even when viewed from town zoom.
+    const cheer=age>=5.5 && (age-5.5)%5.2<2.4;
+    const motion=a.kind==='opening'?(cheer?'cheer':'talk'):(turn<2.5?'talk':'idle');
     p.gatheringMotion={motion,tool:a.kind==='market'?'mug':null};
   }
 }

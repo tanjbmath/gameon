@@ -13,6 +13,7 @@ const disc=(p,c,x,y,z,r,h=.04)=>round(p,c,x,y,z,r,r,h).rotateX(pi/2);
 const save=name=>exportModel(name,'workwear');
 const fields=['Grove','Forge','Hall','Stage','Clinic','Market'];
 const colors=[pine,orange,navy,plum,aqua,wine];
+const spaceShell=['#438c47','#e19b30','#4576b5','#9153ab','#31a99f','#b8544e'];
 for(const era of ['forest','medieval','industrial','modern','space']) {
   const vest=part('Coat');
   if(era==='forest') {
@@ -120,7 +121,14 @@ for(const era of ['forest','medieval','industrial','modern','space']) {
         for(const d of sides)block(p,white,d*.323,.014,0,.053,.199,.581);
       }
     }else{
-      ball(p,white,0,.005,-.06,.558,.312,.551,1);
+      // Colour the whole crown: side pins are too small at town zoom.
+      ball(p,spaceShell[i],0,.005,-.06,.558,.312,.551,1);
+      // Keep large class details on top rather than adding height in front of faces.
+      if(i===1)ball(p,'#ffdc82',0,.28,-.06,.112,.104,.43);
+      if(i===2)ball(p,white,0,.27,-.065,.28,.072,.135);
+      if(i===3)star(p,0,.322,-.06,.167,glow).rotation.x=-pi/2;
+      if(i===4)for(const d of sides)block(p,white,0,.309,-.065,.35,.055,.105).rotation.y=d*pi/4;
+      if(i===5)for(const d of sides)ball(p,'#ffd0a2',.255*d,.218,-.015,.074,.071,.34);
       brim(p,cloth,.566,-.057,.103);
       ball(p,navy,0,-.076,.388,.448,.148,.225);
       ball(p,ice,0,-.084,.511,.395,.069,.114);

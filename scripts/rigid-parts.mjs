@@ -26,7 +26,7 @@ function cut(p,c,points,z,depth,bevel=.015){
 }
 const brass='#edac49', copper='#a4592f', night='#143349',mint='#67ffda',glow='#ffdf72', ivory='#fff1bc',moss='#649948';
 function star(p,x,y,z,r,c=glow){
-  cut(p,c,Array.from({length:8},(_,i)=>{
+  return cut(p,c,Array.from({length:8},(_,i)=>{
     const angle=pi*i/4,size=i%2?r*.3:r;
     return [x+size*.76*Math.cos(angle),y+size*Math.sin(angle)]
   }),z,.02,.003);

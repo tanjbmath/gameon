@@ -10,7 +10,7 @@ Run `node scripts/build-workwear.mjs` from the repository root to regenerate the
 | medievalWear.glb | Medieval headwear and mantle | 1,336 | 96,568 |
 | industrialWear.glb | Industrial headwear and overalls | 1,884 | 129,400 |
 | modernWear.glb | Modern headwear and safety vest | 1,628 | 161,092 |
-| spaceWear.glb | Space headwear and suit | 3,536 | 284,032 |
+| spaceWear.glb | Six colour-coded Space helmets and a shared suit | 3,764 | 300,924 |
 | hair.glb | Six hairstyles | 1,728 | 121,624 |
 | pins.glb | Sixteen occupation emblems | 1,132 | 99,896 |
 
