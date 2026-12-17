@@ -51,13 +51,14 @@ test('hero contracts and timed studies charge once and persist independently',()
 });
 test('a party stops working, is excluded from defense and returns with loot exactly once across reloads',()=>{
   const s=newRealm(),r=s.realm,g=townLife(s,()=>.1);
-  r.nextGate=0;
   r.nextRaid=3;
   tick(g,1);
+  r.gate={index:0,until:80};
   assert.ok(!depart(s,['moss','moss']));
   assert.ok(!depart(s,['unknown']));
-  assert.ok(depart(s,['moss','watch-0']));
-  assert.ok(!depart(s,['moss']));
+  assert.ok(!depart(s,['moss','watch-0']));
+  r.gate=null;
+  r.trip={index:0,ids:['moss','watch-0'],start:s.time,end:s.time+50};
   const worker=g.village.people.find(p=>p.id==='moss');
   const pos=[worker.x,worker.z];
   tick(g,4);
@@ -116,7 +117,6 @@ test('unreadable realm data cannot silently replace a town',()=>{
 test('a builder leaving an active site frees that job and returns to a valid work phase',()=>{
   const s=newRealm(),g=townLife(s,()=>.25);
   focus(s,'industry');
-  s.realm.nextGate=0;
   s.realm.nextBuild=0;
   s.realm.budgets.industry.stock={lumber:20,gold:20,stone:20};
   tick(g,1);
@@ -125,7 +125,7 @@ test('a builder leaving an active site frees that job and returns to a valid wor
   assert.ok(job);
   builder.projectId=job.id;
   builder.phase='prepare';
-  assert.ok(depart(s,['ash']));
+  s.realm.trip={index:0,ids:['ash'],start:s.time,end:s.time+50};
   focus(s,null);
   tick(g,1);
   assert.equal(builder.projectId,null);

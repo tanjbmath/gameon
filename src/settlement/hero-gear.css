@@ -1,0 +1,6 @@
+.hero-pack{display:grid;gap:5px;margin-top:10px;padding-top:8px;border-top:1px solid #dfc698}
+.hero-pack button{display:grid;grid-template-columns:auto 1fr auto;text-align:left;min-height:48px;padding:6px 9px;border:1px solid #ddc696;border-radius:12px;background:#fff2d5;color:#4c351c;font-size:16px}
+.hero-pack button[aria-pressed=true]{background:#d9f6df;border-color:#419476;color:#144f39}
+.hero-pack button b{font-size:14px}
+.hero-pack button small{display:block;font-size:13px}
+.hero-pack i{width:14px;height:17px;clip-path:polygon(50% 0,100% 45%,50% 100%,0 45%);background:linear-gradient(125deg,#fff,var(--gem) 45%,#332848)}

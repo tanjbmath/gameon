@@ -1,3 +1,4 @@
+import {fitHeroGear} from './hero-gear-view.js';
 import * as THREE from 'three';
 import {assetObject} from '../view/models.js';
 import {battleEra,creatures,raidStyles} from './raid-catalog.js';
@@ -275,7 +276,12 @@ export function createBattleView(scene,assets,walkingHeight,traveller,reduced) {
       const close=style.effect==='slash';
       const reserve=close&&rank>0&&model!=='keeper';
       const kind=enemy?(close?'slash':'spell'):model==='keeper'?'spell':style.effect;
-      if(!enemy)equip(actor,style,fighting||(!hero&&!travel));
+      if(hero) {
+        fitHeroGear(body,r.people[key],key);
+        if(!r.people[key].gear?.weapon)equip(actor,style,fighting);
+        else if(actor.prop){actor.prop.removeFromParent();actor.prop=null;}
+      }
+      else if(!enemy)equip(actor,style,fighting||!travel);
       let motion='Walking_A';
       if(travel) {
         body.position.set(travel.x,0,travel.z);

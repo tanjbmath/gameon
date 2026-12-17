@@ -2,13 +2,13 @@
 
 **Playable now.** The main browser game gives the player four decisions. Set district priorities, hire heroes, choose research and send people into dungeons. The town handles work, construction, careers and defense. A player who just watches still sees new buildings and events.
 
-The [original roadmap](PLAYSTORE_ROADMAP.md) is preserved. The numbers below are playtest settings. Existing educational saves remain in classic mode. Paid cosmetics, Android packaging and offline progress still need implementation.
+The [original roadmap](PLAYSTORE_ROADMAP.md) is preserved. The numbers below are playtest settings. Existing educational saves remain in classic mode. Paid cosmetics and Android packaging still need implementation. GameOn playtest branches may contain features not merged into the development branch.
 
 ## Current implementation sequence
 
 1. **Living town and district budgets, playable.** Work, trade and dungeon payouts fund districts. Residents wear era-specific clothing and take market breaks or celebrate openings. Follow a resident to see what they are doing. Crews visibly dismantle and replace eligible buildings. Playtest the pace of these scenes and the visibility of material deliveries on a phone.
 2. **Optional encounters, playable.** A Moss Hopper finds berries near Sunmeadow, a Scrap Golem gathers parts at Timberworks and a Spore Floater drifts toward a nursery beacon near Fernbank. A nearby resident can walk over and greet the visitor without player input. The Hopper visits Forest and Medieval towns, the Golem visits Industrial and Modern towns, and the Floater visits Space towns. The encounter uses the highest completed building era at arrival. Visits stay separate from raids and progression. Profile a busy town on a physical Android device before adding more species.
-3. **Watchable expeditions.** Follow a party into a 3D dungeon, with automatic exploration, encounters, occasional bosses, treasure discovery and a visible journey home. Keep the same dispatch decision and single reward settlement.
+3. **Playable hero expeditions.** Unlock portals after the first hero contract, steer one hero through three terrain-themed floors with up to two town followers, and keep optional earned gear in each hero’s own inventory.
 4. **Longer progression.** Test automatic hero equipment upgrades, citizen career specialisation, era research and bounded offline progress with a return recap. Check that the free path remains viable.
 5. **Android and cosmetics.** Prove save recovery and performance on phones before piloting optional building themes, hero outfits and seasonal decorations. Add Play billing after rights, privacy and free-play checks.
 
@@ -47,7 +47,7 @@ Research and recruits should be longer-term goals, not opening purchases. The fi
 
 **Speed-up (future, not implemented).** Leave 2× and 4× free in current playtests. Record the owner's requested later option: paid access to those speed buttons, while 1× and Pause stay free. Before implementing, validate that the relaxed 1× path stands on its own across eras and review the trade-off against the no-pay-to-progress goal. Do not enable billing, prompts or entitlements in this phase.
 
-**15-minute regression run at 1×.** Run `node scripts/playtest-realm-pacing.mjs 900` (seeds 11, 29 and 73; unattended towns, no purchases or expeditions). With 100 Westwatch weight and 5 per other district (71.43%), the watch finished its first visible fortification at 3:31 and reached rank 6 with 4–5 soldiers at 15:00. At default weights, first fortification finished at 4:03–4:47 and the watch reached rank 5 with 3 soldiers. With zero Westwatch and 10 everywhere else there were no fortifications, and two soldiers remained. Nonmilitary completions were 6–7, 8–9 and 10 respectively. The first default civilian completion landed at 3:35–4:46. The results show a budget and workforce trade-off, not a guarantee of how any one resident behaves. The follow-up remains a real-play pacing check and a longer multi-era run.
+**15-minute regression from the preceding cozy-opening balance at 1×.** Run `node scripts/playtest-realm-pacing.mjs 900` (seeds 11, 29 and 73; unattended towns, no purchases or expeditions). With 100 Westwatch weight and 5 per other district (71.43%), the watch finished its first visible fortification at 3:31 and reached rank 6 with 4–5 soldiers at 15:00. At default weights, first fortification finished at 4:03–4:47 and the watch reached rank 5 with 3 soldiers. With zero Westwatch and 10 everywhere else there were no fortifications, and two soldiers remained. Nonmilitary completions were 6–7, 8–9 and 10 respectively. The first default civilian completion landed at 3:35–4:46. The results show a budget and workforce trade-off, not a guarantee of how any one resident behaves. The follow-up remains a real-play pacing check and a longer multi-era run.
 
 **Next playtest.** Watch for ten minutes without tapping. Then focus one district, change the focus mid-build, send the main lumberjack away and compare production. Check that the slider percentages explain where supplies go and that a player can find a particular resident, an active crew and a casualty report. Test depleted and crowded districts over multiple sessions.
 
@@ -77,11 +77,13 @@ Two or three nearby residents can take an 18-second break at Coppercross or gath
 
 Next, test whether people can identify workers at town zoom. Give each hero more personal history. Plan a separately approved migration for names and cosmetics before changing the classic profile route.
 
-### 2B · Dungeon parties
+### 2B · Playable hero expeditions
 
-Moonlit Hollow favors stone, Glowcap Grotto favors lumber and Starfall Vault favors gold. The gate appears at a random edge location and closes after 110 seconds if ignored. Expeditions last 50 seconds before perks. Experience increases returns. A chance of finding a collectible displays a trophy in Westwatch. Arrival and departure happen at the arch. The middle of the trip is simulated.
-
-Test additional dungeon interiors using the [Lantern Hollow scene](preview/lantern-hollow/index.html) as an art reference. Keep encounters autonomous. Check that reloads cannot duplicate rewards or put an explorer on duty at home.
+- No portal before a hero is recruited. Choose exactly one recruited hero to lead and up to two townsfolk. The hero moves with a floating touch joystick or keyboard; companions follow and attack foes in range without orders. Active party members are unavailable for town duties and defense.
+- Three routes: crystal caves (Moonlit Hollow, stone), deep forest (Glowcap Grotto, lumber), and seaside ruins (Starfall Vault, gold). Each route has three floors: an opening encounter, a swarm, and a boss arena. Finish each floor to go deeper and open the last chest only after every last-floor foe is defeated.
+- A defeated party can return empty-handed; return to town can also suspend an ongoing dungeon for later. The dungeon takes normal active input even if the town’s 2×/4× debug buttons were previously selected. Combat and loot do not progress while away. Existing older timed parties finish once upon return, but new parties are playable.
+- Treasure awards resources and can contain a route relic or rare gear. Each hero owns their own bag with weapon and armor slots. Combat animation is a main attraction. Sword cuts, staff casts and heavy polearm blows should be readable from stance, wind-up and follow-through before the effect lands, with several moves per family and room for a second avoidable beat. Show different cast and impact shapes, preserve a clear view of enemies on phones, and do not cover normal fights with a persistent tutorial banner. An equipped item changes what the hero wears or holds. Rare weapon effects include burst, life drain and piercing line. Gear only comes from gameplay. Make the visible hero read clearly as a named lead character, not a scaled-up townsperson.
+- Save the party, floor, encounter and gear snapshot. Credit loot and release the party together once. Do not let repeated taps, page reloads or abandoned expeditions duplicate a chest.
 
 ### 2C · Let the town fend off monsters
 
@@ -99,13 +101,14 @@ The highest era of a completed building sets the watch’s uniform and the next 
 
 Next, test raid frequency, the quiet interval after casualties, accessibility of the report and whether trained defenses stay useful at high levels. Try additional approaches to the town only after checking routes, sight lines and performance.
 
-## 3 · Make returning worthwhile
+## 3 · Two-week pacing and away earnings
 
-Prototype four hours of capped progress. Save a checkpoint time and revision. On resume, settle elapsed production and paid jobs once, respecting supply, capacity and trade. Persist results and the new checkpoint atomically before showing a short recap. Offer **Show me** to jump to a finished site. Keep shows and incidents in active play. Fernbank already uses a real-time bloom deadline.
+Target Space no sooner than **56 unpaused foreground hours**, roughly two weeks at four active hours a day. Medieval, Industrial and Modern have earliest progression thresholds of 6, 18 and 32 active hours. The normal district, building and prerequisite goals still apply and construction takes time after meeting a threshold. The fast-forward button and earnings while away do not advance this chapter clock. Preserve previously earned eras.
 
-For an expedition, persist a unique trip ID, party IDs, selected route, encounter state, resolved finds and last settled time. Split offline production at the return time so workers contribute only while home. Save the reward grant and party release together. Allow the dispatched trip to finish once while away. A new trip needs a new dispatch.
+When GameOn is closed or hidden, earn **15% of normal work income for at most eight hours per local day**. Use the existing district budget split. Reconcile against a saved checkpoint and show the result on return; do not simulate extra raids, expeditions, construction, trade returns, career changes or XP. Account across local midnight and repeated shorter sessions without paying the same time twice. It is fine to check in briefly; there is no streak or punishment.
 
-**Pass when** zero time, a short break, overnight absence, rollback, simultaneous resumes, interrupted writes and repeated reopen all produce bounded rewards. Verify garden timers advance once, Design mode stays paused and no absence causes damage.
+The 56-hour value is an eligibility floor, not the result of a two-week cohort playtest. Validate intermediate milestones with real players: four active hours per day, more visually distinct upgrades in later Forest, and whether any chapter feels like waiting for a timer. Keep 2× and 4× free during testing; the previously discussed future paywall remains a plan only.
+
 
 ## 4 · Prove Android reliability and free play
 

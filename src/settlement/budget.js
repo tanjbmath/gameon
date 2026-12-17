@@ -9,12 +9,12 @@ export function share(s,id) {
   return total ? budgets[id].weight/total : 0;
 }
 
-export function receive(s,source,gross) {
+export function receive(s,source,gross,payouts=1) {
   const {budgets}=s.realm;
   const active=Object.entries(budgets).filter(([,b])=>b.weight>0);
   const spent=goods(),kept=goods();
   for(const k of resources) {
-    spent[k]=active.length?Math.min(contribution[k],gross[k]):0;
+    spent[k]=active.length?Math.min(contribution[k]*payouts,gross[k]):0;
     kept[k]=gross[k]-spent[k];
     s[k]+=kept[k];
   }
@@ -30,6 +30,6 @@ export function receive(s,source,gross) {
     }
   }
   const receipt={source,gross,spent,kept};
-  s.realm[source==='work'?'payday':'windfall']=receipt;
+  if(source!=='idle')s.realm[source==='work'?'payday':'windfall']=receipt;
   return receipt;
 }

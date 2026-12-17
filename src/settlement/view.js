@@ -181,7 +181,7 @@ export async function createSettlementView(container, state, village, {extension
   const flowersView=createFlowerWorld(scene,state,loader,elevation,()=>{dirty=true;shadowDirty=true;});
   const assets = Object.fromEntries(await Promise.all([...names].map(async name =>
     [name, prepareAsset(await loader.loadAsync(URLs[name]))])));
-  const renderExtension = await extension?.create({scene,assets,loader,walkingHeight});
+  const renderExtension = await extension?.create({scene,assets,loader,walkingHeight,renderer});
   const laneScenery=new Map(), staticScenery=[], treeBatches=[];
   const seasonal=createSeasonalTreeMaterials();
   const spruceSnow=spruceSnowClock(), snowCaps=[];

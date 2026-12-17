@@ -7,14 +7,14 @@ import {gates} from './realm.js';
 import {createBattleView} from './battle-view.js';
 
 const files=import.meta.glob([
-  '../assets/forest/{warden,sentry}.glb',
+  '../assets/forest/{warden,sentry,cache}.glb',
   '../assets/westwatch/*.glb',
   '../assets/visitors/*.glb',
   '../assets/medieval/{Stable,SmallSquareTower,PointyTower}.glb',
   '../assets/lantern-hollow/*.glb',
   '../assets/professions/*.glb',
 ],{eager:true,query:'?url',import:'default'});
-export function frontier(s) {
+export function frontier(s,onReady) {
   const r=s.realm;
   // Reuse each resident's own rig and clothing for both sides of the journey.
   function traveller(id) {
@@ -22,6 +22,7 @@ export function frontier(s) {
     if(index<0)return null;
     const gate=gates[trip.index];
     const leaving=s.time-trip.start<5;
+    if(trip.dungeon&&!leaving)return null;
     const time=leaving?s.time-trip.start:trip.end-s.time;
     if(time>5)return null;
     const lane=index-(trip.ids.length-1)/2;
@@ -32,7 +33,7 @@ export function frontier(s) {
   const clear=({x,z,size})=>(Math.abs(x+39)<8 && Math.abs(z)<7) ||
     gates.some(g=>Math.hypot(g.x-x,g.z-z)<6.4 ||
       (size>3 && z>g.z && z<g.z+12 && Math.abs(g.x-x)<4.8));
-  async function create({scene,assets,loader,walkingHeight}) {
+  async function create({scene,assets,loader,walkingHeight,renderer}) {
     await Promise.all(Object.entries(files).map(async ([path,url])=>{
       const name=path.split('/').pop().slice(0,-4);
       const prefix=path.includes('professions')?'hat-':path.includes('visitors')?'visitor-':'';
@@ -65,6 +66,7 @@ export function frontier(s) {
     const battle=createBattleView(scene,assets,walkingHeight,traveller,reduced);
     const visitor=createVisitorView(scene,assets,walkingHeight,reduced);
     const opening=createOpeningView(scene,walkingHeight);
+    onReady?.({assets,renderer});
     return ()=>{
       const t=s.time;
       watch.forEach((obj,i)=>{

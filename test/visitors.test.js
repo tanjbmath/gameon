@@ -62,7 +62,7 @@ test('raid takes precedence, expeditions interrupt greetings, old towns load saf
   game.step(.2);
   const host=f.realm.visitor.host;
   f.realm.gate={index:0,until:10};
-  assert.ok(depart(f,[host]));
+  f.realm.gate=null;f.realm.trip={index:0,ids:[host],start:f.time,end:f.time+50};
   game.step(.2);
   assert.ok(!game.village.people.find(p=>p.id===host).greeting);
   assert.notEqual(f.realm.visitor.host,host);

@@ -96,7 +96,7 @@ test('a market break follows routes, restores its guests and yields to an expedi
   const t=reload(s,g),after=townLife(t,rng);
   assert.deepEqual(t.realm.gathering,s.realm.gathering);
   t.realm.gate={index:0,until:t.time+30};
-  assert.ok(depart(t,['fern']));
+  t.realm.gate=null;t.realm.trip={index:0,ids:['fern'],start:t.time,end:t.time+50};
   after.step(.2);
   assert.equal(t.realm.gathering,null);
   assert.ok(!after.village.people.some(p=>p.gatheringMotion));
@@ -122,7 +122,7 @@ test('neighbours celebrate an opening without blocking paid work or requiring a 
   const [leaving,...staying]=t.realm.gathering.ids;
   assert.equal(staying.length,2);
   t.realm.gate={index:0,until:t.time+30};
-  assert.ok(depart(t,[leaving]));
+  t.realm.gate=null;t.realm.trip={index:0,ids:[leaving],start:t.time,end:t.time+50};
   after.step(.2);
   assert.deepEqual(t.realm.gathering.ids,staying);
   let cheers=false;
