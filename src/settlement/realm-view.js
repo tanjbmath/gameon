@@ -1,3 +1,4 @@
+import {createOpeningView} from './opening-view.js';
 import {createVisitorView} from './visitor-view.js';
 import * as THREE from 'three';
 import {assetObject,prepareAsset} from '../view/models.js';
@@ -54,6 +55,7 @@ export function frontier(s) {
     const reduced=matchMedia('(prefers-reduced-motion: reduce)');
     const battle=createBattleView(scene,assets,walkingHeight,traveller,reduced);
     const visitor=createVisitorView(scene,assets,walkingHeight,reduced);
+    const opening=createOpeningView(scene,walkingHeight);
     return ()=>{
       const t=s.time;
       watch.forEach((obj,i)=>{obj.visible=r.watch>=i+2;});
@@ -69,6 +71,7 @@ export function frontier(s) {
         aura.material.opacity=.58+.35*Math.sin(t*3);
       }
       visitor(s);
+      opening(s);
       battle(s);
     };
   }

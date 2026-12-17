@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {BoxGeometry,Mesh,MeshBasicMaterial} from 'three';
+import {BoxGeometry,Mesh,MeshBasicMaterial,Scene} from 'three';
 import {newRealm,decodeRealm,depart,planSite,townLife} from '../src/settlement/realm.js';
 import {developmentOptions} from '../src/settlement/simulation.js';
 import {constructionPhase} from '../src/settlement/construction-material.js';
-import {constructionSlice} from '../src/settlement/construction-view.js';
+import {constructionSlice,rebuildStructure} from '../src/settlement/construction-view.js';
 import {appearance} from '../src/settlement/workwear.js';
+import {createOpeningView} from '../src/settlement/opening-view.js';
 import {recruitSpecs} from '../src/settlement/recruits.js';
 
 const rng=()=>.4;
@@ -176,4 +177,27 @@ test('building cutaway respects terrain height and never clips a neighbouring co
   assert.equal(slice(.75),5);
   assert.equal(material.clippingPlanes,null);
   assert.equal(mesh.material.clippingPlanes[0].constant,5);
+});
+
+test('replacement foundations and frame use two footprint-sized batches',()=>{
+  const {root,frame}=rebuildStructure(4.6,4.2,'forest');
+  const perimeter=root.getObjectByName('Stone perimeter courses');
+  const posts=frame.getObjectByName('Braced posts and headers');
+  assert.ok(perimeter.isInstancedMesh && posts.isInstancedMesh);
+  assert.ok(perimeter.count>12 && posts.count>=12);
+  assert.equal(frame.visible,false);
+  perimeter.computeBoundingBox();posts.computeBoundingBox();
+  assert.ok(perimeter.boundingBox.max.x<2.3 && perimeter.boundingBox.max.z<2.1);
+  assert.ok(posts.boundingBox.max.y>1.5);
+  assert.ok(posts.userData.ownsGeometry && perimeter.userData.ownsGeometry);
+});
+test('opening pennants never appear at an ordinary market break and leave afterward',()=>{
+  const s=quiet(),scene=new Scene(),draw=createOpeningView(scene,()=>.5);
+  const pennants=scene.getObjectByName('Opening-day pennants');
+  s.realm.gathering={kind:'market',site:'coppercross-market'};
+  draw(s);assert.equal(pennants.visible,false);
+  s.realm.gathering.kind='opening';draw(s);assert.equal(pennants.visible,true);
+  assert.equal(pennants.position.y,.5);
+  s.realm.gathering=null;draw(s);assert.equal(pennants.visible,false);
+  assert.equal(scene.children.length,1);
 });

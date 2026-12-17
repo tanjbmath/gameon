@@ -1,3 +1,4 @@
+import {Mesh,MeshBasicMaterial,RingGeometry} from 'three';
 import {assetObject} from '../view/models.js';
 import {visitors,visitLength} from './visitors.js';
 
@@ -6,6 +7,11 @@ const smooth=t=>unit(t)**2*(3-2*unit(t));
 
 export function createVisitorView(scene,assets,walkingHeight,reduced) {
   const cache=new Map();
+  const halo=new Mesh(new RingGeometry(.45,.52,22).rotateX(-Math.PI/2),
+    new MeshBasicMaterial({color:'#b3ffed',transparent:true,depthWrite:false}));
+  halo.name='Nursery beacon halo';
+  halo.visible=false;
+  scene.add(halo);
   function model(kind) {
     const v=visitors[kind];
     const body=assetObject(assets['visitor-'+kind],v.size);
@@ -21,6 +27,7 @@ export function createVisitorView(scene,assets,walkingHeight,reduced) {
   return s=>{
     const visit=s.realm.visitor;
     if(current)current.body.visible=current.item.visible=false;
+    halo.visible=false;
     if(!visit)return;
     const {kind,start}=visit,v=visitors[kind];
     current=cache.get(kind)??model(kind);
@@ -66,6 +73,14 @@ export function createVisitorView(scene,assets,walkingHeight,reduced) {
     item.visible=collect<1;
     item.scale.setScalar(itemScale*show*(1-collect));
     item.position.set(v.x+.26-.43*collect,walkingHeight(v.x,v.z)+.43*collect,v.z+.28);
-    if(kind==='sporeFloater')item.rotation.y=clock*2;
+    if(kind==='sporeFloater'){
+      item.rotation.y=clock*2;
+      const pulse=still?.6:.5-.5*Math.cos(clock*4.6);
+      halo.visible=show>.04;
+      halo.position.copy(item.position);
+      halo.position.y+=.065;
+      halo.material.opacity=show*(.32+.36*pulse);
+      halo.scale.setScalar(.96+.35*pulse);
+    }
   };
 }
