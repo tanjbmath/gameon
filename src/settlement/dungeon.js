@@ -7,8 +7,13 @@ const moves = {
   staff: [['star-bolt',5.25,1,.73],['orbit',4.8,.9,.65],['thorn-ring',4.9,1,.82]],
   polearm: [['guard-break',4.3,1.15,.82],['sweep',4.6,.95,.70],['tidal-thrust',5.25,1,.73]],
 };
+export const chargeSeconds=.68;
+const chargeHits=8;
+const finishers={sword:['sunfall',5.1],staff:['starburst',6.1],polearm:['thunder-ring',5.2]};
+const finisherKinds=Object.values(finishers).map(([kind])=>kind);
+const pendingFinisher=d=>d.effects.some(e=>finisherKinds.includes(e.kind));
 const attacks = ['slash','nova','vine','tide','slam','bolt',
-  ...Object.values(moves).flat().map(move=>move[0])];
+  ...Object.values(moves).flat().map(move=>move[0]),...finisherKinds];
 
 function heroStyle(p) {
   if(Object.hasOwn(moves,p.gear?.weaponClass))return p.gear.weaponClass;
@@ -66,6 +71,7 @@ function beginFloor(d) {
     p.z=i ? 8 : 7;
     p.facing=Math.PI;
     p.cooldown=p.attack=p.hit=0;
+    if(p.hero && p.charge!==undefined)p.charge=0;
     if (p.hp>0) p.hp=Math.min(p.maxHp,p.hp+Math.ceil(p.maxHp*.25));
   });
   return d;
@@ -117,6 +123,51 @@ function nearest(p,units) {
   return closest;
 }
 
+// One companion takes the near flank; the other hangs back on the far side.
+// Their destinations respond to hero heading and nearby threats, not a fixed world offset.
+function guideCompanion(d,p,hero,index,x,z,dt) {
+  const side=index===1 ? -1 : 1;
+  const gap=distance(p,hero);
+  const walking=Math.hypot(x,z)>.1;
+  const buddy=d.party[index===1 ? 2 : 1];
+  const foe=nearest(hero,d.enemies.filter(e=>e.hp>0 &&
+    (e.awake || distance(e,hero)<5.7) && distance(e,hero)<6.9));
+  const pressing=foe && gap<4.6;
+  const heading=pressing ? Math.atan2(foe.x-hero.x,foe.z-hero.z) : hero.facing;
+  const sin=Math.sin(heading),cos=Math.cos(heading);
+  const sway=walking ? Math.sin(d.time*1.6+index*2.1)*.36 : 0;
+  const lateral=side*(pressing ? 1.8 : 1.2+sway);
+  const forward=pressing ? (index===1 ? 1.65 : -.45) : (index===1 ? -.55 : -1.55);
+
+  // Try the intended flank, then alternatives on the same side. A boulder
+  // or a narrow edge shouldn't pin a companion against the wall.
+  let goal=null,score=Infinity;
+  for (const [across,ahead,cost] of [[lateral,forward,0],[lateral*.55,forward-.8,1],
+      [lateral*.25,forward+1.75,2],[-lateral,forward,3],[0,-2.2,4],[0,2.2,5]]) {
+    const point={x:hero.x+cos*across+sin*ahead,z:hero.z-sin*across+cos*ahead};
+    if (Math.abs(point.x)>d.map.width/2-p.r || Math.abs(point.z)>d.map.depth/2-p.r ||
+        d.map.obstacles.some(o=>distance(point,o)<o.r+p.r+.18)) continue;
+    const crowd=buddy?.hp ? Math.max(0,1.55-distance(point,buddy))*3 : 0;
+    const weight=cost+crowd+distance(p,point)*.13;
+    if(weight<score){goal=point;score=weight;}
+  }
+  if(!goal)return;
+  let dx=goal.x-p.x,dz=goal.z-p.z;
+  // Yield when their routes cross instead of walking through each other.
+  if(buddy?.hp){
+    const ux=p.x-buddy.x,uz=p.z-buddy.z,spacing=Math.hypot(ux,uz);
+    if(spacing<1.15){
+      const push=(1.15-spacing)*2.5;
+      dx+=spacing>1e-6 ? ux/spacing*push : side*push;
+      dz+=spacing>1e-6 ? uz/spacing*push : 0;
+    }
+  }
+  if(Math.hypot(dx,dz)>(walking || pressing ? .28 : .55)){
+    const speed=gap>3.15 ? 6.3 : pressing ? 4.9 : index===1 ? 4.65 : 4.25;
+    move(d,p,dx,dz,dt*speed,true);
+  }
+}
+
 function strike(d,p,target,enemy) {
   p.attack=.29;
   p.facing=Math.atan2(target.x-p.x,target.z-p.z);
@@ -141,6 +192,7 @@ function strike(d,p,target,enemy) {
     for (const u of d.party) if (u!==target && u.hp>0 && distance(u,p)<2.7) hit(u,Math.ceil(damage*.6));
   }
   if (!p.hero) return;
+  p.chargeHits=Math.min(chargeHits,(p.chargeHits??0)+1);
   const effect=p.gear.effect;
   if (effect==='drain') p.hp=Math.min(p.maxHp,p.hp+Math.ceil(dealt*.25));
   // Unenchanted moves still have distinct patterns. Rare effects enhance
@@ -165,6 +217,38 @@ function strike(d,p,target,enemy) {
   }
 }
 
+function heroAttack(d,p,target,dt) {
+  const [kind,reach]=finishers[heroStyle(p)];
+  const inReach=target && distance(p,target)<=reach+target.r;
+  if(p.charge>0){
+    p.charge=Math.max(0,p.charge-dt);
+    if(target)p.facing=Math.atan2(target.x-p.x,target.z-p.z);
+    if(p.charge>0)return;
+    if(!inReach){p.cooldown=.52;return;} // Keep the charge earned, retry in range.
+    p.chargeHits=0;
+    p.attack=.29;
+    p.cooldown=1.12;
+    p.move=kind;
+    const damage=Math.round((p.power+4)*1.9);
+    for(const foe of d.enemies){
+      if(foe.hp<=0)continue;
+      const area=kind==='thunder-ring'?p:target;
+      if(foe!==target && distance(area,foe)>(kind==='thunder-ring'?3.3:2.4)+foe.r)continue;
+      foe.hit=.16;
+      const dealt=Math.min(foe.hp,Math.max(1,(foe===target?damage:Math.ceil(damage*.44))-Math.floor(foe.guard/2)));
+      foe.hp-=dealt;
+      if(foe===target && p.gear.effect==='drain')p.hp=Math.min(p.maxHp,p.hp+Math.ceil(dealt*.25));
+    }
+    d.effects.push({kind,fromX:p.x,fromZ:p.z,x:target.x,z:target.z,age:0,duration:.72,enemy:false});
+    return;
+  }
+  if(!target || p.cooldown)return;
+  if(p.chargeHits===chargeHits && inReach){
+    p.facing=Math.atan2(target.x-p.x,target.z-p.z);
+    p.charge=chargeSeconds;
+  } else if(distance(p,target)<=currentMove(p)[1]+target.r)strike(d,p,target,false);
+}
+
 function tick(d,dt,x,z) {
   d.time+=dt;
   d.effects=d.effects.filter(e=>(e.age+=dt)<e.duration);
@@ -174,20 +258,16 @@ function tick(d,dt,x,z) {
     p.cooldown=Math.max(0,p.cooldown-dt);
   }
   const hero=d.party[0];
-  move(d,hero,x,z,dt*4.2);
+  move(d,hero,x,z,dt*(hero.charge>0?2.74:4.2));
   for (const [i,p] of d.party.entries()) {
     if (!p.hp) continue;
-    if (i) {
-      const offset=i===1?-1.25:1.25;
-      const dx=hero.x+offset-p.x, dz=hero.z+.95-p.z;
-      if (Math.hypot(dx,dz)>.1) move(d,p,dx,dz,dt*5.8,true);
-    }
+    if (i) guideCompanion(d,p,hero,i,x,z,dt);
     const target=nearest(p,d.enemies);
-    if (!target) break;
-    if (!p.cooldown && distance(p,target)<=(i?4.2:currentMove(p)[1])+target.r) strike(d,p,target,false);
+    if(!i)heroAttack(d,p,target,dt);
+    else if(target && !p.cooldown && distance(p,target)<=4.2+target.r)strike(d,p,target,false);
   }
   if (!d.enemies.some(e=>e.hp>0)) {
-    d.phase=d.floor===3?'chest':'exit';
+    if(!pendingFinisher(d))d.phase=d.floor===3?'chest':'exit';
     return;
   }
   for (const e of d.enemies) {
@@ -257,11 +337,14 @@ export function validateDungeon(d) {
   }
   if (!d.party.every((p,i)=>unit(p,baseline.party[i]) && p.gear &&
       (p.style===undefined || p.style===heroStyle(p)) &&
-      (p.moveIndex===undefined || [0,1,2].includes(p.moveIndex)) && (!p.gear.attack || attacks.includes(p.gear.attack))) ||
+      (p.moveIndex===undefined || [0,1,2].includes(p.moveIndex)) &&
+      (p.chargeHits===undefined || (p.hero && Number.isInteger(p.chargeHits) && p.chargeHits>=0 && p.chargeHits<=chargeHits)) &&
+      (p.charge===undefined || (p.hero && nonnegative(p.charge) && p.charge<=chargeSeconds &&
+        (!p.charge || p.chargeHits===chargeHits))) && (!p.gear.attack || attacks.includes(p.gear.attack))) ||
       !d.enemies.every((p,i)=>unit(p,enemies[i]) && typeof p.awake==='boolean') ||
       !d.effects.every(e=>e && attacks.includes(e.kind) && nonnegative(e.age) && e.age<e.duration &&
-        e.duration===.34 && [e.fromX,e.fromZ,e.x,e.z].every(Number.isFinite))) return false;
+        e.duration===(finisherKinds.includes(e.kind)?.72:.34) && [e.fromX,e.fromZ,e.x,e.z].every(Number.isFinite))) return false;
   if (!d.party[0].hp) return d.phase==='defeat';
-  if (d.enemies.some(e=>e.hp)) return d.phase==='fight';
+  if (d.enemies.some(e=>e.hp) || pendingFinisher(d)) return d.phase==='fight';
   return d.floor===3 ? ['chest','looted'].includes(d.phase) : d.phase==='exit';
 }

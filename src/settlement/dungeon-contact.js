@@ -1,7 +1,8 @@
 // Draw short-lived effects from real pose samples and existing simulation hits.
 // This layer does not move actors, award damage, or add a WebGL pass.
-export const metalMoves=new Set(['crosscut','step-cut','sun-arc','guard-break','sweep','tidal-thrust','slash']);
+export const metalMoves=new Set(['crosscut','step-cut','sun-arc','guard-break','sweep','tidal-thrust','slash','sunfall','thunder-ring']);
 const colors={
+  sunfall:'#ffc76c',starburst:'#baacff','thunder-ring':'#88e9ff',
   crosscut:'#ffe29a','step-cut':'#ffce70','sun-arc':'#ffa84d','guard-break':'#ffd192',
   sweep:'#eac2ff','tidal-thrust':'#8cdfee',slash:'#ffe29a','star-bolt':'#b7afff',
   orbit:'#a3e6ff','thorn-ring':'#9affb5',bolt:'#addaff',nova:'#ffc078',vine:'#adffb9',tide:'#8cefff',slam:'#ffba7d',
@@ -105,3 +106,76 @@ export function drawContact(c,e,project,scale,{target=null,clash=false,reduced=f
   c.restore();
 }
 function pDuration(e){return e.duration||.34;}
+
+const finishColors={sword:'#ffc76c',staff:'#baacff',polearm:'#88e9ff'};
+export function drawCharge(c,point,scale,progress,style,reduced){
+  const color=finishColors[style]??finishColors.sword;
+  const t=clamp(progress,0,1);
+  const size=scale*(reduced?.43:.24+t*.48);
+  c.save();c.translate(point.x,point.y);
+  const glow=c.createRadialGradient(0,0,0,0,0,size);
+  glow.addColorStop(0,'#fffbe9');glow.addColorStop(.23,color+'df');
+  glow.addColorStop(.57,color+'71');glow.addColorStop(1,color+'00');
+  c.fillStyle=glow;c.beginPath();c.arc(0,0,size,0,Math.PI*2);c.fill();
+  if(!reduced){
+    c.strokeStyle=color+'d5';c.lineWidth=1.2;
+    c.beginPath();c.ellipse(0,0,size*.74,size*.37,-.55,-Math.PI/2,-Math.PI/2+2*Math.PI*t);c.stroke();
+    c.fillStyle='#fff5dd';
+    for(let i=0;i<5;i++){
+      const a=i*Math.PI*.4+t*5, r=size*(1.1-.57*((t*1.3+i*.18)%1));
+      c.beginPath();c.arc(Math.cos(a)*r,Math.sin(a)*r*.68,1+i%2*.5,0,Math.PI*2);c.fill();
+    }
+  }
+  c.restore();
+}
+
+export function drawFinisher(c,e,project,scale,reduced){
+  if(!Object.hasOwn(colors,e.kind)||!['sunfall','starburst','thunder-ring'].includes(e.kind))return false;
+  const staff=e.kind==='starburst', pole=e.kind==='thunder-ring';
+  const color=colors[e.kind],p=clamp(e.age/e.duration,0,1);
+  const origin=project(pole?e.fromX:e.x,pole?e.fromZ:e.z,.16);
+  const hit=project(e.x,e.z,.78);
+  c.save();
+  if(reduced){
+    c.globalAlpha=.66*(1-p);
+    c.strokeStyle=color;c.lineWidth=2.1;
+    c.beginPath();c.ellipse(origin.x,origin.y,scale*.58,scale*.37,0,0,Math.PI*2);c.stroke();
+    c.restore();return true;
+  }
+  const r=scale*(.26+(pole?3.0:staff?2.5:2.2)*(1-(1-p)**3));
+  c.globalAlpha=(1-p)**1.4;c.strokeStyle=color;c.lineCap='round';
+  if(!staff){
+    const src=project(e.fromX,e.fromZ,.48);
+    const heading=Math.atan2(hit.y-src.y,hit.x-src.x);
+    // Polearm hits the ground in a full ring; the sword cuts a bright crescent.
+    const a=pole?0:heading-.94, b=pole?Math.PI*2:heading+1.16;
+    c.lineWidth=scale*.11*(1-p)+1;
+    c.beginPath();c.ellipse(origin.x,origin.y,r,r*.60,0,a,b);c.stroke();
+    c.strokeStyle='#fff3d3';c.lineWidth=1.25;
+    c.beginPath();c.ellipse(origin.x,origin.y,r*.96,r*.56,0,a,b);c.stroke();
+  }
+  if(staff || pole){
+    for(let i=0;i<(staff?6:9);i++){
+      const a=Math.PI*2*i/(staff?6:9)+.35;
+      const x=origin.x+Math.cos(a)*r*.81,y=origin.y+Math.sin(a)*r*.48;
+      c.lineWidth=staff?2.45:1.7;c.strokeStyle=i%2?'#fff5e2':color;
+      c.beginPath();
+      if(staff){
+        const ray=scale*(.2+(1-p)*.32);
+        c.moveTo(x-Math.cos(a)*ray,y-Math.sin(a)*ray);c.lineTo(x+Math.cos(a)*ray,y+Math.sin(a)*ray);
+        c.moveTo(x-Math.sin(a)*ray*.65,y+Math.cos(a)*ray*.65);c.lineTo(x+Math.sin(a)*ray*.65,y-Math.cos(a)*ray*.65);
+      } else {
+        c.moveTo(x,y);c.lineTo(x+4,y-6);c.lineTo(x-3,y-8);c.lineTo(x+2,y-14);
+      }
+      c.stroke();
+    }
+  }
+  if(p<.65){
+    const size=scale*(.93+p*.62);
+    const flash=c.createRadialGradient(hit.x,hit.y,0,hit.x,hit.y,size);
+    flash.addColorStop(0,'#fffbdf');flash.addColorStop(.22,color+'dd');flash.addColorStop(1,color+'00');
+    c.globalAlpha=(1-p/.65)**1.2;c.fillStyle=flash;c.beginPath();c.arc(hit.x,hit.y,size,0,Math.PI*2);c.fill();
+  }
+  c.restore();
+  return true;
+}

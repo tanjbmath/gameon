@@ -128,3 +128,90 @@ test('hero roles and equipped classes rotate three moves deterministically throu
     }
   }
 });
+
+test('companions rotate with travel and favor distinct forward and rear positions',()=>{
+  const d=run();
+  stepDungeon(d,.7,{x:1});
+  const [h,scout,support]=d.party;
+  assert.ok(scout.x>support.x+.45);
+  assert.ok(scout.z>h.z && support.z<h.z);
+  stepDungeon(d,.8,{x:-1});
+  assert.ok(scout.x<support.x-.45);
+  assert.ok(scout.z<h.z && support.z>h.z);
+  assert.ok(validateDungeon(d));
+});
+
+test('both companions reposition around threats and keep up through turns in every biome',()=>{
+  for(const index of [0,1,2]){
+    const d=run(index,[{...hero,power:1,guard:10},...villagers],124);
+    for(const e of d.enemies)e.power=1;
+    const [h,a,b]=d.party;
+    for(const input of [{x:1},{z:-1},{x:-1},{z:1},{x:-1},{z:1}]){
+      for(let t=0;t<12 && d.phase==='fight';t++){
+        stepDungeon(d,.1,input);
+        for(const p of [a,b]){
+          assert.ok(Math.hypot(p.x-h.x,p.z-h.z)<5.2);
+          assert.ok(Math.abs(p.x)<=8-p.r && Math.abs(p.z)<=10-p.r);
+          for(const o of d.map.obstacles)assert.ok(Math.hypot(p.x-o.x,p.z-o.z)>=o.r+p.r-1e-6);
+        }
+      }
+    }
+    assert.ok(Math.hypot(a.x-b.x,a.z-b.z)>.8);
+    const restored=resume(d);
+    stepDungeon(d,.3,{z:-1});
+    stepDungeon(restored,.3,{z:-1});
+    assert.deepEqual(restored,d);
+  }
+});
+
+test('eight regular attacks arm one distinct finisher for each weapon, with a reload-safe windup',()=>{
+  for(const [id,kind] of [['vale','sunfall'],['rune','starburst'],['orla','thunder-ring']]){
+    const d=run(0,[{...hero,id,power:1}]);
+    for(let i=0;i<2;i++){
+      for(const e of d.enemies)e.hp=0;
+      stepDungeon(d,.01);
+      assert.ok(advanceDungeon(d));
+    }
+    const h=d.party[0];
+    const target=d.enemies[2];
+    for(const e of d.enemies.slice(0,2))e.hp=0;
+    target.x=0;target.z=4;
+    for(let i=0;i<8;i++){
+      h.cooldown=0;
+      stepDungeon(d,.01);
+      assert.equal(h.chargeHits,i+1);
+      assert.notEqual(h.move,kind);
+    }
+    h.cooldown=0;
+    const health=target.hp;
+    stepDungeon(d,.01);
+    assert.ok(h.charge>.6);
+    assert.equal(target.hp,health);
+    assert.ok(validateDungeon(d));
+    const copy=resume(d);
+    stepDungeon(d,.3);stepDungeon(copy,.3);
+    assert.equal(target.hp,health);
+    stepDungeon(d,.4);stepDungeon(copy,.4);
+    assert.deepEqual(copy,d);
+    assert.equal(h.move,kind);
+    assert.equal(h.chargeHits,0);
+    assert.ok(target.hp<health);
+    assert.equal(d.effects.filter(e=>e.kind===kind).length,1);
+  }
+});
+
+test('a finishing blow holds the room until the effect can play',()=>{
+  const d=run(0,[hero]);
+  const h=d.party[0], target=d.enemies[2];
+  for(const e of d.enemies.slice(0,2))e.hp=0;
+  Object.assign(target,{hp:2,x:0,z:4});
+  h.chargeHits=8;
+  stepDungeon(d,.01);
+  stepDungeon(d,.7);
+  assert.equal(target.hp,0);
+  assert.equal(d.phase,'fight');
+  assert.ok(validateDungeon(resume(d)));
+  assert.equal(advanceDungeon(d),false);
+  stepDungeon(d,.75);
+  assert.equal(d.phase,'exit');
+});

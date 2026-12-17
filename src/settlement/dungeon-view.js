@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {buildStage} from './dungeon-stage.js';
-import {addPose,drawTrail,drawContact,isClash,metalMoves} from './dungeon-contact.js';
+import {addPose,drawTrail,drawContact,drawCharge,drawFinisher,isClash,metalMoves} from './dungeon-contact.js';
+import {chargeSeconds} from './dungeon.js';
 import './dungeon-view.css';
 
 const names={cave:'Crystal Cave',beach:'Pearl Coast',forest:'Fern Hollow'};
@@ -15,6 +16,14 @@ function overlay(c,d,stage,camera,w,h,reduced,trail) {
   c.clearRect(0,0,w,h);
   if(d.phase==='fight'){
     const hero=d.party[0], actor=stage.actors.get(hero.id);
+    if(hero.charge>0 && actor){
+      const socket=actor.body.getObjectByName('handslotr');
+      const weapon=socket?.children.find(n=>n.userData.chargePoint);
+      if(weapon){
+        const at=weapon.localToWorld(new T.Vector3(...weapon.userData.chargePoint));
+        drawCharge(c,project(at.x,at.z,at.y),scale,1-hero.charge/chargeSeconds,hero.style,reduced);
+      }
+    }
     if(!reduced&&hero.hp>0&&hero.attack>0&&metalMoves.has(hero.move)&&actor) {
       const socket=actor.body.getObjectByName('handslotr');
       const weapon=socket?.children.find(n=>n.userData.strikeEdge);
@@ -26,6 +35,7 @@ function overlay(c,d,stage,camera,w,h,reduced,trail) {
     if(!reduced)drawTrail(c,trail,project,d.time);
     const candidates=[...d.party,...d.enemies];
     for(const e of d.effects) {
+      if(drawFinisher(c,e,project,scale,reduced))continue;
       const target=candidates.find(p=>Math.abs(p.x-e.x)<.34&&Math.abs(p.z-e.z)<.34&&(e.enemy?d.party.includes(p):!!p.kind));
       const hit=target&&{r:target.r,height:stage.actors.get(target.id)?.height??1.2};
       drawContact(c,e,project,scale,{target:hit,clash:metalMoves.has(e.kind)&&d.effects.some(other=>isClash(e,other)),reduced});

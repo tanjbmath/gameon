@@ -107,6 +107,7 @@ function heldWeapon(weapon,heroId) {
   });
   mesh.userData.strikeEdge=family==='sword'?[[0,.42,0],[.10,1.22,0]]:
     family==='polearm'?[[0,.58,0],[rare?0:.28,rare?1.39:1.03,0]]:null;
+  mesh.userData.chargePoint=mesh.userData.strikeEdge?.[1]??[.03,1.16,.08];
   return mesh;
 }
 export function fitHeroGear(body,p,id) {

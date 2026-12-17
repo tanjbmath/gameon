@@ -1,3 +1,4 @@
+import {chargeSeconds} from './dungeon.js';
 import * as T from 'three';
 import {randomSource} from './landscape.js';
 import {assetObject} from '../view/models.js';
@@ -138,6 +139,7 @@ export const relicMotion=Object.freeze({
   nova:'2H_Melee_Attack_Chop', vine:'Spellcast_Shoot', tide:'1H_Melee_Attack_Chop',
 });
 const moveMotion=Object.freeze({
+  sunfall:'1H_Melee_Attack_Chop',starburst:'Spellcast_Shoot','thunder-ring':'2H_Melee_Attack_Chop',
   crosscut:'1H_Melee_Attack_Slice_Diagonal','step-cut':'1H_Melee_Attack_Chop','sun-arc':'1H_Melee_Attack_Slice_Diagonal',
   'star-bolt':'Spellcast_Shoot',orbit:'Spellcast_Shoot','thorn-ring':'Spellcast_Shoot',
   'guard-break':'2H_Melee_Attack_Chop',sweep:'1H_Melee_Attack_Slice_Diagonal','tidal-thrust':'1H_Melee_Attack_Chop',
@@ -196,13 +198,18 @@ function fighter(u,d,seat,assets,owned) {
       const accent=leader&&u.attack>0?Math.sin(Math.PI*(1-u.attack/.29)):0;
       body.rotation.z=accent*(kind==='vine'?.19:kind==='nova'?-.16:0);
       body.rotation.x=accent*(kind==='tide'?.23:kind==='nova'?-.12:0);
+      if(leader&&u.charge>0){
+        const windup=Math.min(1,(1-u.charge/chargeSeconds)*3);
+        body.rotation.x-=windup*.19;
+        body.rotation.z+=windup*(u.style==='staff'?.13:-.21);
+      }
       if(move){
-        const lunge=({'step-cut':.49,'tidal-thrust':.37,'crosscut':.14})[move]??0;
+        const lunge=({'step-cut':.49,'tidal-thrust':.37,'crosscut':.14,sunfall:.52,starburst:.13,'thunder-ring':.28})[move]??0;
         body.position.x+=accent*lunge*Math.sin(u.facing);
         body.position.z+=accent*lunge*Math.cos(u.facing);
-        body.position.y+=accent*(move==='guard-break'?.29:move==='orbit'?.17:0);
+        body.position.y+=accent*(move==='guard-break'?.29:move==='orbit'?.17:move==='sunfall'?.45:move==='thunder-ring'?.33:move==='starburst'?.22:0);
         if(move==='sun-arc'||move==='sweep'||move==='thorn-ring')body.rotation.y+=(move==='sun-arc'?1.9:move==='thorn-ring'?.43:-1.3)*accent;
-        body.rotation.x+=accent*(({'guard-break':-.62,'tidal-thrust':.34,'step-cut':.24,'star-bolt':-.23,'thorn-ring':.17})[move]??0);
+        body.rotation.x+=accent*(({'guard-break':-.62,'tidal-thrust':.34,'step-cut':.24,'star-bolt':-.23,'thorn-ring':.17,sunfall:.53,starburst:-.22,'thunder-ring':.6})[move]??0);
         body.rotation.z+=accent*(({'crosscut':-.32,'orbit':.28,'sweep':.22})[move]??0);
       }
     } else {
