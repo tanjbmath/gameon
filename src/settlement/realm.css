@@ -36,7 +36,11 @@ aside button+button{border-top:1px solid #eece8d59}
 #alerts #alarm{background:linear-gradient(#ba5b40,#873d32)}
 #portal{position:absolute;left:0;top:0;white-space:nowrap}
 #bottom{position:fixed;bottom:max(19px,env(safe-area-inset-bottom));width:100%;display:grid;justify-items:center;gap:11px}
-#news{border-radius:25px;padding:7px 15px;font:800 14px Nunito;max-width:min(620px,94vw);background:#15352dee;border:1px solid #f3d486b3}
+.bottom-status{display:flex;gap:6px;align-items:center;max-width:min(690px,97vw);min-width:0}
+#town-controls-toggle{flex:0 0 44px;width:44px;height:44px;border-radius:50%}
+#town-controls-toggle svg{width:20px;height:20px}
+#town-controls-toggle[aria-expanded=false] svg{transform:rotate(180deg)}
+#news{min-width:0;min-height:38px;border-radius:25px;padding:7px 15px;font:800 14px Nunito;max-width:min(620px,94vw);background:#15352dee;border:1px solid #f3d486b3}
 #news span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 strong{font:var(--round)}
 #news strong{font-size:15px;color:#ffdc84;margin-right:4px}

@@ -1,4 +1,5 @@
 import {checkpoint,chapterHint} from './realm-idle.js';
+import {bindTownControls} from './town-controls.js';
 import {stepDungeon} from './dungeon.js';
 import {heroGearMarkup,handleGearAction} from './hero-gear-ui.js';
 import {constructionPhase} from './construction-material.js';
@@ -64,10 +65,14 @@ document.body.insertAdjacentHTML('beforeend',`
 <aside><button data-act="in" aria-label="Zoom in">+</button><button data-act="home" aria-label="Town centre">${icon('home')}</button><button data-act="out" aria-label="Zoom out">−</button></aside>
 <div id="alerts"><button id="alarm" data-act="battle" hidden></button><button id="visitor" data-act="visitor" hidden></button><button id="dungeon" data-act="gate" hidden></button></div>
 <div id="bottom">
-<button id="news" class="plate" data-act="news"></button>
-<nav class="plate">${entries(tabs,(k,[name,glyph])=>`<button data-act="${k}">${icon(glyph)}${name}</button>`)}</nav>
+  <div class="bottom-status">
+    <button id="news" class="plate" data-act="news"></button>
+    <button id="town-controls-toggle" class="plate" type="button" aria-controls="town-controls" aria-expanded="true" aria-label="Collapse town controls" title="Collapse town controls"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+  </div>
+<nav class="plate" id="town-controls" aria-label="Town controls">${entries(tabs,(k,[name,glyph])=>`<button data-act="${k}">${icon(glyph)}${name}</button>`)}</nav>
 </div>
 <dialog aria-labelledby="caption"><div id="title"><h1 id="caption"></h1><button data-act="close" aria-label="Close">×</button></div><div id="sheet"></div><div id="foot"></div></dialog>`);
+bindTownControls($('#town-controls-toggle'),$('#town-controls'));
 $('#warning').textContent=warning;
 const dialog=$('dialog'),sheet=$('#sheet');
 let dungeonArt;
