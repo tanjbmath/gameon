@@ -1,3 +1,5 @@
+import {floorCount,expanseMap,expanseEncounter,stance,specialFor,expanseSafe,lineEnd,laneDistance} from './dungeon-expanse.js';
+export {floorCount} from './dungeon-expanse.js';
 // Coordinates are in world units, X right and Z down. This clock is driven only
 // by the active playfield, never by the town's fast-forward or offline ticks.
 const themes = ['cave', 'forest', 'beach'];
@@ -12,7 +14,7 @@ const chargeHits=8;
 const finishers={sword:['sunfall',5.1],staff:['starburst',6.1],polearm:['thunder-ring',5.2]};
 const finisherKinds=Object.values(finishers).map(([kind])=>kind);
 const pendingFinisher=d=>d.effects.some(e=>finisherKinds.includes(e.kind));
-const attacks = ['slash','nova','vine','tide','slam','bolt',
+const attacks = ['slash','nova','vine','tide','slam','bolt','hex-impact','quake-impact',
   ...Object.values(moves).flat().map(move=>move[0]),...finisherKinds];
 
 function heroStyle(p) {
@@ -62,17 +64,20 @@ function encounter(index,floor) {
 }
 
 function beginFloor(d) {
-  d.map=chamber(d.index,d.floor,d.seed);
-  d.enemies=encounter(d.index,d.floor);
+  const large=d.format===2;
+  d.map=large?expanseMap(d):chamber(d.index,d.floor,d.seed);
+  d.enemies=large?expanseEncounter(d,d.map):encounter(d.index,d.floor);
+  if(large)d.projectiles=[];
   d.phase='fight';
   d.effects=[];
   d.party.forEach((p,i)=>{
-    p.x=[0,-1.25,1.25][i];
-    p.z=i ? 8 : 7;
+    p.x=(d.map.entry?.x??0)+[0,-1.25,1.25][i];
+    p.z=(d.map.entry?.z??7)+(i?1:0);
     p.facing=Math.PI;
     p.cooldown=p.attack=p.hit=0;
     if(p.hero && p.charge!==undefined)p.charge=0;
-    if (p.hp>0) p.hp=Math.min(p.maxHp,p.hp+Math.ceil(p.maxHp*.25));
+    if (!p.hp && large && i)p.hp=Math.ceil(p.maxHp*.24);
+    else if(p.hp>0)p.hp=Math.min(p.maxHp,p.hp+Math.ceil(p.maxHp*(large?.42:.25)));
   });
   return d;
 }
@@ -86,8 +91,8 @@ function validParty(party) {
 
 // Power/guard already include equipment. Snapshot gear so changing inventory
 // back home cannot reroll or alter a suspended encounter.
-export function createDungeon({index,party,seed}={}) {
-  if (!Number.isInteger(index) || !themes[index] || !validParty(party) ||
+export function createDungeon({index,party,seed,format}={}) {
+  if ((format!==undefined && format!==2) || !Number.isInteger(index) || !themes[index] || !validParty(party) ||
       !Number.isInteger(seed) || seed<0 || seed>0xffffffff) return null;
   const units=[...party].sort((a,b)=>Number(!!b.hero)-Number(!!a.hero)).map(p=>{
     const hero=!!p.hero, level=p.level??1;
@@ -95,7 +100,7 @@ export function createDungeon({index,party,seed}={}) {
     return {id:p.id,name:p.name,hero,level,power:p.power,guard:p.guard,
       gear:{...p.gear},...(hero?{style:heroStyle(p),moveIndex:0}:{}),weapon:p.gear?.weapon??'',r:hero ? .48 : .39,hp,maxHp:hp};
   });
-  return beginFloor({index,seed,party:units,theme:themes[index],floor:1,time:0});
+  return beginFloor({index,seed,party:units,theme:themes[index],floor:1,time:0,...(format===2?{format}:{})});
 }
 
 function move(d,p,dx,dz,step,steer=false) {
@@ -106,6 +111,7 @@ function move(d,p,dx,dz,step,steer=false) {
     const radius=rock.r+p.r, rx=x-rock.x, rz=z-rock.z;
     const length=Math.hypot(rx,rz);
     if (length>=radius) continue;
+    if(length<1e-8){x=rock.x+radius;z=rock.z;continue;}
     // Project onto the obstacle rim. AI also takes a tangent step to
     // avoid getting stuck if its destination is directly behind the rock.
     const side=steer ? Math.sign(rx*dz-rz*dx)||1 : 0;
@@ -249,6 +255,84 @@ function heroAttack(d,p,target,dt) {
   } else if(distance(p,target)<=currentMove(p)[1]+target.r)strike(d,p,target,false);
 }
 
+function hazardHit(d,unit,power,x,z) {
+  unit.hit=.16;
+  unit.hp=Math.max(0,unit.hp-Math.max(1,Math.round(power)-Math.floor(unit.guard/2)));
+  d.effects.push({kind:'slam',fromX:x,fromZ:z,x:unit.x,z:unit.z,age:0,duration:.34,enemy:true});
+}
+
+function advanceBolts(d,dt){
+  d.projectiles=d.projectiles.filter(b=>{
+    b.left-=dt;
+    const x=b.x+b.dx*dt,z=b.z+b.dz*dt;
+    if(b.left<=0||!expanseSafe({x,z},d.map,.16))return false;
+    const unit=d.party.find(p=>p.hp>0&&laneDistance(p.x,p.z,b.x,b.z,x,z)<p.r+.20);
+    if(unit){hazardHit(d,unit,b.power,b.x,b.z);return false;}
+    b.x=x;b.z=z;
+    return true;
+  });
+}
+
+function advanceFoe(d,e,dt){
+  const target=nearest(e,d.party);
+  if(!target)return;
+  const gap=distance(e,target);
+  if(gap<(e.boss?10.5:7.8) || e.hp<e.maxHp)e.awake=true;
+  if(!e.awake)return;
+  if(e.dash){
+    const dash=e.dash,t=Math.min(1,(dash.age+=dt)/.24);
+    const x=dash.ax+(dash.x-dash.ax)*t,z=dash.az+(dash.z-dash.az)*t;
+    for(const [i,p] of d.party.entries())if(p.hp>0 && !(dash.hitMask&(1<<i)) &&
+      laneDistance(p.x,p.z,e.x,e.z,x,z)<stance.rush.width+p.r){
+      dash.hitMask|=1<<i;hazardHit(d,p,e.power,x,z);
+    }
+    e.x=x;e.z=z;
+    if(t>=1)e.dash=null;
+    return;
+  }
+  if(e.tell){
+    const t=e.tell;
+    t.left-=dt;
+    if(t.left>0)return;
+    const {kind,ax,az,x,z}=t,w=stance[kind].width;
+    e.tell=null;
+    e.attack=.29;
+    e.cooldown=stance[kind].cooldown;
+    e.pattern++;
+    if(kind==='bolt'){
+      const length=Math.hypot(x-ax,z-az)||1;
+      if(d.projectiles.length<24)d.projectiles.push({x:ax,z:az,dx:(x-ax)*10.3/length,dz:(z-az)*10.3/length,left:1.15,power:e.power});
+      return;
+    }
+    if(kind==='rush'){e.dash={ax,az,x,z,age:0,hitMask:0};return;}
+    d.effects.push({kind:kind+'-impact',fromX:ax,fromZ:az,x,z,age:0,duration:.52,enemy:true});
+    for(const p of d.party)if(p.hp>0&&Math.hypot(p.x-x,p.z-z)<w+p.r)hazardHit(d,p,e.power,x,z);
+    return;
+  }
+  const special=specialFor(e);
+  const reach=e.r+target.r+.39;
+  // Only a few committed attacks at once, even if the player pulls several packs.
+  if(special && !e.cooldown && gap<=stance[special].range &&
+    d.enemies.filter(u=>u.hp>0&&u.tell).length<3){
+    const {windup}=stance[special];
+    const end=special==='rush'?lineEnd(d.map,e,target.x,target.z,Math.min(gap+1.4,8)):
+      special==='quake'?e:target;
+    e.facing=Math.atan2(target.x-e.x,target.z-e.z);
+    e.tell={kind:special,ax:e.x,az:e.z,x:end.x,z:end.z,left:windup};
+    return;
+  }
+  if(!special && gap<=reach){
+    if(!e.cooldown)strike(d,e,target,true);
+    return;
+  }
+  if(special==='bolt' || special==='hex'){
+    if(gap>6.6)move(d,e,target.x-e.x,target.z-e.z,dt*1.66,true);
+    else if(gap<3.1)move(d,e,e.x-target.x,e.z-target.z,dt*1.75,true);
+    return;
+  }
+  if(gap>reach)move(d,e,target.x-e.x,target.z-e.z,dt*(e.kind==='swarm'?2.72:e.boss?1.85:2.0),true);
+}
+
 function tick(d,dt,x,z) {
   d.time+=dt;
   d.effects=d.effects.filter(e=>(e.age+=dt)<e.duration);
@@ -267,7 +351,15 @@ function tick(d,dt,x,z) {
     else if(target && !p.cooldown && distance(p,target)<=4.2+target.r)strike(d,p,target,false);
   }
   if (!d.enemies.some(e=>e.hp>0)) {
-    if(!pendingFinisher(d))d.phase=d.floor===3?'chest':'exit';
+    if(d.format===2)d.projectiles=[];
+    if(!pendingFinisher(d))d.phase=d.floor===floorCount(d)?'chest':'exit';
+    return;
+  }
+  if(d.format===2){
+    advanceBolts(d,dt);
+    for(const e of d.enemies)if(e.hp>0 && hero.hp>0)advanceFoe(d,e,dt);
+    if(!hero.hp)d.phase='defeat';
+    if(d.effects.length>50)d.effects.splice(0,d.effects.length-50);
     return;
   }
   for (const e of d.enemies) {
@@ -310,15 +402,23 @@ export function claimDungeon(d) {
 }
 
 export function validateDungeon(d) {
-  if (!d || !validParty(d.party) || !d.party[0].hero || ![1,2,3].includes(d.floor) ||
+  if (!d || (d.format!==undefined&&d.format!==2) || !validParty(d.party) || !d.party[0].hero ||
+    !Number.isInteger(d.floor) || d.floor<1 || d.floor>floorCount(d) ||
     ![0,1,2].includes(d.index) || d.theme!==themes[d.index] || !nonnegative(d.time) ||
     !Number.isInteger(d.seed) || d.seed<0 || d.seed>0xffffffff ||
-    !Array.isArray(d.enemies) || !Array.isArray(d.effects) || d.effects.length>20) return false;
+    !Array.isArray(d.enemies) || !Array.isArray(d.effects) || d.effects.length>(d.format===2?50:20)) return false;
   const baseline=createDungeon(d);
-  const enemies=encounter(d.index,d.floor);
-  const map=chamber(d.index,d.floor,d.seed);
+  const large=d.format===2;
+  const map=large?expanseMap(d):chamber(d.index,d.floor,d.seed);
+  const enemies=large?expanseEncounter(d,map):encounter(d.index,d.floor);
+  const validDash=q=>q===null || (q&&[q.ax,q.az,q.x,q.z,q.age].every(Number.isFinite)&&
+    q.age>=0&&q.age<.24&&Number.isInteger(q.hitMask)&&q.hitMask>=0&&q.hitMask<8&&
+    Math.hypot(q.x-q.ax,q.z-q.az)<=8.01&&expanseSafe(q,map,.2));
+  if(large && (!Array.isArray(d.projectiles)||d.projectiles.length>24||!d.projectiles.every(b=>b&&
+    [b.x,b.z,b.dx,b.dz,b.left,b.power].every(Number.isFinite)&&b.left>0&&b.left<=1.15&&b.power>0&&b.power<=16&&
+    Math.hypot(b.dx,b.dz)<=10.31 && expanseSafe(b,map,.16))))return false;
   const same=(point,expected)=>point?.x===expected.x && point.z===expected.z;
-  if (d.map?.width!==map.width || d.map.depth!==map.depth || !same(d.map.chest,map.chest) ||
+  if (d.map?.width!==map.width || d.map.depth!==map.depth || !same(d.map.chest,map.chest) || (large&&!same(d.map.entry,map.entry)) ||
     !same(d.map.exit,map.exit) || !Array.isArray(d.map.obstacles) ||
     d.map.obstacles.length!==map.obstacles.length || !map.obstacles.every((rock,i)=>{
       const o=d.map.obstacles[i];
@@ -329,7 +429,7 @@ export function validateDungeon(d) {
     return p && p.id===expected.id && p.r===expected.r && p.maxHp===expected.maxHp &&
       p.power===expected.power && p.guard===expected.guard && p.kind===expected.kind &&
       p.hero===expected.hero && p.boss===expected.boss && nonnegative(p.hp) && p.hp<=p.maxHp &&
-      Number.isFinite(p.facing) && Math.abs(p.x)<=8-p.r && Math.abs(p.z)<=10-p.r &&
+      Number.isFinite(p.facing) && Math.abs(p.x)<=map.width/2-p.r && Math.abs(p.z)<=map.depth/2-p.r &&
       Number.isFinite(p.x) && Number.isFinite(p.z) && nonnegative(p.hit) &&
       map.obstacles.every(o=>distance(p,o)>=o.r+p.r-1e-6) &&
       nonnegative(p.attack) && nonnegative(p.cooldown) &&
@@ -341,10 +441,15 @@ export function validateDungeon(d) {
       (p.chargeHits===undefined || (p.hero && Number.isInteger(p.chargeHits) && p.chargeHits>=0 && p.chargeHits<=chargeHits)) &&
       (p.charge===undefined || (p.hero && nonnegative(p.charge) && p.charge<=chargeSeconds &&
         (!p.charge || p.chargeHits===chargeHits))) && (!p.gear.attack || attacks.includes(p.gear.attack))) ||
-      !d.enemies.every((p,i)=>unit(p,enemies[i]) && typeof p.awake==='boolean') ||
+      !d.enemies.every((p,i)=>unit(p,enemies[i]) && typeof p.awake==='boolean' && (!large||
+        (validDash(p.dash)&&Number.isInteger(p.pattern)&&p.pattern>=0&&p.pattern<=20000&&(p.tell===null||
+          (p.tell && p.tell.kind===specialFor(p) && Object.hasOwn(stance,p.tell.kind) &&
+          [p.tell.x,p.tell.z,p.tell.ax,p.tell.az,p.tell.left].every(Number.isFinite) &&
+          Math.abs(p.tell.x)<=map.width/2 && Math.abs(p.tell.z)<=map.depth/2&&
+          p.tell.ax===p.x&&p.tell.az===p.z&&p.tell.left>0&&p.tell.left<=stance[p.tell.kind].windup))))) ||
       !d.effects.every(e=>e && attacks.includes(e.kind) && nonnegative(e.age) && e.age<e.duration &&
-        e.duration===(finisherKinds.includes(e.kind)?.72:.34) && [e.fromX,e.fromZ,e.x,e.z].every(Number.isFinite))) return false;
+        e.duration===(finisherKinds.includes(e.kind)?.72:['hex-impact','quake-impact'].includes(e.kind)?.52:.34) && [e.fromX,e.fromZ,e.x,e.z].every(Number.isFinite))) return false;
   if (!d.party[0].hp) return d.phase==='defeat';
   if (d.enemies.some(e=>e.hp) || pendingFinisher(d)) return d.phase==='fight';
-  return d.floor===3 ? ['chest','looted'].includes(d.phase) : d.phase==='exit';
+  return d.floor===floorCount(d) ? ['chest','looted'].includes(d.phase) : d.phase==='exit';
 }

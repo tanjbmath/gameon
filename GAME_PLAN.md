@@ -58,6 +58,12 @@ Research and recruits should be longer-term goals, not opening purchases. The fi
 
 **Next playtest.** Watch for ten minutes without tapping. Then focus one district, change the focus mid-build, send the main lumberjack away and compare production. Check that the slider percentages explain where supplies go and that a player can find a particular resident, an active crew and a casualty report. Test depleted and crowded districts over multiple sessions.
 
+### Larger, variable expeditions
+
+New recruit-gated runs roll 4–7 floors from their saved seed. Rooms range from 30–38 × 40–48 world units and have scattered packs of 8–14 enemies; only the last floor has a boss and a reward chest. Older closed or suspended sessions retain their original room sizes, encounters, and three-floor route. The map marks monsters and companions rather than crowding the screen with arrows.
+
+Melee enemies pursue, chargers telegraph a lane then rush along it, spitters fire moving shots that can be dodged or blocked by scenery, and casters mark a spot before hitting it. Bosses alternate a quake, a rush and a targeted spell. At most three enemies telegraph at once; quieter rooms and floor recovery keep the longer run manageable. Readable warnings and a reduced-motion option matter more than filling the screen with effects. The renderer still uses one WebGL scene with repeated scenery drawn in batches.
+
 ## 2 · Give every era a reason to stay
 
 Keep upgrades automatic. Test district funding and the value of research across eras. Show the cause of a delay in the district list when funds, crew or prerequisites are missing.
