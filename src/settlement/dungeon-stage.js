@@ -11,14 +11,15 @@ function paintFloor(map,theme,random,props) {
   const canvas=document.createElement('canvas');
   canvas.width=canvas.height=1024;
   const c=canvas.getContext('2d'), w=map.width/2,h=map.depth/2;
-  c.translate(512,512);c.scale(32,32);
+  const sw=Math.max(32,map.width+12),sh=Math.max(32,map.depth+12);
+  c.translate(512,512);c.scale(1024/sw,1024/sh);
   function pool(x,y,r,color) {
     const g=c.createRadialGradient(x,y,0,x,y,r);
     g.addColorStop(0,color);g.addColorStop(1,color.slice(0,7)+'00');
     c.fillStyle=g;c.fillRect(x-r,y-r,2*r,2*r);
   }
   c.fillStyle=beach?'#2188ab':cave?'#1b233c':'#385839';
-  c.fillRect(-16,-16,32,32);
+  c.fillRect(-sw/2,-sh/2,sw,sh);
   function edge(pad) {
     c.beginPath();
     for(let i=0;i<240;i++) {
@@ -32,13 +33,13 @@ function paintFloor(map,theme,random,props) {
     cave?['#17243d','#242750','#343960','#474b75','#494b71']:['#417244','#539449','#7cb454','#8fc659','#abca64'];
   bands.forEach((color,i)=>{edge([3.1,1.6,.75,.46,.2][i]);c.fillStyle=color;c.fill()});
   c.save();c.clip();
-  for(let i=0;i<115;i++){
-    pool((random()-.5)*20,(random()-.5)*23,1+random()*4,
+  for(let i=0;i<(map.entry?220:115);i++){
+    pool((random()-.5)*(map.entry?map.width:20),(random()-.5)*(map.entry?map.depth:23),1+random()*4,
       random()<.4?(cave?'#94c4ff45':'#ffedab52'):beach?'#cc82372a':cave?'#22234c3d':'#15783e48');
   }
   if(!beach) {
     // Rounded paving laid in staggered, broken rows down the old path.
-    for(let i=-11;i<=11;i++) for(let j=-9;j<=9;j++) {
+    for(let i=-Math.ceil(h)-1;i<=h+1;i++) for(let j=-Math.ceil(w)-1;j<=w+1;j++) {
       const x=j+(i%2)*.5;
       if(!cave && Math.abs(x-1.8*Math.sin(i*.54))>random()*2+1) continue;
       if(random()<.19)continue;
@@ -48,8 +49,8 @@ function paintFloor(map,theme,random,props) {
     }
   }
   c.restore();
-  for(let i=0;i<1700;i++) {
-    const x=random()*30-15,z=random()*30-15;
+  for(let i=0;i<(map.entry?3600:1700);i++) {
+    const x=(random()-.5)*(sw-2),z=(random()-.5)*(sh-2);
     const sea=beach&&(Math.abs(x)>w+1||Math.abs(z)>h+1);
     c.fillStyle=sea?'#c2fff780':random()<.6?'#fffcca67':'#2c284529';
     c.beginPath();c.ellipse(x,z,(sea?.22:.025)+random()*.07,.022+random()*.028,sea?0:random(),0,Math.PI*2);c.fill();
@@ -65,14 +66,15 @@ function paintFloor(map,theme,random,props) {
 
 function placeScenery(d,scene,assets,owned) {
   const {map,theme}=d,cave=theme==='cave',beach=theme==='beach';
-  const random=randomSource(d.floor*553+theme.length);
+  const random=randomSource(d.floor*553+theme.length+(map.entry?d.seed:0));
   const props=[];
   function add(name,x,z,size,rotation=random()*Math.PI*2,tint='#ffffff') {
     if(assets[name]) props.push({name,x,z,size,rotation,tint});
   }
   const w=map.width/2,h=map.depth/2;
-  for(let i=0;i<72;i++) {
-    const a=Math.PI*i/36,x=Math.cos(a),z=Math.sin(a),k=1/Math.max(Math.abs(x),Math.abs(z));
+  const edging=map.entry?104:72;
+  for(let i=0;i<edging;i++) {
+    const a=Math.PI*2*i/edging,x=Math.cos(a),z=Math.sin(a),k=1/Math.max(Math.abs(x),Math.abs(z));
     const u=k*x*(w+1+random()),v=k*z*(h+1+random());
     if(beach) {
       if(i%6===1){add('rock',u,v,1.5);add('lily',u+.6,v+.4,.65)}
@@ -97,9 +99,9 @@ function placeScenery(d,scene,assets,owned) {
       add('rock',x-.83*r,z+.22*r,r*.76,.21,'#68cdc6');
     }
     for(const sign of [-1,1]) {
-      add('glowcaps',sign*3.8,-9,1.4);
-      add('sky-prism',sign*4.55,-9.3,2.3);
-      add('flame',sign*3.22,-9,1.45);
+      add('glowcaps',sign*3.8,map.exit.z-1,1.4);
+      add('sky-prism',sign*4.55,map.exit.z-1.3,2.3);
+      add('flame',sign*3.22,map.exit.z-1,1.45);
     }
   }
   for(const sign of [-1,1]) {
@@ -107,7 +109,7 @@ function placeScenery(d,scene,assets,owned) {
     add('trail-marker',map.exit.x+sign*1.85,map.exit.z,1.6,-sign*.45);
   }
   const texture=paintFloor(map,theme,random,props);
-  const ground=new T.Mesh(new T.PlaneGeometry(32,32).rotateX(-Math.PI/2),new T.MeshBasicMaterial({map:texture,toneMapped:false}));
+  const ground=new T.Mesh(new T.PlaneGeometry(Math.max(32,map.width+12),Math.max(32,map.depth+12)).rotateX(-Math.PI/2),new T.MeshBasicMaterial({map:texture,toneMapped:false}));
   scene.add(ground); owned.push(texture,ground.geometry,ground.material);
   // Batch every repeated prop by underlying mesh. Geometry and materials
   // belong to the village and must not be disposed when leaving the dungeon.
@@ -146,10 +148,12 @@ const moveMotion=Object.freeze({
 });
 function fighter(u,d,seat,assets,owned) {
   const ally=seat>=0,leader=seat===0;
+  const special={charger:'boiler',spitter:'voltwasp',hexer:'jelly'};
+  const themedSpecial={cave:special,forest:{...special,charger:'mossback',hexer:'redcap'},beach:{...special,charger:'cogcrab',spitter:'novaray'}};
   const name=ally?(leader?({orla:'guardian',rune:'keeper'}[u.id]??'hero'):'guardian'):
-    monsters[d.theme][u.boss?3:u.kind==='brute'?1:u.kind==='swarm'?2:0];
+    themedSpecial[d.theme][u.kind]??monsters[d.theme][u.boss?3:u.kind==='brute'?1:u.kind==='swarm'?2:0];
   const asset=assets[name];
-  const height=leader?2.24:ally?1.43:u.boss?2.95:u.kind==='swarm'?.88:u.kind==='brute'?1.6:1.16;
+  const height=leader?2.24:ally?1.43:u.boss?2.95:u.kind==='swarm'?.88:u.kind==='brute'?1.6:u.kind==='charger'?1.78:u.kind==='hexer'?1.43:u.kind==='spitter'?1.25:1.16;
   const body=assetObject(asset,ally?height*Math.max(...asset.size)/asset.size.y:height);
   let mixer,clips,active;
   const joints=[];
@@ -215,7 +219,7 @@ function fighter(u,d,seat,assets,owned) {
     } else {
       const beat=7*t+px*.4;
       body.position.y=hover?.27+.095*Math.sin(beat):Math.abs(Math.sin(beat))*.075;
-      body.rotation.x=u.hit>0?-.29:u.attack>0?.38:.05*Math.cos(beat);
+      body.rotation.x=u.hit>0?-.29:u.tell?-.23:u.attack>0?.38:.05*Math.cos(beat);
       body.rotation.z=.07*Math.sin(beat);
       for(const n of joints) {
         const sign=n.name.endsWith('L')?-1:1;

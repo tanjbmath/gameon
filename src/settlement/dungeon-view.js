@@ -1,7 +1,8 @@
 import * as T from 'three';
 import {buildStage} from './dungeon-stage.js';
 import {addPose,drawTrail,drawContact,drawCharge,drawFinisher,isClash,metalMoves} from './dungeon-contact.js';
-import {chargeSeconds} from './dungeon.js';
+import {drawHazards,drawDungeonMap} from './dungeon-hazards-view.js';
+import {chargeSeconds,floorCount} from './dungeon.js';
 import './dungeon-view.css';
 
 const names={cave:'Crystal Cave',beach:'Pearl Coast',forest:'Fern Hollow'};
@@ -15,6 +16,7 @@ function overlay(c,d,stage,camera,w,h,reduced,trail) {
   };
   c.clearRect(0,0,w,h);
   if(d.phase==='fight'){
+    if(d.format===2)drawHazards(c,d,project,scale,reduced);
     const hero=d.party[0], actor=stage.actors.get(hero.id);
     if(hero.charge>0 && actor){
       const socket=actor.body.getObjectByName('handslotr');
@@ -35,7 +37,7 @@ function overlay(c,d,stage,camera,w,h,reduced,trail) {
     if(!reduced)drawTrail(c,trail,project,d.time);
     const candidates=[...d.party,...d.enemies];
     for(const e of d.effects) {
-      if(drawFinisher(c,e,project,scale,reduced))continue;
+      if(e.kind.endsWith('-impact') || drawFinisher(c,e,project,scale,reduced))continue;
       const target=candidates.find(p=>Math.abs(p.x-e.x)<.34&&Math.abs(p.z-e.z)<.34&&(e.enemy?d.party.includes(p):!!p.kind));
       const hit=target&&{r:target.r,height:stage.actors.get(target.id)?.height??1.2};
       drawContact(c,e,project,scale,{target:hit,clash:metalMoves.has(e.kind)&&d.effects.some(other=>isClash(e,other)),reduced});
@@ -53,6 +55,7 @@ function overlay(c,d,stage,camera,w,h,reduced,trail) {
     }
     const width=unit.boss?76:unit.hero?48:enemy?27:23;
     if(enemy&&(x<9||x>w-9||y<64||y>h-14)) {
+      if(d.format===2)continue;
       const ang=Math.atan2(y-h*.5,x-w*.5);
       const r=Math.min((w*.5-16)/Math.abs(Math.cos(ang)),(h*.5-76)/Math.abs(Math.sin(ang)));
       c.save();c.translate(w*.5+r*Math.cos(ang),h*.5+r*Math.sin(ang));c.rotate(ang);
@@ -70,6 +73,7 @@ function overlay(c,d,stage,camera,w,h,reduced,trail) {
       c.strokeText(unit.name,x,top-5);c.fillStyle='#fff1b3';c.fillText(unit.name,x,top-5);
     }
   }
+  if(d.format===2&&d.phase==='fight')drawDungeonMap(c,d,w,h);
 }
 
 // Uses the existing canvas, preloaded artwork and the simulation's single clock.
@@ -137,18 +141,18 @@ export function mountDungeon({assets,renderer,onExit,onNext,onLoot,onRetreat}) {
     return {x:x/m,z:z/m};
   }
   function render(d,dt=.016){
-    const id=[d.theme,d.seed,d.floor].join('/');
+    const id=[d.theme,d.seed,d.floor,d.format].join('/');
     if(id!==room){
       stage?.dispose();stage=buildStage(d,assets);room=id;phase=null;cx=undefined;trail.length=0;
       $('.raid-top span').textContent=names[d.theme];
-      $('.raid-top b').textContent='Floor '+d.floor+' / 3';
+      $('.raid-top b').textContent='Floor '+d.floor+' / '+floorCount(d);
     }
     if(w!==root.clientWidth||h!==root.clientHeight) {
       w=root.clientWidth;h=root.clientHeight;
       const ratio=Math.min(devicePixelRatio,2);
       canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio);
       c.setTransform(ratio,0,0,ratio,0,0);
-      camera.right=Math.max(5.15,7.9*w/h);camera.left=-camera.right;
+      camera.right=Math.max(d.format===2?6.65:5.15,(d.format===2?9.2:7.9)*w/h);camera.left=-camera.right;
       camera.top=camera.right*h/w;camera.bottom=-camera.top;
       camera.updateProjectionMatrix();
     } else if(paused&&phase===d.phase)return;
@@ -161,7 +165,7 @@ export function mountDungeon({assets,renderer,onExit,onNext,onLoot,onRetreat}) {
     const count=d.enemies.filter(u=>u.hp>0).length,tag=count+' left';
     if($('[data-foes]').textContent!==tag)$('[data-foes]').textContent=tag;
     const focus=phase==='exit'?d.map.exit:phase==='chest'?d.map.chest:d.party[0];
-    const x=clamp(focus.x,Math.max(0,9-camera.right)),z=clamp(focus.z-.95,Math.max(0,14-camera.top*1.25));
+    const x=clamp(focus.x,Math.max(0,d.map.width/2+1-camera.right)),z=clamp(focus.z-.95,Math.max(0,d.map.depth/2+4-camera.top*1.25));
     const k=cx===undefined||reduced?1:1-Math.exp(-dt*12);
     cx=T.MathUtils.lerp(cx??x,x,k);cz=T.MathUtils.lerp(cz??z,z,k);
     camera.position.set(cx,24,cz+18);camera.lookAt(cx,0,cz);

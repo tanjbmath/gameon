@@ -1,10 +1,12 @@
 import {checkpoint,chapterHint} from './realm-idle.js';
+import {bindTownControls} from './town-controls.js';
 import {stepDungeon} from './dungeon.js';
 import {heroGearMarkup,handleGearAction} from './hero-gear-ui.js';
 import {constructionPhase} from './construction-material.js';
 import {entrance} from './layout.js';
 import {visitors} from './visitors.js';
 import {contribution} from './budget.js';
+import {districtService} from './realm-economy.js';
 import {raidStyles} from './raid-catalog.js';
 import './realm.css';
 import './hero-gear.css';
@@ -15,7 +17,7 @@ import {settlementStorage} from './persistence.js';
 import {buildingName} from './building-eras.js';
 import {carvedSymbol} from './carved-icons.js';
 import {resources,districts,heroes,studies,gates,resumeTown,newRealm,decodeRealm,townLife,level,share,projectCost,
-  hire,research,status,stats,canPay,depart,isHero,descend,collectExpedition,retireExpedition} from './realm.js';
+  hire,research,researchLevel,economy,status,stats,canPay,depart,isHero,descend,collectExpedition,retireExpedition} from './realm.js';
 
 const art={
   pause:'<path fill="#ffe4a2" d="M5 4h5v16H5zm9 0h5v16h-5z"/>',
@@ -65,21 +67,12 @@ document.body.insertAdjacentHTML('beforeend',`
 <div id="bottom">
   <div class="bottom-status">
     <button id="news" class="plate" data-act="news"></button>
-    <button id="town-controls-toggle" class="plate" type="button" data-act="toggle-town-controls" aria-controls="town-controls" aria-expanded="true" aria-label="Collapse town controls" title="Collapse town controls"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <button id="town-controls-toggle" class="plate" type="button" aria-controls="town-controls" aria-expanded="true" aria-label="Collapse town controls" title="Collapse town controls"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
   </div>
 <nav class="plate" id="town-controls" aria-label="Town controls">${entries(tabs,(k,[name,glyph])=>`<button data-act="${k}">${icon(glyph)}${name}</button>`)}</nav>
 </div>
 <dialog aria-labelledby="caption"><div id="title"><h1 id="caption"></h1><button data-act="close" aria-label="Close">×</button></div><div id="sheet"></div><div id="foot"></div></dialog>`);
-const controlsKey='gameon:alderbrook:controls-collapsed';
-function setTownControls(collapsed,persist=false){
-  const toggle=$('#town-controls-toggle'), label=collapsed?'Expand town controls':'Collapse town controls';
-  $('#town-controls').hidden=collapsed;
-  toggle.setAttribute('aria-expanded',String(!collapsed));
-  toggle.setAttribute('aria-label',label);
-  toggle.title=label;
-  if(persist)try{localStorage.setItem(controlsKey,collapsed?'1':'0');}catch{}
-}
-try{setTownControls(localStorage.getItem(controlsKey)==='1');}catch{}
+bindTownControls($('#town-controls-toggle'),$('#town-controls'));
 $('#warning').textContent=warning;
 const dialog=$('dialog'),sheet=$('#sheet');
 let dungeonArt;
@@ -162,17 +155,27 @@ function receipt({source,gross,spent,kept}) {
       `<span>${title}</span>`+resources.map(k=>`<span>${amount(sum[k])}</span>`).join('')).join('')+'</div>';
 }
 function districtRows() {
-  return `<p>Each payout funds districts with up to ${goods(contribution)}. Drag to split that cost. The rest stays in the treasury. Funded jobs attract volunteers; you don’t pick who switches.</p>
-    <small id="chapter"></small><div id="payday"></div><small id="split"></small>`+
+  return `<div class="town-needs"><strong id="town-morale"></strong><small id="town-capacity"></small></div><small id="chapter"></small><div id="payday"></div><small id="split"></small>`+
     entries({watch:districts.watch,...districts},(id,d)=>`<div class="budget" data-id="${id}">
     <button data-act="visit" data-id="${id}" title="Visit ${d.name}">${icon(d.icon)}<span>${d.name}<small>${id==='education'?'Knowledge':d.short}</small></span></button>
     <div><label><input type="range" aria-label="${d.name} funding" min="0" max="100" value="${r.budgets[id].weight}"><output></output></label>
-    <small></small><div class="allocation">${resources.map(k=>`<span title="${k}">${icon(k)}<b></b><span class="sr"> ${k}</span></span>`).join('')}</div></div></div>`);
+    <small></small><small class="district-service"></small><div class="allocation">${resources.map(k=>`<span title="${k}">${icon(k)}<b></b><span class="sr"> ${k}</span></span>`).join('')}</div></div></div>`);
 }
 function refreshBudgets() {
   const active=Object.values(r.budgets).some(b=>b.weight);
+  const needs=economy(s);
+  const shift=needs.morale<68?' · Taking breaks':'';
+  $('#town-morale').textContent='Motivation '+needs.morale+'% · Work rate '+Math.round(needs.multiplier*100)+'%'+shift;
+  $('#town-capacity').textContent=needs.people+' residents · Limit '+needs.capacity+
+    (needs.people>=needs.capacity?' · Need more '+needs.blocked.toLowerCase():'');
+  const values={
+    residential:'Beds: '+needs.housing,
+    healthcare:'Care capacity: '+needs.healthcare,
+    agriculture:'Food for '+needs.food,
+    education:'Research tier '+Math.min(5,level(s,'education')),
+  };
   $('#chapter').textContent=chapterHint(r.clock);
-  $('#split').textContent=active?'Each district’s share of a full payout':'Funding paused · All income goes to the treasury';
+  $('#split').textContent=active?'Share of each payout':'Funding paused · Income goes to town';
   const summary=(r.payday?receipt(r.payday):'')+(r.windfall?receipt(r.windfall):'');
   if($('#payday').innerHTML!==summary)$('#payday').innerHTML=summary;
   for(const row of sheet.querySelectorAll('.budget')) {
@@ -185,6 +188,7 @@ function refreshBudgets() {
     const fraction=share(s,id);
     const percent=amount(fraction*100)+'%';
     row.querySelector('output').textContent=percent;
+    row.querySelector('.district-service').textContent=values[id]??districtService[id];
     row.querySelector('div > small').textContent='Lv '+level(s,id)+' · '+headcount+(id==='watch'?' soldiers':' residents')+' · '+text;
     const slider=row.querySelector('input');
     slider.style.setProperty('--weight',b.weight+'%');
@@ -198,8 +202,9 @@ function cards(isHero) {
       const done=isHero?r.people[id]:r.known.includes(id);
       const active=!isHero&&r.study?.id===id;
       const statsNow=done&&isHero?stats(s,id):item;
-      const disabled=done||!canPay(s,item.cost)||(!isHero&&r.study);
-      const label=done?(isHero?'Hired':'Learned'):active?time(r.study.left):isHero?'Recruit':'Study';
+      const locked=!isHero&&!done&&!active&&level(s,'education')<researchLevel(id);
+      const disabled=done||locked||!canPay(s,item.cost)||(!isHero&&r.study);
+      const label=done?(isHero?'Hired':'Learned'):active?time(r.study.left):locked?'Owlcrest Lv '+researchLevel(id):isHero?'Recruit':'Study';
       return `<article><h2>${icon(isHero?'crown':'guide')}${item.name}</h2>
       <small>${isHero?item.role+' · Lv '+(done?.level??1)+' · Power '+statsNow.power+' · Guard '+statsNow.guard:item.duration+'s research'}</small>
       <p>${item.perk}</p><div class="buy">${goods(item.cost,!done&&!active)}
@@ -272,7 +277,6 @@ document.body.addEventListener('click',e=>{
   if(tabs[act]||act==='party')return open(act);
   switch(act) {
     case 'close':dialog.close();break;
-    case 'toggle-town-controls':setTownControls(!$('#town-controls').hidden,true);break;
     case 'watch':watch(id);break;
     case 'visit':dialog.close();centre(...districts[id].badge,id==='watch'?16:22);break;
     case 'event':dialog.close();centre(...r.log[id].location);break;

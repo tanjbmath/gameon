@@ -37,6 +37,13 @@ Start the commercial rights inventory now. Record source, author, license eviden
 
 The main entry uses `realm-main.js`, `realm.js` and `realm-view.js`. The existing settlement engine supplies jobs, navigation, era gates, staged building meshes, trade and seasons. Districts have up to three concurrent civilian construction projects townwide. A funded district searches open land and reserves before replacing an eligible site. Crews skip starter buildings, essential sites, staffed workplaces, occupied buildings and gathering places. When they replace a site, the old roof and walls come down during the first fifth of the job. Foundations, framing and the new building rise in turn. The saved job records the old structure for the animation. Reloading resumes the same project without another charge.
 
+### District roles and town wellbeing
+
+- Timberworks turns wood into the existing Lumber resource and mines Stone; Coppercross earns the most Gold through commerce. Extra staffing and the relevant district's completed upgrades increase those outputs.
+- Housing, clinic care and food each set a capacity. The lowest is the limit for ordinary arrivals. Capacity shortages do not remove saved residents or suspend job switches. Heroes and named workplace specialists are separate recruits. Farm upgrades increase the number of people the town can feed without introducing a food currency or famine timer.
+- Entertainment and parkland support motivation. A happy town earns more of every work resource; if support falls well behind population, a rotating subset of civilians takes a short break or naps at safe work boundaries. Builders and care workers do not abandon ongoing work. Show the bottleneck and motivation in Districts so the player can act. No penalties accrue just for closing the game.
+- Owlcrest opens additional research as buildings complete: framing and care at level 2, trade and farming at 3, tools at 4 and fairs at 5. Existing studies and discoveries are retained. Forest stewardship provides a supporting wood supply and a small wellbeing bonus; Westwatch provides protection rather than regular tax revenue.
+
 ### Cozy opening and voluntary careers
 
 Default to 1×. Let farming, hauling, chatting and the early friendly visitor establish the village before the first construction can start (100 seconds minimum, then actual funding). Initial construction needs about two minutes of work, adjusted by local staffing and funding; stagger starts and cap civilian projects at two. First dungeon is scheduled 7:00–8:40 into a fresh game; first raid 11:00–14:10. An open gate and a raid do not pile on at once. Defenders can still be called while an expedition is away. Later gates have 5:30–7:50 of quiet after closing or return, and raids 9:00–13:30 after defenders return. These are active simulation times at 1×, not wall-clock or guaranteed appearances.
@@ -50,6 +57,12 @@ Research and recruits should be longer-term goals, not opening purchases. The fi
 **15-minute regression from the preceding cozy-opening balance at 1×.** Run `node scripts/playtest-realm-pacing.mjs 900` (seeds 11, 29 and 73; unattended towns, no purchases or expeditions). With 100 Westwatch weight and 5 per other district (71.43%), the watch finished its first visible fortification at 3:31 and reached rank 6 with 4–5 soldiers at 15:00. At default weights, first fortification finished at 4:03–4:47 and the watch reached rank 5 with 3 soldiers. With zero Westwatch and 10 everywhere else there were no fortifications, and two soldiers remained. Nonmilitary completions were 6–7, 8–9 and 10 respectively. The first default civilian completion landed at 3:35–4:46. The results show a budget and workforce trade-off, not a guarantee of how any one resident behaves. The follow-up remains a real-play pacing check and a longer multi-era run.
 
 **Next playtest.** Watch for ten minutes without tapping. Then focus one district, change the focus mid-build, send the main lumberjack away and compare production. Check that the slider percentages explain where supplies go and that a player can find a particular resident, an active crew and a casualty report. Test depleted and crowded districts over multiple sessions.
+
+### Larger, variable expeditions
+
+New recruit-gated runs roll 4–7 floors from their saved seed. Rooms range from 30–38 × 40–48 world units and have scattered packs of 8–14 enemies; only the last floor has a boss and a reward chest. Older closed or suspended sessions retain their original room sizes, encounters, and three-floor route. The map marks monsters and companions rather than crowding the screen with arrows.
+
+Melee enemies pursue, chargers telegraph a lane then rush along it, spitters fire moving shots that can be dodged or blocked by scenery, and casters mark a spot before hitting it. Bosses alternate a quake, a rush and a targeted spell. At most three enemies telegraph at once; quieter rooms and floor recovery keep the longer run manageable. Readable warnings and a reduced-motion option matter more than filling the screen with effects. The renderer still uses one WebGL scene with repeated scenery drawn in batches.
 
 ## 2 · Give every era a reason to stay
 

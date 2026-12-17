@@ -1,3 +1,4 @@
+import {townNeeds,townProduction,onMoraleBreak} from './realm-economy.js';
 import {chapters,newClock,restoreClock,checkpoint,idleRate} from './realm-idle.js';
 import {createDungeon,advanceDungeon,claimDungeon,validateDungeon} from './dungeon.js';
 import {ensureHeroGear,validateHeroGear,gearStats,rollGear,awardGear,gearItems} from './hero-gear.js';
@@ -25,9 +26,12 @@ export const heroes = {
 };
 export const studies = {
   forestry:{name:'Woodland lore',perk:'30% more lumber and stone',cost:goods(290,460,195),duration:45},
-  joinery:{name:'Timber framing',perk:'25% shorter construction times',cost:goods(380,590,255),duration:70},
-  care:{name:'Field medicine',perk:'Halves recovery time and risk of death',cost:goods(500,740,335),duration:90},
-  markets:{name:'Caravan routes',perk:'40% more gold from daily work',cost:goods(660,950,425),duration:105},
+  joinery:{minLevel:2,name:'Timber framing',perk:'25% shorter construction times',cost:goods(380,590,255),duration:70},
+  care:{minLevel:2,name:'Field medicine',perk:'Halves recovery time and risk of death',cost:goods(500,740,335),duration:90},
+  markets:{minLevel:3,name:'Caravan routes',perk:'40% more gold from daily work',cost:goods(660,950,425),duration:105},
+  cropRotation:{minLevel:3,name:'Crop rotation',perk:'Food supports two more residents',cost:goods(720,1060,510),duration:125},
+  toolmaking:{minLevel:4,name:'Precision tools',perk:'12% more lumber and stone',cost:goods(980,1290,670),duration:155},
+  townFairs:{minLevel:5,name:'Town fairs',perk:'Adds seven motivation points',cost:goods(1100,1550,760),duration:180},
 };
 export const gates = [
   {name:'Moonlit Hollow',theme:'Crystal cave',x:0,z:-51,bonus:'stone',relic:'Sky prism'},
@@ -156,9 +160,10 @@ export function hire(s,id) {
   record(s,'Hero recruited',h.name+' joined Westwatch as a '+h.role.toLowerCase()+'.',districts.watch.badge);
   return true;
 }
+export const researchLevel=id=>studies[id]?.minLevel??1;
 export function research(s,id) {
   const r=s.realm;
-  if (!Object.hasOwn(studies,id)||r.study||r.known.includes(id)||!pay(s,studies[id].cost)) return false;
+  if (!Object.hasOwn(studies,id)||r.study||r.known.includes(id)||s.districts.education.level<researchLevel(id)||!pay(s,studies[id].cost)) return false;
   r.study={id,left:studies[id].duration};
   record(s,'Owlcrest','The scholars began work on '+studies[id].name+'.',sectors.education.badge);
   return true;
@@ -193,7 +198,7 @@ export function depart(s,ids,rng=Math.random) {
     const p=r.people[id],hero=isHero(id);
     return {id,name:p.name,hero,level:p.level,...stats(s,id),...(hero?{gear:gearStats(p)}:{})};
   });
-  const dungeon=createDungeon({index,party,seed:Math.floor(rng()*2**32)});
+  const dungeon=createDungeon({index,party,seed:Math.floor(rng()*2**32),format:2});
   if(!dungeon)return false;
   r.trip={index,ids:[...ids],start:s.time,end:s.time,dungeon};
   const g=gates[index];
@@ -321,22 +326,10 @@ export function projectCost(s,id) {
   const n=level(s,id);
   return goods(5+n*2,3+n,3+n);
 }
+export const economy=s=>townNeeds(s,id=>!status(s,id));
 function income(s,idleSeconds=0) {
-  const r=s.realm;
-  const production=goods(1,1,1);
-  for (const [id,p] of Object.entries(r.people)) {
-    if (status(s,id)) continue;
-    if(!idleSeconds)learn(p,1);
-    if(p.sector==='watch') continue;
-    const k=p.role==='Lumberjack'?'lumber':p.role==='Miner'?'stone':
-      ({industry:'stone',residential:'lumber',environment:'lumber',agriculture:'lumber',healthcare:'stone'})[p.sector]??'gold';
-    production[k]+=(p.role==='Miner'?1.6:1)*(1+.06*(p.level-1)+.04*(level(s,p.sector)-1));
-  }
-  if(r.known.includes('forestry')) {
-    production.lumber*=1.3;
-    production.stone*=1.3;
-  }
-  if(r.known.includes('markets')) production.gold*=1.4;
+  const {production,present}=townProduction(s,economy(s),id=>!status(s,id));
+  if(!idleSeconds)for(const id of present)learn(s.realm.people[id],1);
   if(!idleSeconds)return receive(s,'work',production);
   const payouts=idleSeconds*idleRate/pace.workPayout;
   for(const k of resources)production[k]*=payouts;
@@ -415,13 +408,14 @@ export function townLife(s,rng=Math.random) {
       const staffing=village.people.filter(other=>!other.away&&other.sector===m.sector&&other.role!=='builder').length;
       return staffing>1&& !p.projectId&&p.careSlot==null&&['idle','travel','rest','social'].includes(p.phase);
     });
-    if(soldiers<2&&!r.raid){
+    const needs=economy(s);
+    if(soldiers<2&&!r.raid&&needs.people<needs.capacity){
       const name=enlist(s);
       record(s,'Westwatch volunteer',name+' joined the watch to keep the bridge staffed.',districts.watch.badge);
       return;
     }
     const choices=[];
-    if(!r.raid&&soldiers<targetSoldiers){
+    if(!r.raid&&soldiers<Math.max(2,targetSoldiers)){
       for(const p of suitable.filter(p=>r.people[p.id].sector!=='watch'))choices.push({p,target:'watch'});
     }
     for(const p of suitable){
@@ -447,6 +441,7 @@ export function townLife(s,rng=Math.random) {
         ' in '+districts[target].name+' and kept level '+m.level+'.',districts[target].badge);
       return;
     }
+    if(needs.people>=needs.capacity)return;
     const openings=Object.entries(sites).filter(([k,site])=>site&&!filled.has(site.id)&&share(s,k)>=.10).map(([k])=>k);
     const id=choose(openings,k=>r.budgets[k].weight,rng);
     if(!id)return;
@@ -498,11 +493,16 @@ export function townLife(s,rng=Math.random) {
     record(s,districts[id].name,message+'.',[pose.x,pose.z]);
   }
 
+  let lastMoraleShift=-1,civic;
   function step(dt,activeSeconds=dt) {
     r.clock.active+=Math.max(0,Math.min(1,dt,activeSeconds));
     for(const d of Object.values(s.districts)) d.activity=100;
+    const shift=Math.floor(s.time);
+    if(lastMoraleShift!==shift){lastMoraleShift=shift;civic=economy(s);}
     for(const p of village.people) {
-      p.away=!r.people[p.id]||r.people[p.id].sector==='watch'||!!status(s,p.id);
+      const member=r.people[p.id];
+      p.away=!member||member.sector==='watch'||!!status(s,p.id);
+      p.discontent=Boolean(!p.away&&onMoraleBreak(p.id,member,civic,s.time));
     }
     const rates=Object.fromEntries([...new Set(s.jobs.map(j=>j.pose.sector))].map(id=>[id,buildingPace(id)]));
     const completed=stepSettlement(s,dt,job=>job.cozyRate===true ? rates[job.pose.sector]??1 : 1);
@@ -516,7 +516,7 @@ export function townLife(s,rng=Math.random) {
     gather(s,village.people,completed,rng,record);
     if(r.study) {
       const scholar=village.people.some(p=>p.sector==='education'&&!p.away);
-      r.study.left-=dt*(scholar?1:.5);
+      r.study.left-=dt*(scholar?1:.5)*(1+Math.min(.6,(s.districts.education.level-1)*.08));
       if(r.study.left<=0) {
         const {id}=r.study;
         r.known.push(id);
