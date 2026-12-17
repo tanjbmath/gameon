@@ -71,7 +71,7 @@ function mantle(armor) {
 function heldWeapon(weapon,heroId) {
   const info=gearItems[weapon]??starterWeapons[heroId],{color:tint,weaponClass:family}=info;
   const rare=!!weapon;
-  return carve('held-'+(weapon??heroId),j=>{
+  const mesh=carve('held-'+(weapon??heroId),j=>{
     // Shared bind-space grip; the head above it makes the weapon class clear.
     j(0,.17,0,.056,.46,.062,ink);
     j(0,-.27,0,.079,.102,.081,gold);
@@ -105,6 +105,9 @@ function heldWeapon(weapon,heroId) {
       j(0,1.01,.19,.077,.087,.04,rim);
     }
   });
+  mesh.userData.strikeEdge=family==='sword'?[[0,.42,0],[.10,1.22,0]]:
+    family==='polearm'?[[0,.58,0],[rare?0:.28,rare?1.39:1.03,0]]:null;
+  return mesh;
 }
 export function fitHeroGear(body,p,id) {
   if(!Object.hasOwn(accents,id))return;

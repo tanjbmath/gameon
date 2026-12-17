@@ -1,0 +1,107 @@
+// Draw short-lived effects from real pose samples and existing simulation hits.
+// This layer does not move actors, award damage, or add a WebGL pass.
+export const metalMoves=new Set(['crosscut','step-cut','sun-arc','guard-break','sweep','tidal-thrust','slash']);
+const colors={
+  crosscut:'#ffe29a','step-cut':'#ffce70','sun-arc':'#ffa84d','guard-break':'#ffd192',
+  sweep:'#eac2ff','tidal-thrust':'#8cdfee',slash:'#ffe29a','star-bolt':'#b7afff',
+  orbit:'#a3e6ff','thorn-ring':'#9affb5',bolt:'#addaff',nova:'#ffc078',vine:'#adffb9',tide:'#8cefff',slam:'#ffba7d',
+};
+const clamp=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));
+const lerp=(a,b,t)=>a+(b-a)*t;
+const trailWindow=.16, trailSamples=7;
+
+export function addPose(history,time,move,base,tip){
+  const last=history.at(-1);
+  if(last&&time===last.time)return;
+  if(last&&(last.move!==move||time-last.time>.16))history.length=0;
+  while(history.length&&(history.length>=trailSamples||time-history[0].time>trailWindow))history.shift();
+  history.push({time,move,base,tip});
+}
+export function pruneTrail(history,time){
+  while(history.length&&time-history[0].time>trailWindow)history.shift();
+}
+export function drawTrail(c,history,project,time){
+  pruneTrail(history,time);
+  for(let i=1;i<history.length;i++){
+    const prev=history[i-1],next=history[i],age=clamp(1-(time-next.time)/trailWindow,0,1);
+    if(age<=0)continue;
+    // The inner edge tapers up towards the tip as the previous pose fades.
+    const a=project(lerp(prev.base.x,prev.tip.x,.28+(1-age)*.56),
+      lerp(prev.base.z,prev.tip.z,.28+(1-age)*.56),lerp(prev.base.y,prev.tip.y,.28+(1-age)*.56));
+    const b=project(lerp(next.base.x,next.tip.x,.26),lerp(next.base.z,next.tip.z,.26),lerp(next.base.y,next.tip.y,.26));
+    const pa=project(prev.tip.x,prev.tip.z,prev.tip.y),pb=project(next.tip.x,next.tip.z,next.tip.y);
+    const span=Math.hypot(pa.x-pb.x,pa.y-pb.y);
+    if(span<1.2||span>140)continue; // Stationary blade or a discontinuous pose, not a swing.
+    const grad=c.createLinearGradient(b.x,b.y,pb.x,pb.y);
+    grad.addColorStop(0,'#fff4c900');grad.addColorStop(.46,colors[next.move]+'6d');grad.addColorStop(1,'#fff9e8ee');
+    c.save();c.globalAlpha=age*age*.76;
+    c.beginPath();c.moveTo(a.x,a.y);c.lineTo(pa.x,pa.y);c.quadraticCurveTo((pa.x+pb.x)/2,(pa.y+pb.y)/2,pb.x,pb.y);
+    c.lineTo(b.x,b.y);c.closePath();c.fillStyle=grad;c.fill();c.restore();
+  }
+}
+
+// Each spark has its own launch angle, deceleration and downward bend.
+// Deterministic seeds make paused shots stable and keep the effects visual-only.
+export function sparkPoint(seed,i,time,heading){
+  const wiggle=(Math.sin(seed*18.61+(i+1)*23.19)*13757.67)%1;
+  const r=Math.abs(wiggle),cross=i%4===0;
+  const angle=heading+(cross?Math.PI:0)+(r-.5)*(cross?1.95:2.56);
+  const speed=.74+(i%3)*.43+r*.48;
+  const travel=speed*(1-Math.exp(-time*4.3));
+  return {x:Math.cos(angle)*travel,y:Math.sin(angle)*travel*.76-.34*travel+time*time*.91};
+}
+export function isClash(e,other){
+  return e!==other&&!!e.enemy!==!!other.enemy&&Math.abs(e.age-other.age)<.105&&
+    Math.hypot(e.x-other.fromX,e.z-other.fromZ)<1.05&&
+    Math.hypot(e.fromX-other.x,e.fromZ-other.z)<1.05;
+}
+
+export function drawContact(c,e,project,scale,{target=null,clash=false,reduced=false}={}){
+  const metal=metalMoves.has(e.kind),color=colors[e.kind]??'#ffd19b';
+  const dx=e.x-e.fromX,dz=e.z-e.fromZ,length=Math.hypot(dx,dz)||1;
+  const near=target?Math.min(.44,target.r*.57):.18;
+  const x=e.x-dx/length*near,z=e.z-dz/length*near,y=target?clamp(target.height*.53,.38,1.15):.66;
+  const at=project(x,z,y),a=project(e.fromX,e.fromZ,.85);
+  const heading=Math.atan2(at.y-a.y,at.x-a.x);
+  const time=e.age/pDuration(e),power=clash?1.17:metal?.84:.57;
+  if(!reduced&&(!metal&&['star-bolt','bolt','tidal-thrust','tide'].includes(e.kind))){
+    const p=clamp(time/.39,0,1),h=lerp(.95,y,p)+Math.sin(p*Math.PI)*.20;
+    const head=project(lerp(e.fromX,x,p),lerp(e.fromZ,z,p),h);
+    const tail=project(lerp(e.fromX,x,Math.max(0,p-.19)),lerp(e.fromZ,z,Math.max(0,p-.19)),h+.04);
+    if(time<.47&&Math.hypot(head.x-tail.x,head.y-tail.y)>1.5){
+      c.save();c.globalAlpha=1-clamp((time-.33)/.14,0,1);c.lineCap='round';
+      const g=c.createLinearGradient(tail.x,tail.y,head.x,head.y);
+      g.addColorStop(0,color+'00');g.addColorStop(.7,color+'a0');g.addColorStop(1,'#fffae6');
+      c.strokeStyle=g;c.lineWidth=Math.max(1.8,scale*.108);c.beginPath();c.moveTo(tail.x,tail.y);c.lineTo(head.x,head.y);c.stroke();c.restore();
+    }
+  }
+  const fly=!metal&&['star-bolt','bolt','tide'].includes(e.kind);
+  const p=clamp((time-(fly?.32:0))/(fly?.68:1),0,1);
+  if((fly&&time<.32)||p>=1||reduced&&p>.28)return;
+  c.save();c.translate(at.x,at.y);c.scale(scale,scale);
+  c.globalAlpha=(1-p)**1.6;
+  // Quick white-hot contact glint; no full-screen flash.
+  const radius=(clash?.29:.19)*power*(1-.55*p);
+  const glow=c.createRadialGradient(0,0,0,0,0,radius*2.7);
+  glow.addColorStop(0,'#fff8db');glow.addColorStop(.26,(metal?'#ffce72':color)+'cc');glow.addColorStop(1,color+'00');
+  c.beginPath();c.arc(0,0,radius*2.7,0,Math.PI*2);c.fillStyle=glow;c.fill();
+  if(!reduced){
+    const count=clash?12:metal?8:5,seed=e.x*7.4+e.z*41.2+e.fromX*7;
+    c.lineCap='round';
+    for(let i=0;i<count;i++){
+      const to=sparkPoint(seed,i,p,heading),from=sparkPoint(seed,i,Math.max(0,p-.16-i%3*.06),heading);
+      c.globalAlpha=(1-p)**1.6*(.69+(i%3)*.12);
+      c.beginPath();c.moveTo(from.x*power,from.y*power);c.lineTo(to.x*power,to.y*power);
+      c.lineWidth=(i%3===0?.038:.021)*(1-p*.72);
+      c.strokeStyle=metal?(i%3===0?'#fff4cd':i%3===1?'#ffb552':'#ff7e34'):(i%3===0?'#fff9dd':color);
+      c.stroke();
+    }
+    if(['orbit','thorn-ring','nova','slam'].includes(e.kind)&&p<.78){
+      const r=.15+p*1.06;
+      c.globalAlpha=.45*(1-p);c.lineWidth=.032;c.strokeStyle=color;
+      for(let i=0;i<4;i++){const spin=i*Math.PI/2+p*.56;c.beginPath();c.ellipse(0,.13,r,r*.55,0,spin,spin+.62);c.stroke();}
+    }
+  }
+  c.restore();
+}
+function pDuration(e){return e.duration||.34;}
