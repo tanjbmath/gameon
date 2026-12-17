@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {newRealm,townLife,decodeRealm,depart} from '../src/settlement/realm.js';
 import {goods,resources,receive} from '../src/settlement/budget.js';
+import {pace} from '../src/settlement/realm-pacing.js';
 import {travelTime} from '../src/settlement/trade.js';
 
 function split(s,weights) {
@@ -12,14 +13,14 @@ const amounts=s=>goods(s.lumber,s.gold,s.stone);
 test('each work payment spends a fixed amount at current weights and never reallocates prior stock',()=>{
   const s=newRealm(),game=townLife(s),r=s.realm;
   split(s,{industry:3,watch:1});
-  game.step(1);
+  for(let i=0;i<pace.workPayout;i++)game.step(1);
   assert.deepEqual(r.payday.spent,goods(6,3,4));
   assert.deepEqual(r.budgets.industry.stock,goods(4.5,2.25,3));
   assert.deepEqual(r.budgets.watch.stock,goods(1.5,.75,1));
   assert.deepEqual(amounts(s),goods(83,102,56.6));
   split(s,{watch:100});
   r.known.push('markets','forestry');
-  game.step(1);
+  for(let i=0;i<pace.workPayout;i++)game.step(1);
   assert.deepEqual(r.budgets.industry.stock,goods(4.5,2.25,3));
   assert.deepEqual(r.budgets.watch.stock,goods(7.5,3.75,5));
   assert.ok(r.payday.kept.gold>2);
@@ -56,8 +57,8 @@ test('shipment pays just gold once, including across a reload',()=>{
 test('expedition hauls settle once and all resources balance, including small shares',()=>{
   const s=newRealm(),game=townLife(s,()=>.2),start=amounts(s);
   s.realm.gate={index:1,until:8};
-  assert.ok(depart(s,['moss']));
-  s.realm.trip.end=.1;
+  s.realm.gate=null;
+  s.realm.trip={index:0,ids:['moss'],start:0,end:.1};
   game.step(.2);
   const {windfall,budgets}=s.realm;
   assert.equal(windfall.source,'dungeon');

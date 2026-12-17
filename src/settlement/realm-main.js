@@ -1,17 +1,21 @@
+import {checkpoint,chapterHint} from './realm-idle.js';
+import {stepDungeon} from './dungeon.js';
+import {heroGearMarkup,handleGearAction} from './hero-gear-ui.js';
 import {constructionPhase} from './construction-material.js';
 import {entrance} from './layout.js';
 import {visitors} from './visitors.js';
 import {contribution} from './budget.js';
 import {raidStyles} from './raid-catalog.js';
 import './realm.css';
+import './hero-gear.css';
 import {createSettlementView} from './view.js';
 import {frontier} from './realm-view.js';
 import {bindWorldInput} from './input.js';
 import {settlementStorage} from './persistence.js';
 import {buildingName} from './building-eras.js';
 import {carvedSymbol} from './carved-icons.js';
-import {resources,districts,heroes,studies,gates,newRealm,decodeRealm,townLife,level,share,projectCost,
-  hire,research,status,stats,canPay,depart} from './realm.js';
+import {resources,districts,heroes,studies,gates,resumeTown,newRealm,decodeRealm,townLife,level,share,projectCost,
+  hire,research,status,stats,canPay,depart,isHero,descend,collectExpedition,retireExpedition} from './realm.js';
 
 const art={
   pause:'<path fill="#ffe4a2" d="M5 4h5v16H5zm9 0h5v16h-5z"/>',
@@ -32,7 +36,19 @@ const goods=(obj,cost=false)=>`<span class="goods">${resources.map(k=>`<span tit
 let warning='';
 const storage=settlementStorage(msg=>{ warning=msg;if($('#warning'))$('#warning').textContent=msg; },{key:'gameon:alderbrook:1',decode:decodeRealm,create:newRealm});
 const s=storage.state,r=s.realm,game=townLife(s);
-const save=()=>storage.transact(game.village.snapshot);
+let away=document.hidden;
+const save=()=>{
+  if(!away)checkpoint(r.clock,Date.now());
+  return storage.transact(game.village.snapshot);
+};
+function presence(hidden){
+  if(hidden===away)return;
+  if(hidden)checkpoint(r.clock,Date.now());
+  else resumeTown(s);
+  away=hidden;
+  save();
+}
+if(!away){resumeTown(s);save();}
 const world=$('#settlement-world'),loading=$('#loading');
 world.setAttribute('aria-label','Alderbrook. Drag to pan, tap a citizen to follow, or select a dungeon to choose explorers.');
 document.body.replaceChildren(world,loading);
@@ -53,9 +69,48 @@ document.body.insertAdjacentHTML('beforeend',`
 <dialog aria-labelledby="caption"><div id="title"><h1 id="caption"></h1><button data-act="close" aria-label="Close">×</button></div><div id="sheet"></div><div id="foot"></div></dialog>`);
 $('#warning').textContent=warning;
 const dialog=$('dialog'),sheet=$('#sheet');
-const view=await createSettlementView(world,s,game.village,{showPlayerAvatar:false,extension:frontier(s)});
+let dungeonArt;
+const view=await createSettlementView(world,s,game.village,{showPlayerAvatar:false,extension:frontier(s,data=>{dungeonArt=data;})});
 let sheetMarkup='',footMarkup='',report=null;
 let panel='',party=[],following='',speed=1,paused=false,news,gateIndex;
+let expeditionView, openingExpedition=false,finishingExpedition=false,townElements=[];
+function leaveExpedition(){
+  expeditionView?.destroy();
+  expeditionView=null;
+  document.body.classList.remove('expedition-active');
+  for(const node of townElements)node.inert=false;
+  townElements=[];
+  view.invalidate();
+  hud();
+  $('#dungeon').focus({preventScroll:true});
+}
+async function finishExpedition(collect){
+  if(finishingExpedition)return;
+  finishingExpedition=true;
+  try{
+    const result=await storage.transact(game.village.snapshot,()=>collect?collectExpedition(s):retireExpedition(s));
+    if(result){leaveExpedition();if(collect)open('journal');}
+  }finally{finishingExpedition=false;}
+}
+async function openExpedition(){
+  if(!r.trip?.dungeon||expeditionView||openingExpedition)return;
+  openingExpedition=true;
+  try {
+    const {mountDungeon}=await import('./dungeon-view.js');
+    if(!r.trip?.dungeon)return;
+    townElements=[...document.body.children];
+    expeditionView=mountDungeon({...dungeonArt,people:r.people,
+      onExit:()=>{leaveExpedition();save();},
+      onRetreat:()=>finishExpedition(false),
+      onNext:()=>{if(descend(s))save();},
+      onLoot:()=>finishExpedition(true)});
+    document.body.classList.add('expedition-active');
+    for(const node of townElements)node.inert=true;
+  } catch(error){
+    console.error(error);
+    $('#warning').textContent='Could not open the dungeon. Your party is saved; use Resume dungeon to retry.';
+  } finally { openingExpedition=false; }
+}
 function centre(x,z,span=18) {
   following='';
   view.stopFollowing(false);
@@ -64,7 +119,7 @@ function centre(x,z,span=18) {
 function watch(id) {
   dialog.close();
   const p=game.village.people.find(v=>v.id===id);
-  if(!p||status(s,id)) {
+  if(!p||r.people[id]?.sector==='watch'||status(s,id)) {
     const g=gates[r.trip?.index];
     if(status(s,id)==='Exploring')centre(g.x,g.z,13);
     else centre(-40,0,15);
@@ -87,15 +142,15 @@ const input=bindWorldInput(world,view,{
 });
 const amount=n=>n>0&&n<.01?'<0.01':Number(n.toFixed(2)).toLocaleString('en');
 function receipt({source,gross,spent,kept}) {
-  const label={work:'Last work payout',trade:'Last trade',dungeon:'Last expedition'}[source];
+  const label={work:'Last work payout',trade:'Last trade',dungeon:'Last expedition',idle:'While you were away'}[source];
   return `<div class="receipt"><strong>${label}</strong>`+
     resources.map(k=>`<span title="${k}">${icon(k)}<span class="sr">${k}</span></span>`).join('')+
     [['Income',gross],['To districts',spent],['Kept in town',kept]].map(([title,sum])=>
       `<span>${title}</span>`+resources.map(k=>`<span>${amount(sum[k])}</span>`).join('')).join('')+'</div>';
 }
 function districtRows() {
-  return `<p>Each payout funds districts with up to ${goods(contribution)}. Drag to split that cost. The rest stays in the treasury.</p>
-    <div id="payday"></div><small id="split"></small>`+
+  return `<p>Each payout funds districts with up to ${goods(contribution)}. Drag to split that cost. The rest stays in the treasury. Funded jobs attract volunteers; you don’t pick who switches.</p>
+    <small id="chapter"></small><div id="payday"></div><small id="split"></small>`+
     entries({watch:districts.watch,...districts},(id,d)=>`<div class="budget" data-id="${id}">
     <button data-act="visit" data-id="${id}" title="Visit ${d.name}">${icon(d.icon)}<span>${d.name}<small>${id==='education'?'Knowledge':d.short}</small></span></button>
     <div><label><input type="range" aria-label="${d.name} funding" min="0" max="100" value="${r.budgets[id].weight}"><output></output></label>
@@ -103,6 +158,7 @@ function districtRows() {
 }
 function refreshBudgets() {
   const active=Object.values(r.budgets).some(b=>b.weight);
+  $('#chapter').textContent=chapterHint(r.clock);
   $('#split').textContent=active?'Each district’s share of a full payout':'Funding paused · All income goes to the treasury';
   const summary=(r.payday?receipt(r.payday):'')+(r.windfall?receipt(r.windfall):'');
   if($('#payday').innerHTML!==summary)$('#payday').innerHTML=summary;
@@ -110,12 +166,13 @@ function refreshBudgets() {
     const id=row.dataset.id,b=r.budgets[id],cost=projectCost(s,id);
     const job=s.jobs.find(j=>j.pose.sector===id);
     const funded=Math.min(100,...resources.map(k=>Math.floor(100*b.stock[k]/cost[k])));
-    const text=job?constructionPhase(job).label+' · '+buildingName(job.pose)+' · '+time(job.duration-job.elapsed):
-      id==='watch'&&r.training?'Training · '+time(r.training.left):b.weight?funded+'% funded':'On hold';
+    const headcount=Object.values(r.people).filter(p=>p.sector===id&&(id!=='watch'||p.role==='Soldier')).length;
+    const text=job?constructionPhase(job).label+' · '+buildingName(job.pose)+' · ~'+time((job.duration-job.elapsed)/(job.cozyRate?game.buildingPace(id):1)):
+      id==='watch'&&r.training?'Fortifying · ~'+time(r.training.left/(r.training.cozyRate?game.buildingPace(id):1)):b.weight?funded+'% funded':'On hold';
     const fraction=share(s,id);
     const percent=amount(fraction*100)+'%';
     row.querySelector('output').textContent=percent;
-    row.querySelector('div > small').textContent='Lv '+level(s,id)+' · '+text;
+    row.querySelector('div > small').textContent='Lv '+level(s,id)+' · '+headcount+(id==='watch'?' soldiers':' residents')+' · '+text;
     const slider=row.querySelector('input');
     slider.style.setProperty('--weight',b.weight+'%');
     slider.setAttribute('aria-valuetext',percent+' of the district budget');
@@ -123,7 +180,7 @@ function refreshBudgets() {
   }
 }
 function cards(isHero) {
-  return (isHero?'':`<button class="link" data-act="visit" data-id="education">${icon('guide')} Visit Owlcrest · Knowledge district ›</button>`)+
+  return (isHero?'<p>Recruit a hero to discover dungeons. Each hero keeps their own gear.</p>':`<button class="link" data-act="visit" data-id="education">${icon('guide')} Visit Owlcrest · Knowledge district ›</button>`)+
     entries(isHero?heroes:studies,(id,item)=>{
       const done=isHero?r.people[id]:r.known.includes(id);
       const active=!isHero&&r.study?.id===id;
@@ -133,11 +190,11 @@ function cards(isHero) {
       return `<article><h2>${icon(isHero?'crown':'guide')}${item.name}</h2>
       <small>${isHero?item.role+' · Lv '+(done?.level??1)+' · Power '+statsNow.power+' · Guard '+statsNow.guard:item.duration+'s research'}</small>
       <p>${item.perk}</p><div class="buy">${goods(item.cost,!done&&!active)}
-      <button class="primary" data-act="${isHero?'hire':'study'}" data-id="${id}" ${disabled?'disabled':''}>${label}</button></div></article>`;
+      <button class="primary" data-act="${isHero?'hire':'study'}" data-id="${id}" ${disabled?'disabled':''}>${label}</button></div>${done&&isHero?heroGearMarkup(id,done,!!status(s,id)):''}</article>`;
     });
 }
 function people(select) {
-  return (select?`<p>Rich in ${gates[gateIndex].bonus}. Choose up to three explorers. They leave their jobs and town defense until they return. More experience brings more loot.</p>`:'')+
+  return (select?`<p>${gates[gateIndex].theme} · Rich in ${gates[gateIndex].bonus}. Choose one hero to lead and up to two townsfolk to follow. The party is away from town duties until it returns.</p>`:'')+
     entries(Object.fromEntries(Object.entries(r.people).sort(([a],[b])=>Number(!!heroes[b])-Number(!!heroes[a]))),(id,p)=>{
       const busy=status(s,id),selected=party.includes(id);
       const worker=game.village.people.find(w=>w.id===id);
@@ -169,7 +226,8 @@ function renderPanel() {
   if(panel==='districts')refreshBudgets();
   if(panel==='party') {
     const ready=r.gate?.index===gateIndex;
-    const footer=ready?`<button class="primary" data-act="send" ${party.length?'':'disabled'}>Explore · ${party.length}/3 · ${party.includes('rune')?35:50}s</button>`:'The gate has closed.';
+    const leader=party.find(isHero);
+    const footer=ready?`<button class="primary" data-act="send" ${leader?'':'disabled'}>${leader?'Enter dungeon · '+party.length+'/3':'Select a hero to lead'}</button>`:'The gate has closed.';
     if(footer!==footMarkup) {footMarkup=footer;$('#foot').innerHTML=footer;}
   }
 }
@@ -207,14 +265,19 @@ document.body.addEventListener('click',e=>{
     case 'news':if(following){following='';view.stopFollowing(true);}else centre(...news.location);break;
     case 'hire':if(hire(s,id))save();break;
     case 'study':if(research(s,id))save();break;
+    case 'gear':if(handleGearAction(s,btn))save();break;
     case 'pick':
       if(party.includes(id))party=party.filter(v=>v!==id);
-      else if(party.length<3&&!status(s,id))party.push(id);
+      else if(!status(s,id)){
+        if(isHero(id))party=[id,...party.filter(v=>!isHero(v)).slice(0,2)];
+        else if(party.filter(v=>!isHero(v)).length<2)party.push(id);
+      }
       break;
     case 'send':
-      if(r.gate?.index===gateIndex&&depart(s,party)){dialog.close();save();}
+      if(r.gate?.index===gateIndex&&depart(s,party)){dialog.close();save();void openExpedition();}
       break;
     case 'gate':{
+      if(r.trip?.dungeon){void openExpedition();break;}
       const g=gates[(r.gate??r.trip)?.index];
       if(g)centre(g.x,g.z,14);
       if(r.gate)open('party');
@@ -262,7 +325,7 @@ function hud() {
   if(r.gathering)visitor.innerHTML=icon('leaf')+(r.gathering.kind==='market'?'Market break':'Opening day');
   if(r.visitor)visitor.innerHTML=icon('leaf')+'Watch '+visitors[r.visitor.kind].name;
   dungeon.hidden=!r.gate&&!r.trip;
-  dungeon.innerHTML=icon('spark')+(r.gate?'Dungeon · '+time(r.gate.until-s.time):r.trip?'Exploring · '+time(r.trip.end-s.time):'');
+  dungeon.innerHTML=icon('spark')+(r.gate?'Dungeon · '+time(r.gate.until-s.time):r.trip?.dungeon?'Resume dungeon · Floor '+r.trip.dungeon.floor:r.trip?'Exploring · '+time(r.trip.end-s.time):'');
   news=r.log[0];
   const p=r.people[following];
   const worker=following&&game.village.people.find(w=>w.id===following);
@@ -275,23 +338,32 @@ function hud() {
 }
 let last=performance.now(),nextSave=last,nextHud=0;
 function frame(now) {
-  const delta=document.hidden||paused?0:Math.min(1,Math.max(0,(now-last)/1000))*speed;
+  const overlay=expeditionView,run=r.trip?.dungeon;
+  const raw=document.hidden||(overlay?overlay.paused:paused)?0:Math.min(1,Math.max(0,(now-last)/1000));
+  const multiplier=overlay?1:speed,delta=raw*multiplier;
   last=now;
   for(let left=delta;left>0;left-=.2) {
-    for(const job of game.step(Math.min(left,.2)))view.reveal(job.pose);
+    const dt=Math.min(left,.2);
+    for(const job of game.step(dt,dt/multiplier))view.reveal(job.pose);
   }
-  input.flush();
-  view.render(delta,input.active(),Math.min(.25,delta));
-  const pin=$('#portal'),g=gates[r.gate?.index];
-  const spot=g&&view.project(g.x,g.z,4);
-  pin.hidden=!spot?.visible;
-  if(spot)pin.style.transform=`translate(${spot.x}px,${spot.y}px) translate(-50%,-100%)`;
+  if(overlay&&run){
+    if(raw&&!finishingExpedition){const vector=overlay.input();for(let tail=raw;tail>.0001;tail-=.05)stepDungeon(run,Math.min(tail,.05),vector);}
+    overlay.render(run,Math.min(.08,raw));
+  }else{
+    input.flush();
+    view.render(delta,input.active(),Math.min(.25,delta));
+    const pin=$('#portal'),g=gates[r.gate?.index];
+    const spot=g&&view.project(g.x,g.z,4);
+    pin.hidden=!spot?.visible;
+    if(spot)pin.style.transform=`translate(${spot.x}px,${spot.y}px) translate(-50%,-100%)`;
+  }
   if(now>=nextHud){hud();nextHud=now+550;}
   if(now>=nextSave){save();nextSave=now+3500;}
   requestAnimationFrame(frame);
 }
-document.addEventListener('visibilitychange',()=>{last=performance.now();if(document.hidden)save();});
-window.addEventListener('pagehide',save);
+document.addEventListener('visibilitychange',()=>{last=performance.now();presence(document.hidden);});
+window.addEventListener('pagehide',()=>presence(true));
+window.addEventListener('pageshow',()=>{last=performance.now();presence(document.hidden);});
 centre(0,0,31);
 loading.hidden=true;
 hud();

@@ -1,3 +1,4 @@
+import {rebuildStructure} from './construction-view.js';
 import {createOpeningView} from './opening-view.js';
 import {createVisitorView} from './visitor-view.js';
 import * as THREE from 'three';
@@ -6,14 +7,14 @@ import {gates} from './realm.js';
 import {createBattleView} from './battle-view.js';
 
 const files=import.meta.glob([
-  '../assets/forest/{warden,sentry}.glb',
+  '../assets/forest/{warden,sentry,cache}.glb',
   '../assets/westwatch/*.glb',
   '../assets/visitors/*.glb',
   '../assets/medieval/{Stable,SmallSquareTower,PointyTower}.glb',
   '../assets/lantern-hollow/*.glb',
   '../assets/professions/*.glb',
 ],{eager:true,query:'?url',import:'default'});
-export function frontier(s) {
+export function frontier(s,onReady) {
   const r=s.realm;
   // Reuse each resident's own rig and clothing for both sides of the journey.
   function traveller(id) {
@@ -21,6 +22,7 @@ export function frontier(s) {
     if(index<0)return null;
     const gate=gates[trip.index];
     const leaving=s.time-trip.start<5;
+    if(trip.dungeon&&!leaving)return null;
     const time=leaving?s.time-trip.start:trip.end-s.time;
     if(time>5)return null;
     const lane=index-(trip.ids.length-1)/2;
@@ -31,7 +33,7 @@ export function frontier(s) {
   const clear=({x,z,size})=>(Math.abs(x+39)<8 && Math.abs(z)<7) ||
     gates.some(g=>Math.hypot(g.x-x,g.z-z)<6.4 ||
       (size>3 && z>g.z && z<g.z+12 && Math.abs(g.x-x)<4.8));
-  async function create({scene,assets,loader,walkingHeight}) {
+  async function create({scene,assets,loader,walkingHeight,renderer}) {
     await Promise.all(Object.entries(files).map(async ([path,url])=>{
       const name=path.split('/').pop().slice(0,-4);
       const prefix=path.includes('professions')?'hat-':path.includes('visitors')?'visitor-':'';
@@ -46,6 +48,14 @@ export function frontier(s) {
     place('SmallSquareTower',5,-39,-3.9);
     place('trail-marker',2,-34,-1.65);
     const watch=[place('Stable',4.3,-34.6,-4.4),place('PointyTower',5.8,-43.6,-4.3)];
+    // The first two fortifications use the actual upcoming building sites.
+    const works=watch.map((object,i)=>{
+      const structure=rebuildStructure(i===0?3.6:3.8,i===0?3.15:3.4,'forest');
+      structure.root.position.copy(object.position);
+      structure.root.visible=false;
+      scene.add(structure.root);
+      return structure;
+    });
     const trophies=['sky-prism','glowcap-lantern','star-vault'].map((name,i)=>place(name,1.4,-40.6+i*1.6,-1.8));
     const portal=place('moon-gate',5,0,0);
     const glowcaps=place('glowcaps',1.6,0,0);
@@ -56,9 +66,15 @@ export function frontier(s) {
     const battle=createBattleView(scene,assets,walkingHeight,traveller,reduced);
     const visitor=createVisitorView(scene,assets,walkingHeight,reduced);
     const opening=createOpeningView(scene,walkingHeight);
+    onReady?.({assets,renderer});
     return ()=>{
       const t=s.time;
-      watch.forEach((obj,i)=>{obj.visible=r.watch>=i+2;});
+      watch.forEach((obj,i)=>{
+        obj.visible=r.watch>=i+2;
+        const active=r.watch===i+1&&r.training;
+        works[i].root.visible=!!active;
+        if(active)works[i].frame.visible=active.left/active.duration<.65;
+      });
       trophies.forEach((obj,i)=>{obj.visible=!!r.relics[gates[i].relic];});
       const gate=gates[(r.gate??r.trip)?.index];
       portal.visible=glowcaps.visible=aura.visible=!!gate;
@@ -75,5 +91,5 @@ export function frontier(s) {
       battle(s);
     };
   }
-  return {create,clear,traveller};
+  return {create,clear,traveller:id=>r.people[id]?.sector==='watch'?null:traveller(id)};
 }
