@@ -1,3 +1,6 @@
+import {chapters,newClock,restoreClock,checkpoint,idleRate} from './realm-idle.js';
+import {createDungeon,advanceDungeon,claimDungeon,validateDungeon} from './dungeon.js';
+import {ensureHeroGear,validateHeroGear,gearStats,rollGear,awardGear,gearItems} from './hero-gear.js';
 import {pace,waitFor} from './realm-pacing.js';
 import {gather,validGathering} from './gatherings.js';
 import {appearance,districtWardrobes} from './workwear.js';
@@ -18,7 +21,7 @@ const keys = Object.keys(districts);
 export const heroes = {
   vale:{name:'Vale',role:'Trail scout',model:'hero',power:4,guard:2,perk:'Brings back 50% more dungeon loot',cost:goods(450,780,265)},
   orla:{name:'Orla',role:'Warden',model:'guardian',power:6,guard:6,perk:'Halves the risk of casualties on patrol',cost:goods(620,1070,380)},
-  rune:{name:'Rune',role:'Star mage',model:'keeper',power:8,guard:3,perk:'Shortens expeditions by 15 seconds',cost:goods(760,1320,470)},
+  rune:{name:'Rune',role:'Star mage',model:'keeper',power:8,guard:3,perk:'High base power in dungeon encounters',cost:goods(760,1320,470)},
 };
 export const studies = {
   forestry:{name:'Woodland lore',perk:'30% more lumber and stone',cost:goods(290,460,195),duration:45},
@@ -27,9 +30,9 @@ export const studies = {
   markets:{name:'Caravan routes',perk:'40% more gold from daily work',cost:goods(660,950,425),duration:105},
 };
 export const gates = [
-  {name:'Moonlit Hollow',x:0,z:-51,bonus:'stone',relic:'Sky prism'},
-  {name:'Glowcap Grotto',x:0,z:50,bonus:'lumber',relic:'Glowcap lantern'},
-  {name:'Starfall Vault',x:57,z:0,bonus:'gold',relic:'Star vault'},
+  {name:'Moonlit Hollow',theme:'Crystal cave',x:0,z:-51,bonus:'stone',relic:'Sky prism'},
+  {name:'Glowcap Grotto',theme:'Deep forest',x:0,z:50,bonus:'lumber',relic:'Glowcap lantern'},
+  {name:'Starfall Vault',theme:'Seaside ruins',x:57,z:0,bonus:'gold',relic:'Star vault'},
 ];
 const roles = {chop:'Lumberjack',mine:'Miner',farm:'Farmer',home:'Housekeeper',play:'Entertainer',
   study:'Teacher',trade:'Merchant',tend:'Gardener',builder:'Builder',healer:'Healer',story:'Storyteller',joiner:'Carpenter'};
@@ -56,7 +59,7 @@ export function newRealm(rng=Math.random) {
   const s=newSettlement();
   Object.assign(s,goods(80,100,55));
   s.ownedPlots.push('bridgewood');
-  s.realm={version:1,serial:0,people:{},log:[],fallen:[],relics:{},known:[],study:null,
+  s.realm={version:1,clock:newClock(),serial:0,people:{},log:[],fallen:[],relics:{},known:[],study:null,
     budgets:Object.fromEntries(keys.map(id=>[id,{weight:id==='industry'?30:id==='watch'?20:10,stock:goods(0,0,0)}])),
     watch:1,training:null,gate:null,raid:null,trip:null,pacing:1,buildQuietUntil:0,
     nextGate:waitFor(pace.firstGate,pace.firstGateJitter,rng),nextRaid:waitFor(pace.firstRaid,pace.firstRaidJitter,rng),
@@ -83,7 +86,7 @@ export function decodeRealm(raw) {
   const present=id=>typeof id==='string' && Object.hasOwn(r.people,id);
   const validBudget=b=>validGoods(b?.stock)&&validNumber(b.weight)&&b.weight<=100;
   if (r?.version!==1 || !validGoods(s) || !r.budgets || Object.keys(r.budgets).length!==keys.length || !keys.every(k=>validBudget(r.budgets[k]))
-      || !validReceipt(r.payday,['work']) || !validReceipt(r.windfall,['trade','dungeon'])
+      || !validReceipt(r.payday,['work','idle']) || !validReceipt(r.windfall,['trade','dungeon','idle'])
       || ![r.serial,r.nextArrival,r.nextBuild,r.nextIncome,r.nextGate,r.nextRaid].every(validNumber)
       || !validLevel(r.watch) || !Number.isSafeInteger(r.serial)
       || ![r.log,r.fallen,r.known].every(Array.isArray) || !r.known.every(k=>Object.hasOwn(studies,k))
@@ -97,6 +100,15 @@ export function decodeRealm(raw) {
         || !r.trip.ids.every(present)))
       || (r.raid && (!validNumber(r.raid.start)||!validLevel(r.raid.count)||r.raid.count>7||!Array.isArray(r.raid.ids)
         || (!r.raid.resolved && !r.raid.ids.every(id=>present(id)&&!r.trip?.ids.includes(id)))))) throw Error('Invalid town save');
+  if(r.trip?.dungeon&&(!validateDungeon(r.trip.dungeon)||r.trip.dungeon.index!==r.trip.index||
+      r.trip.dungeon.party.length!==r.trip.ids.length||
+      r.trip.dungeon.party.some(p=>!r.trip.ids.includes(p.id)||p.hero!==isHero(p.id))))throw Error('Invalid dungeon checkpoint');
+  for(const id of Object.keys(heroes)){
+    if(!r.people[id])continue;
+    if(!validateHeroGear(r.people[id]))throw Error('Invalid hero gear');
+    ensureHeroGear(r.people[id]);
+  }
+  if(!hasRecruitedHero(r)&&r.gate)r.gate=null;
   // Let existing jobs/encounters finish; only retime future triggers once.
   if(r.pacing==null){
     r.pacing=1;
@@ -106,6 +118,7 @@ export function decodeRealm(raw) {
     if(!r.gate&&!r.trip)r.nextGate=Math.max(r.nextGate,s.time+pace.gateQuiet);
     if(!r.raid)r.nextRaid=Math.max(r.nextRaid,s.time+pace.raidQuiet);
   }
+  restoreClock(s);
   r.buildQuietUntil??=0;
   if(r.pacing!==1||!validNumber(r.buildQuietUntil))throw Error('Invalid town pacing');
   for(const p of Object.values(r.people)){
@@ -132,10 +145,14 @@ function pay(stock,cost) {
   for (const k of resources) stock[k]-=cost[k];
   return true;
 }
+export const isHero=id=>Object.hasOwn(heroes,id);
+const hasRecruitedHero=r=>Object.keys(heroes).some(id=>Object.hasOwn(r.people,id));
 export function hire(s,id) {
   if (!Object.hasOwn(heroes,id) || s.realm.people[id] || !pay(s,heroes[id].cost)) return false;
-  const h=heroes[id];
+  const h=heroes[id],first=!hasRecruitedHero(s.realm);
   s.realm.people[id]=resident(h.name,h.role,'watch');
+  ensureHeroGear(s.realm.people[id]);
+  if(first)s.realm.nextGate=Math.max(s.realm.nextGate,s.time+32);
   record(s,'Hero recruited',h.name+' joined Westwatch as a '+h.role.toLowerCase()+'.',districts.watch.badge);
   return true;
 }
@@ -155,7 +172,9 @@ export function status(s,id) {
 }
 export function stats(s,id) {
   const p=s.realm.people[id], h=heroes[id];
-  return {power:(h?.power??(p.sector==='watch'?3:1))+p.level-1,guard:(h?.guard??2)+Math.floor((p.level-1)/2)};
+  const gear=h?gearStats(p):null;
+  return {power:(h?.power??(p.sector==='watch'?3:1))+p.level-1+(gear?.power??0),
+    guard:(h?.guard??2)+Math.floor((p.level-1)/2)+(gear?.guard??0)};
 }
 function learn(p,xp) {
   p.xp+=xp;
@@ -164,17 +183,51 @@ function learn(p,xp) {
     p.level++;
   }
 }
-export function depart(s,ids) {
+export function depart(s,ids,rng=Math.random) {
   const r=s.realm;
-  if (!r.gate || r.trip || !ids.length || ids.length>3 || new Set(ids).size!==ids.length ||
+  if (!r.gate || r.gate.until<=s.time || r.trip || !Array.isArray(ids) || !ids.length ||
+      ids.length>3 || new Set(ids).size!==ids.length || ids.filter(isHero).length!==1 ||
       ids.some(id=>!Object.hasOwn(r.people,id)||status(s,id))) return false;
-  r.trip={index:r.gate.index,ids:[...ids],start:s.time,end:s.time+50-(ids.includes('rune')?15:0)};
-  const g=gates[r.gate.index];
+  const index=r.gate.index;
+  const party=ids.map(id=>{
+    const p=r.people[id],hero=isHero(id);
+    return {id,name:p.name,hero,level:p.level,...stats(s,id),...(hero?{gear:gearStats(p)}:{})};
+  });
+  const dungeon=createDungeon({index,party,seed:Math.floor(rng()*2**32)});
+  if(!dungeon)return false;
+  r.trip={index,ids:[...ids],start:s.time,end:s.time,dungeon};
+  const g=gates[index];
   record(s,g.name,ids.map(id=>r.people[id].name).join(', ')+' set out to explore.',[g.x,g.z]);
   r.gate=null;
   return true;
 }
-function returnParty(s,rng) {
+
+export function descend(s) {
+  return !!s.realm.trip?.dungeon && advanceDungeon(s.realm.trip.dungeon);
+}
+
+export function collectExpedition(s,rng=Math.random) {
+  const run=s.realm.trip?.dungeon;
+  if(!run)return false;
+  const chest=claimDungeon(run);
+  if(!chest)return false;
+  const leader=run.party[0].id;
+  const item=rollGear(chest.seed,chest.theme);
+  const earned=item&&awardGear(s.realm.people[leader],item)?item:null;
+  returnParty(s,rng,earned,leader);
+  return true;
+}
+
+export function retireExpedition(s,rng=Math.random) {
+  const r=s.realm,run=r.trip?.dungeon;
+  if(!run)return false;
+  r.trip=null;
+  r.nextGate=s.time+waitFor(pace.gateQuiet,pace.gateJitter,rng);
+  record(s,'Back to town',run.party[0].name+' brought the party home without opening the treasure chest.',districts.watch.badge);
+  return true;
+}
+
+function returnParty(s,rng,earned=null,leader=null) {
   const r=s.realm,{ids,index}=r.trip, g=gates[index];
   const bonus=ids.reduce((n,id)=>n+r.people[id].level,0);
   const loot=goods();
@@ -189,6 +242,7 @@ function returnParty(s,rng) {
     gains.push(g.relic);
     r.relics[g.relic]=(r.relics[g.relic]??0)+1;
   }
+  if(earned)gains.push((gearItems[earned]?.name??'rare gear')+' for '+r.people[leader].name+' (in their inventory)');
   for (const id of ids) learn(r.people[id],48);
   r.trip=null;
   r.nextGate=s.time+waitFor(pace.gateQuiet,pace.gateJitter,rng);
@@ -234,12 +288,13 @@ function outcome(s,rng) {
 }
 function events(s,rng) {
   const r=s.realm;
-  if(r.trip && s.time>=r.trip.end) returnParty(s,rng);
+  if(r.trip && !r.trip.dungeon && s.time>=r.trip.end) returnParty(s,rng);
+  if(r.gate&&!hasRecruitedHero(r))r.gate=null;
   if(r.gate && s.time>=r.gate.until) {
     r.gate=null;
     r.nextGate=s.time+waitFor(pace.gateQuiet,pace.gateJitter,rng);
   }
-  if(!r.gate&&!r.trip&&s.time>=r.nextGate&&!r.raid) {
+  if(!r.gate&&!r.trip&&s.time>=r.nextGate&&!r.raid&&hasRecruitedHero(r)) {
     const g=pick(gates,rng);
     r.gate={index:gates.indexOf(g),until:s.time+110};
     record(s,'Dungeon discovered',g.name+' opened at the edge of town.',[g.x,g.z]);
@@ -266,12 +321,12 @@ export function projectCost(s,id) {
   const n=level(s,id);
   return goods(5+n*2,3+n,3+n);
 }
-function income(s) {
+function income(s,idleSeconds=0) {
   const r=s.realm;
   const production=goods(1,1,1);
   for (const [id,p] of Object.entries(r.people)) {
     if (status(s,id)) continue;
-    learn(p,1);
+    if(!idleSeconds)learn(p,1);
     if(p.sector==='watch') continue;
     const k=p.role==='Lumberjack'?'lumber':p.role==='Miner'?'stone':
       ({industry:'stone',residential:'lumber',environment:'lumber',agriculture:'lumber',healthcare:'stone'})[p.sector]??'gold';
@@ -282,14 +337,25 @@ function income(s) {
     production.stone*=1.3;
   }
   if(r.known.includes('markets')) production.gold*=1.4;
-  receive(s,'work',production);
+  if(!idleSeconds)return receive(s,'work',production);
+  const payouts=idleSeconds*idleRate/pace.workPayout;
+  for(const k of resources)production[k]*=payouts;
+  return receive(s,'idle',production,payouts);
+}
+export function resumeTown(s,now=Date.now()){
+  const seconds=checkpoint(s.realm.clock,now,true);
+  if(!seconds)return null;
+  const receipt=income(s,seconds);
+  if(seconds>=60)record(s,'Welcome back',Math.floor(seconds/60)+' min away at 15%: '+
+    resources.map(k=>Math.floor(receipt.gross[k])+' '+k).join(', ')+'. District shares included.',[0,0]);
+  return receipt;
 }
 
 // Only reuse a plot after the normal placement search, including reserves, fails.
 // Leave the original in place unless a legal replacement has been found.
 export function planSite(s,id,rng=Math.random,people=[]) {
   const conversion=nextConversion(s,id);
-  if(conversion) {
+  if(conversion&&s.realm.clock.active>=chapters[conversion[1]]) {
     const [p,era]=conversion;
     return {pose:{...p,era,level:p.level+1},upgrade:true};
   }
@@ -432,7 +498,8 @@ export function townLife(s,rng=Math.random) {
     record(s,districts[id].name,message+'.',[pose.x,pose.z]);
   }
 
-  function step(dt) {
+  function step(dt,activeSeconds=dt) {
+    r.clock.active+=Math.max(0,Math.min(1,dt,activeSeconds));
     for(const d of Object.values(s.districts)) d.activity=100;
     for(const p of village.people) {
       p.away=!r.people[p.id]||r.people[p.id].sector==='watch'||!!status(s,p.id);
@@ -467,7 +534,8 @@ export function townLife(s,rng=Math.random) {
       income(s);
     }
     if(s.time>=r.nextBuild) {
-      r.nextBuild=s.time+waitFor(pace.buildReview,pace.buildJitter,rng);
+      const review=Math.min(210,Math.max(0,(r.clock.active-900)/20));
+      r.nextBuild=s.time+review+waitFor(pace.buildReview,pace.buildJitter,rng);
       const crew=village.people.filter(p=>p.role==='builder'&&!p.away);
       if(s.time>=r.buildQuietUntil) build(s.jobs.length<Math.min(2,crew.length));
     }

@@ -1,0 +1,18 @@
+.expedition-play{position:fixed;inset:0;z-index:1000;touch-action:none;user-select:none;isolation:isolate;color:#fff5d5;font:var(--round);background:radial-gradient(ellipse at 50% 49%,transparent 55%,#08122c60)}
+.expedition-play canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.raid-top{position:absolute;inset:max(env(safe-area-inset-top),12px) max(env(safe-area-inset-right),14px) auto max(env(safe-area-inset-left),14px);display:grid;grid-template-columns:1fr auto 1fr;align-items:start;pointer-events:none}
+.raid-top .plate{padding:8px 14px;text-align:center;background:linear-gradient(#33445b,#1e263b);border-color:#ebca84}
+.raid-top button.plate{justify-self:start;width:46px;height:46px;padding:0;font-size:21px;pointer-events:auto}
+.raid-top b{display:block;color:#ffda7a;font:600 13px Fredoka,sans-serif;margin-top:2px}
+.raid-top [data-foes]{justify-self:end;color:#fff0c3;font-size:15px;padding:10px}
+.raid-stick{position:absolute;top:75%;left:19%;transform:translate(-50%,-50%);width:99px;height:99px;border:3px solid #fff6e4a8;border-radius:50%;box-shadow:0 2px 4px #1e204376,inset 0 0 12px #191d4f7a;background:#1f274a48;pointer-events:none;display:grid;place-items:center;opacity:.72}
+.raid-stick.dragging{opacity:1}
+.raid-stick i{display:block;width:45px;height:45px;border:2px solid #fffbe9ab;background:linear-gradient(#fff6dedd,#d3c7b6cc);box-shadow:0 4px 0 #2e2d4c45;border-radius:50%}
+.raid-prompt,.raid-curtain .plate{display:grid;justify-items:center;gap:14px;padding:14px 16px;text-align:center}
+.raid-prompt{pointer-events:none;background:#192237d6;position:absolute;bottom:max(env(safe-area-inset-bottom),22px);left:50%;transform:translateX(-50%);width:max-content;max-width:94%;border-radius:26px;font-size:15px}
+.raid-curtain{position:absolute;inset:0;display:grid;place-items:center;background:#0d122da3}
+.raid-curtain .plate{padding:24px;font-size:22px;max-width:min(300px,92%)}
+.raid-curtain p{font-size:16px;margin:0}
+.raid-prompt button,.raid-curtain button{background:linear-gradient(#fff1b5,#ffc564);color:#512d24;min-height:46px;min-width:180px;padding:8px 17px;border-radius:16px;box-shadow:0 4px 0 #975830;pointer-events:auto}
+.raid-curtain button:last-child{background:transparent;color:#ffd7bf;box-shadow:none;font-size:15px}
+.raid-pause{display:block;width:15px;height:18px;border:solid #ffeca9;border-width:0 5px;pointer-events:none}

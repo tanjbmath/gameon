@@ -141,3 +141,6 @@ article p{font-size:14px;margin:5px 0 9px}
 }
 .person .doing{color:#35745a;line-height:1.22;margin-top:2px}
 #news>strong{white-space:nowrap}
+
+/* The expedition reuses the town canvas but owns the foreground controls. */
+body.expedition-active>:is(header,aside,#alerts,#bottom,#pins,#warning){visibility:hidden}

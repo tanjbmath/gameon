@@ -1,0 +1,232 @@
+// Coordinates are in world units, X right and Z down. This clock is driven only
+// by the active playfield, never by the town's fast-forward or offline ticks.
+const themes = ['cave', 'forest', 'beach'];
+const attacks = ['slash','nova','vine','tide','slam','bolt'];
+const distance = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
+const clamp = (n,b) => Math.max(-b,Math.min(n,b));
+const positive = n => Number.isFinite(n) && n>0;
+const nonnegative = n => Number.isFinite(n) && n>=0;
+
+function chamber(index,floor,seed) {
+  // Keep a clear central route and leave both flanks open for kiting.
+  const layouts = [
+    [[-4,4,.98],[4,-2,1.32],[-5,-6,.95]],
+    [[-4,-2,.96],[4,4,.83],[5,-5,.87],[-6,4,.87]],
+    [[-5,3,1.28],[5,1,1.08],[-4,-5,1.14]],
+  ];
+  const sign = (seed+floor)%2 ? 1 : -1;
+  const obstacles = layouts[index].map(([x,z,r]) =>
+    ({x:sign*x,z:z+(floor-2)*.45,r,kind:['rock','tree','coral'][index]}));
+  return {width:16,depth:20,obstacles,exit:{x:0,z:-8},chest:{x:0,z:-5}};
+}
+
+function encounter(index,floor) {
+  const groups = [
+    [['mote',-2,1],['mote',2,-1],['brute',0,-6]],
+    [['swarm',-2,2],['swarm',2,2],['swarm',-1,0],['swarm',1,0],
+      ['swarm',-2,-4],['swarm',2,-4],['swarm',-1,-6],['swarm',1,-6]],
+    [['mote',-2,0],['mote',2,0],['boss',0,-6]],
+  ];
+  const species = {
+    mote:['Wisp',14,4,.45], brute:['Keeper',25,6,.65], swarm:['Spark',7,3,.32],
+    boss:[['Echo Monarch','Briar Crown','Reef Titan'][index],88,10,.94],
+  };
+  return groups[floor-1].map(([kind,x,z],i)=>{
+    const [name,health,power,r] = species[kind];
+    const hp = Math.ceil(health*(1+index*.2));
+    return {id:'foe-'+floor+'-'+i,kind,name,x,z,r,boss:kind==='boss',hp,maxHp:hp,
+      power:power+index,guard:0,facing:0,attack:0,hit:0,cooldown:0,awake:false};
+  });
+}
+
+function beginFloor(d) {
+  d.map=chamber(d.index,d.floor,d.seed);
+  d.enemies=encounter(d.index,d.floor);
+  d.phase='fight';
+  d.effects=[];
+  d.party.forEach((p,i)=>{
+    p.x=[0,-1.25,1.25][i];
+    p.z=i ? 8 : 7;
+    p.facing=Math.PI;
+    p.cooldown=p.attack=p.hit=0;
+    if (p.hp>0) p.hp=Math.min(p.maxHp,p.hp+Math.ceil(p.maxHp*.25));
+  });
+  return d;
+}
+
+function validParty(party) {
+  return Array.isArray(party) && party.length>=1 && party.length<=3 &&
+    party.every(p=>p && typeof p.id==='string' && p.id && typeof p.name==='string' &&
+      positive(p.power) && nonnegative(p.guard) && positive(p.level??1)) &&
+    party.filter(p=>p.hero).length===1 && new Set(party.map(p=>p.id)).size===party.length;
+}
+
+// Power/guard already include equipment. Snapshot gear so changing inventory
+// back home cannot reroll or alter a suspended encounter.
+export function createDungeon({index,party,seed}={}) {
+  if (!Number.isInteger(index) || !themes[index] || !validParty(party) ||
+      !Number.isInteger(seed) || seed<0 || seed>0xffffffff) return null;
+  const units=[...party].sort((a,b)=>Number(!!b.hero)-Number(!!a.hero)).map(p=>{
+    const hero=!!p.hero, level=p.level??1;
+    const hp=(hero?68:32)+4*p.guard+2*level;
+    return {id:p.id,name:p.name,hero,level,power:p.power,guard:p.guard,
+      gear:{...p.gear},weapon:p.gear?.weapon??'',r:hero ? .48 : .39,hp,maxHp:hp};
+  });
+  return beginFloor({index,seed,party:units,theme:themes[index],floor:1,time:0});
+}
+
+function move(d,p,dx,dz,step,steer=false) {
+  if (!dx && !dz) return;
+  const scale=step/Math.max(1,Math.hypot(dx,dz));
+  let x=p.x+dx*scale,z=p.z+dz*scale;
+  for (const rock of d.map.obstacles) {
+    const radius=rock.r+p.r, rx=x-rock.x, rz=z-rock.z;
+    const length=Math.hypot(rx,rz);
+    if (length>=radius) continue;
+    // Project onto the obstacle rim. AI also takes a tangent step to
+    // avoid getting stuck if its destination is directly behind the rock.
+    const side=steer ? Math.sign(rx*dz-rz*dx)||1 : 0;
+    x=rock.x+(rx*radius-rz*side*step)/length;
+    z=rock.z+(rz*radius+rx*side*step)/length;
+  }
+  p.x=clamp(x,d.map.width/2-p.r);
+  p.z=clamp(z,d.map.depth/2-p.r);
+  p.facing=Math.atan2(dx,dz);
+}
+
+function nearest(p,units) {
+  let closest=null;
+  for (const u of units) if (u.hp>0 && (!closest || distance(p,u)<distance(p,closest))) closest=u;
+  return closest;
+}
+
+function strike(d,p,target,enemy) {
+  p.attack=.29;
+  p.facing=Math.atan2(target.x-p.x,target.z-p.z);
+  p.cooldown=enemy ? (p.boss?1.45:1.18) : (p.hero ? .72 : 1.05);
+  const kind=enemy?'slam':p.hero?(p.gear.attack||'slash'):'bolt';
+  const damage=enemy?p.power:p.power+(p.hero?4:2);
+  function hit(unit,amount) {
+    unit.hit=.16;
+    const dealt=Math.min(unit.hp,Math.max(1,amount-Math.floor(unit.guard/2)));
+    unit.hp-=dealt;
+    d.effects.push({kind,fromX:p.x,fromZ:p.z,x:unit.x,z:unit.z,age:0,duration:.34,enemy});
+    return dealt;
+  }
+  const dealt=hit(target,damage);
+  if (p.boss) {
+    for (const u of d.party) if (u!==target && u.hp>0 && distance(u,p)<2.7) hit(u,Math.ceil(damage*.6));
+  }
+  if (!p.hero) return;
+  const effect=p.gear.effect;
+  if (effect==='drain') p.hp=Math.min(p.maxHp,p.hp+Math.ceil(dealt*.25));
+  if (effect!=='splash' && effect!=='pierce') return;
+  for (const u of d.enemies) {
+    if (u===target || !u.hp) continue;
+    if (effect==='splash') {
+      if (distance(target,u)<=2.6) hit(u,Math.ceil(damage*.6));
+    } else {
+      const x=u.x-p.x,z=u.z-p.z,s=Math.sin(p.facing),c=Math.cos(p.facing);
+      const forward=x*s+z*c;
+      if (forward>0 && forward<=7 && Math.abs(x*c-z*s)<u.r+.4) hit(u,damage);
+    }
+  }
+}
+
+function tick(d,dt,x,z) {
+  d.time+=dt;
+  d.effects=d.effects.filter(e=>(e.age+=dt)<e.duration);
+  for (const p of [...d.party,...d.enemies]) {
+    p.hit=Math.max(0,p.hit-dt);
+    p.attack=Math.max(0,p.attack-dt);
+    p.cooldown=Math.max(0,p.cooldown-dt);
+  }
+  const hero=d.party[0];
+  move(d,hero,x,z,dt*4.2);
+  for (const [i,p] of d.party.entries()) {
+    if (!p.hp) continue;
+    if (i) {
+      const offset=i===1?-1.25:1.25;
+      const dx=hero.x+offset-p.x, dz=hero.z+.95-p.z;
+      if (Math.hypot(dx,dz)>.1) move(d,p,dx,dz,dt*5.8,true);
+    }
+    const target=nearest(p,d.enemies);
+    if (!target) break;
+    if (!p.cooldown && distance(p,target)<=(i?4.2:4.7)+target.r) strike(d,p,target,false);
+  }
+  if (!d.enemies.some(e=>e.hp>0)) {
+    d.phase=d.floor===3?'chest':'exit';
+    return;
+  }
+  for (const e of d.enemies) {
+    if (!e.hp) continue;
+    const target=nearest(e,d.party);
+    const gap=distance(e,target);
+    if (gap<5.8 || e.hp<e.maxHp) e.awake=true;
+    if (!e.awake) continue;
+    if (gap>target.r+e.r+(e.boss ? .85 : .32)) {
+      move(d,e,target.x-e.x,target.z-e.z,dt*(e.kind==='swarm'?2.6:e.boss?2.1:1.7),true);
+    } else if (!e.cooldown) {
+      strike(d,e,target,true);
+      if (!hero.hp) { d.phase='defeat'; return; }
+    }
+  }
+}
+
+export function stepDungeon(d,dt,input={}) {
+  if (d?.phase!=='fight' || !positive(dt)) return false;
+  const x=Number.isFinite(input?.x)?clamp(input.x,1):0;
+  const z=Number.isFinite(input?.z)?clamp(input.z,1):0;
+  // Drop background-tab gaps instead of settling combat without the player.
+  const elapsed=Math.min(dt,1), n=Math.ceil(elapsed*30);
+  for (let i=0;i<n && d.phase==='fight';i++) tick(d,elapsed/n,x,z);
+  return true;
+}
+
+export function advanceDungeon(d) {
+  if (d?.phase!=='exit' || !validateDungeon(d)) return false;
+  d.floor++;
+  beginFloor(d);
+  return true;
+}
+
+export function claimDungeon(d) {
+  if (d?.phase!=='chest' || !validateDungeon(d)) return null;
+  d.phase='looted';
+  const {index,seed,theme}=d;
+  return {index,seed,theme,roll:((Math.imul(seed,1664525)+1013904223)>>>0)/4294967296};
+}
+
+export function validateDungeon(d) {
+  if (!d || !validParty(d.party) || !d.party[0].hero || ![1,2,3].includes(d.floor) ||
+    ![0,1,2].includes(d.index) || d.theme!==themes[d.index] || !nonnegative(d.time) ||
+    !Number.isInteger(d.seed) || d.seed<0 || d.seed>0xffffffff ||
+    !Array.isArray(d.enemies) || !Array.isArray(d.effects) || d.effects.length>20) return false;
+  const baseline=createDungeon(d);
+  const enemies=encounter(d.index,d.floor);
+  const map=chamber(d.index,d.floor,d.seed);
+  const same=(point,expected)=>point?.x===expected.x && point.z===expected.z;
+  if (d.map?.width!==map.width || d.map.depth!==map.depth || !same(d.map.chest,map.chest) ||
+    !same(d.map.exit,map.exit) || !Array.isArray(d.map.obstacles) ||
+    d.map.obstacles.length!==map.obstacles.length || !map.obstacles.every((rock,i)=>{
+      const o=d.map.obstacles[i];
+      return same(o,rock) && o.kind===rock.kind && o.r===rock.r;
+    }) ||
+    enemies.length!==d.enemies.length) return false;
+  function unit(p,expected) {
+    return p && p.id===expected.id && p.r===expected.r && p.maxHp===expected.maxHp &&
+      p.power===expected.power && p.guard===expected.guard && p.kind===expected.kind &&
+      p.hero===expected.hero && p.boss===expected.boss && nonnegative(p.hp) && p.hp<=p.maxHp &&
+      Number.isFinite(p.facing) && Math.abs(p.x)<=8-p.r && Math.abs(p.z)<=10-p.r &&
+      Number.isFinite(p.x) && Number.isFinite(p.z) && nonnegative(p.hit) &&
+      map.obstacles.every(o=>distance(p,o)>=o.r+p.r-1e-6) &&
+      nonnegative(p.attack) && nonnegative(p.cooldown);
+  }
+  if (!d.party.every((p,i)=>unit(p,baseline.party[i]) && p.gear && (!p.gear.attack || attacks.includes(p.gear.attack))) ||
+      !d.enemies.every((p,i)=>unit(p,enemies[i]) && typeof p.awake==='boolean') ||
+      !d.effects.every(e=>e && attacks.includes(e.kind) && nonnegative(e.age) && e.age<e.duration &&
+        e.duration===.34 && [e.fromX,e.fromZ,e.x,e.z].every(Number.isFinite))) return false;
+  if (!d.party[0].hp) return d.phase==='defeat';
+  if (d.enemies.some(e=>e.hp)) return d.phase==='fight';
+  return d.floor===3 ? ['chest','looted'].includes(d.phase) : d.phase==='exit';
+}

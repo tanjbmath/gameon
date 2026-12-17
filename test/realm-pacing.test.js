@@ -38,8 +38,8 @@ test('existing fortification, budgets, levels and encounters survive new pacing'
   r.people['watch-0'].level=8;
   r.budgets.watch.stock=goods(9,4,4);
   const a=decodeRealm(JSON.stringify(s));
-  assert.equal(a.realm.nextGate,0); // Don't touch an already open gate.
-  assert.equal(a.realm.gate.until,40);
+  assert.equal(a.realm.nextGate,pace.gateQuiet);
+  assert.equal(a.realm.gate,null); // An old unstaffed portal does not survive the hero gate.
   assert.equal(a.realm.nextRaid,pace.raidQuiet);
   assert.equal(a.realm.training.left,11);
   assert.equal(a.realm.people['watch-0'].level,8);
@@ -102,6 +102,7 @@ test('a civilian can choose a funded civilian vacancy, and saves keep the same p
 });
 test('an open dungeon keeps a raid from piling onto the same moment',()=>{
   const s=newRealm(rng);quiet(s);
+  Object.assign(s,goods(10000,10000,10000));hire(s,'vale');
   s.realm.gate={index:0,until:5};s.realm.nextRaid=0;
   const g=townLife(s,rng);g.step(1);
   assert.equal(s.realm.raid,null);

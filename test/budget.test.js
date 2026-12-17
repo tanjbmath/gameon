@@ -57,8 +57,8 @@ test('shipment pays just gold once, including across a reload',()=>{
 test('expedition hauls settle once and all resources balance, including small shares',()=>{
   const s=newRealm(),game=townLife(s,()=>.2),start=amounts(s);
   s.realm.gate={index:1,until:8};
-  assert.ok(depart(s,['moss']));
-  s.realm.trip.end=.1;
+  s.realm.gate=null;
+  s.realm.trip={index:0,ids:['moss'],start:0,end:.1};
   game.step(.2);
   const {windfall,budgets}=s.realm;
   assert.equal(windfall.source,'dungeon');
