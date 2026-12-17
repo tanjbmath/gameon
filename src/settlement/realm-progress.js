@@ -5,7 +5,7 @@ import {districtEras,districtEnteredEra,eraEntry,forestProgress,townSpaceProgres
   districtIndustrialProgress,districtModernProgress,districtSpaceProgress} from './progression.js';
 import {nextConversion} from './simulation.js';
 import {battleEra,raidStyles} from './raid-catalog.js';
-import {chapters} from './realm-idle.js';
+import {chapters,chapterTimeMet} from './realm-idle.js';
 import {resources} from './budget.js';
 import {projectCost} from './realm.js';
 
@@ -28,7 +28,7 @@ export function townGoal(s){
     return {...progress,goal:forest.next.title,hint:count(goal)};
   }
   const still=era!=='forest'&&ids.find(id=>!districtEnteredEra(s,id,era)&&eraEntry(s,id,era).allowed);
-  if(!next||(still&&active<chapters[next])){
+  if(!next||(still&&!chapterTimeMet(s,next))){
     const target=still??ids.find(id=>districtSpaceProgress(s,id).first);
     return {...progress,goal:target?'Bring '+sectors[target].name+' into '+title(era):'Space town complete',
       hint:target?(funded(s,target)?'Crews rebuild older sites in place.':'Fund '+sectors[target].name+' in Districts.'):'Watch for new landmarks across town.'};
@@ -41,7 +41,7 @@ export function townGoal(s){
   const waiting=s.jobs.some(j=>j.pose.sector==='education'&&j.pose.era===next);
   const hint=waiting?'Owlcrest is rebuilding its first '+title(next)+' site.':
     !funded(s,'education')?'Fund Owlcrest to start the next epoch.':
-    active<chapters[next]?'Keep playing · '+hours(active)+' of '+hours(chapters[next])+' active':
+    !chapterTimeMet(s,next)?'Keep playing · '+hours(active)+' of '+hours(chapters[next])+' active':
     next==='industrial'&&s.districts.education.level<6?'Grow Owlcrest to level 6.':
     'Owlcrest leads the next rebuild. Keep it funded.';
   return {...progress,goal,hint};
@@ -50,14 +50,14 @@ export function townGoal(s){
 export function eraHint(s,id){
   if(id==='watch')return title(battleEra(s))+' guard';
   const conversion=nextConversion(s,id);
-  if(conversion&&s.realm.clock.active>=chapters[conversion[1]])return title(conversion[1])+' rebuild';
+  if(conversion&&chapterTimeMet(s,conversion[1]))return title(conversion[1])+' rebuild';
   const next=districtEras.find(era=>!districtEnteredEra(s,id,era));
   if(!next)return 'Space';
   if(next==='medieval'&&!forestProgress(s).ready){
     const n=s.districts[id].level-1;
     return n===1?'1 project finished':n+' projects finished';
   }
-  if(s.realm.clock.active<chapters[next])return title(next)+' from '+hours(chapters[next]);
+  if(!chapterTimeMet(s,next))return title(next)+' from '+hours(chapters[next]);
   const entry=eraEntry(s,id,next);
   if(!entry.allowed){
     const paths=entry.missing.map(group=>group.map(k=>sectors[k].name).join(' + '));
@@ -77,7 +77,7 @@ export function projectStatus(s,game,id){
   if(missing.length)return 'Needs '+missing.map(k=>Math.ceil(cost[k]-b.stock[k])+' '+k).join(', ');
   if(id!=='watch'){
     const change=nextConversion(s,id);
-    if(game.noSite.has(id)&&(!change||s.realm.clock.active<chapters[change[1]]))return 'Saving for the next site';
+    if(game.noSite.has(id)&&(!change||!chapterTimeMet(s,change[1])))return 'Saving for the next site';
     if(!game.crewSlots())return 'Builders away';
     if(s.jobs.length>=game.crewSlots())return 'Waiting for a free crew';
   }

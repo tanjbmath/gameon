@@ -1,5 +1,5 @@
 import {specialty,practiceLimit,townNeeds,townProduction,onMoraleBreak} from './realm-economy.js';
-import {chapters,newClock,restoreClock,checkpoint,idleRate} from './realm-idle.js';
+import {chapterTimeMet,newClock,restoreClock,checkpoint,idleRate} from './realm-idle.js';
 import {createDungeon,advanceDungeon,claimDungeon,validateDungeon} from './dungeon.js';
 import {ensureHeroGear,validateHeroGear,gearStats,rollGear,awardGear,gearItems} from './hero-gear.js';
 import {pace,waitFor} from './realm-pacing.js';
@@ -395,7 +395,7 @@ export function resumeTown(s,now=Date.now()){
 // Leave the original in place unless a legal replacement has been found.
 export function planSite(s,id,rng=Math.random,people=[]) {
   const conversion=nextConversion(s,id);
-  if(conversion&&s.realm.clock.active>=chapters[conversion[1]]) {
+  if(conversion&&chapterTimeMet(s,conversion[1])) {
     const [p,era]=conversion;
     return {pose:{...p,era,level:p.level+1},upgrade:true};
   }
@@ -405,7 +405,7 @@ export function planSite(s,id,rng=Math.random,people=[]) {
   const landmarks=spaceLandmarkProgress(s,id);
   for(const reward of [...(discovery?[discovery]:[]),...landmarks]){
     const era=reward===discovery?'modern':'space';
-    if(s.realm.clock.active<chapters[era]||(!reward.guaranteed&&rng()>=.18))continue;
+    if(!chapterTimeMet(s,era)||(!reward.guaranteed&&rng()>=.18))continue;
     const pose=discoverySite(s,{id:'building-'+s.nextId,kind:reward.kind,sector:id,era});
     if(pose)return {pose,upgrade:false};
   }
@@ -544,7 +544,7 @@ export function townLife(s,rng=Math.random) {
     const weights={};
     for(const k of ready){
       const change=k!=='watch'&&nextConversion(s,k);
-      const due=change&&r.clock.active>=chapters[change[1]];
+      const due=change&&chapterTimeMet(s,change[1]);
       weights[k]=r.budgets[k].weight*(due?(districtEnteredEra(s,k,change[1])?2:5):1);
     }
     let id,site;

@@ -1,6 +1,6 @@
 // Chapter floors are real foreground seconds, not the boosted animation clock.
 // The regular town goals, district dependencies and construction still apply.
-export const chapters=Object.freeze({medieval:6*3600,industrial:18*3600,modern:32*3600,space:56*3600});
+export const chapters=Object.freeze({medieval:9*3600,industrial:18*3600,modern:32*3600,space:56*3600});
 export const idleRate=.15;
 const hour=3600000, dailyLimit=8*hour;
 export const newClock=(active=0)=>({active,stamp:null,used:0});
@@ -9,15 +9,30 @@ export function restoreClock(s){
   const r=s.realm;
   // Old saves only tracked simulated seconds. Preserve earned epochs, including
   // an unfinished rebuild, but never guess an offline interval from town time.
-  r.clock??=newClock(Math.max(s.time,...[...s.buildings,...s.jobs.map(j=>j.pose)].map(p=>chapters[p.era]??0)));
+  if(r.clock==null){
+    // Infer the hours used by the original save format, even after retuning.
+    const oldFloors={...chapters,medieval:6*3600};
+    const sites=[...s.buildings,...s.jobs.map(j=>j.pose)];
+    r.clock=newClock(Math.max(s.time,...sites.map(p=>oldFloors[p.era]??0)));
+  }
   const {active,stamp,used}=r.clock;
   if(!Number.isFinite(active)||active<0||!Number.isInteger(used)||used<0||used>dailyLimit||
       !(stamp===null||Number.isSafeInteger(stamp)&&stamp>=0&&stamp<8.64e15-hour*48))
     throw Error('Invalid town clock');
 }
 
-export function chapterHint(clock){
-  const next=Object.entries(chapters).find(([,floor])=>clock.active<floor);
+// Older saves may have started a rebuild under a shorter chapter clock.
+// Keep those eras available without adding hours toward the next one.
+// District prerequisites and research still require completed buildings.
+export function chapterTimeMet(s,era){
+  const floor=chapters[era];
+  return s.realm.clock.active>=floor || s.buildings.some(p=>chapters[p.era]>=floor)
+    || s.jobs.some(j=>chapters[j.pose.era]>=floor);
+}
+
+export function chapterHint(s){
+  const clock=s.realm.clock;
+  const next=Object.entries(chapters).find(([era])=>!chapterTimeMet(s,era));
   const text=next?next[0][0].toUpperCase()+next[0].slice(1)+' '+Math.floor(clock.active/360)/10+'/'+next[1]/3600+
     'h + town goals':'Chapter hours met';
   return text+' · Away: 15%, '+Math.floor(clock.used/hour*10)/10+'/8h today';

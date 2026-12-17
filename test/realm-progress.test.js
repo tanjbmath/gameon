@@ -7,7 +7,7 @@ import {specialty,townProduction} from '../src/settlement/realm-economy.js';
 import {floorCount,stepDungeon} from '../src/settlement/dungeon.js';
 import {rollGear,equipGear} from '../src/settlement/hero-gear.js';
 import {goods} from '../src/settlement/budget.js';
-import {chapters} from '../src/settlement/realm-idle.js';
+import {chapters,chapterHint} from '../src/settlement/realm-idle.js';
 import {sectors} from '../src/settlement/definitions.js';
 import {forestProgress} from '../src/settlement/progression.js';
 import {developmentOptions} from '../src/settlement/simulation.js';
@@ -21,16 +21,24 @@ function guest(){
 const reload=s=>decodeRealm(JSON.stringify(s));
 const school=s=>s.buildings.find(b=>b.kind==='school');
 
-test('the chapter trail follows finished buildings, time, funding and the actual path through town',()=>{
-  const {s,r}=guest();
-  assert.match(townGoal(s).hint,/0\/4/);
+function finishForestGoals(s){
   for(const [id,d] of Object.entries(s.districts)){
     d.level=6;
     s.discoveries.push(...sectors[id].developments,sectors[id].mature);
   }
   assert.ok(forestProgress(s).ready);
+}
+
+test('the chapter trail follows finished buildings, time, funding and the actual path through town',()=>{
+  const {s,r}=guest();
+  assert.match(townGoal(s).hint,/0\/4/);
+  finishForestGoals(s);
+  assert.equal(chapters.medieval,9*3600);
+  assert.equal(chapters.industrial,18*3600);
   r.clock.active=chapters.medieval-1;
-  assert.match(townGoal(s).hint,/6h/);
+  assert.match(townGoal(s).hint,/of 9h active/);
+  assert.match(eraHint(s,'education'),/Medieval from 9h/);
+  assert.match(chapterHint(s),/Medieval 8.9\/9h/);
   assert.notEqual(planSite(s,'education',rng).pose.era,'medieval');
   r.clock.active++;
   r.budgets.education.weight=0;
@@ -50,6 +58,33 @@ test('the chapter trail follows finished buildings, time, funding and the actual
   assert.match(eraHint(s,'residential'),/Medieval rebuild/);
   assert.match(eraHint(s,'healthcare'),/Hearthside \+ Sunmeadow/);
   assert.match(eraHint(s,'entertainment'),/Sunmeadow or Coppercross/);
+});
+
+test('old Medieval projects stay eligible after reload without advancing the Industrial clock',()=>{
+  const {s,r}=guest();
+  finishForestGoals(s);
+  r.clock.active=6*3600;
+  const oldSchool={...school(s),era:'medieval',level:2};
+  s.jobs.push({id:'project-1',pose:oldSchool,upgrade:true,elapsed:89,duration:90});
+  const resumed=reload(s);
+  assert.equal(resumed.realm.clock.active,6*3600);
+  assert.match(townGoal(resumed).hint,/rebuilding/);
+  assert.match(eraHint(resumed,'residential'),/after Owlcrest/);
+  assert.ok(researchLock(resumed,'guilds'));
+  townLife(resumed,rng).step(1);
+  const finished=reload(resumed);
+  assert.equal(finished.realm.clock.active,6*3600+1);
+  assert.equal(townGoal(finished).era,'medieval');
+  assert.equal(researchLock(finished,'guilds'),'');
+  const legacy=structuredClone(finished);
+  delete legacy.realm.clock;
+  assert.equal(reload(legacy).realm.clock.active,6*3600);
+  assert.match(chapterHint(finished),/Industrial 6\/18h/);
+  assert.equal(planSite(finished,'residential',rng).pose.era,'medieval');
+  finished.realm.clock.active=chapters.industrial-1;
+  assert.notEqual(planSite(finished,'education',rng)?.pose.era,'industrial');
+  finished.realm.clock.active++;
+  assert.equal(planSite(finished,'education',rng).pose.era,'industrial');
 });
 
 test('funding, crew limits and paused districts have distinct explanations',()=>{
@@ -128,10 +163,7 @@ test('guild XP, rebuilding speed, material savings and district practice affect 
 
 test('a full district stops repeating cosmetic demolition and yields the opening to another funded district',()=>{
   const {s,r,game}=guest();
-  for(const [id,d] of Object.entries(s.districts)){
-    d.level=6;
-    s.discoveries.push(...sectors[id].developments,sectors[id].mature);
-  }
+  finishForestGoals(s);
   for(let i=0;i<6;i++){
     const pose=developmentOptions(s,'industry')[0];
     if(!pose)break;

@@ -189,7 +189,7 @@ function refreshBudgets() {
     li.classList.toggle('reached',districtEras.indexOf(era)<=districtEras.indexOf(progress.era));
     li.setAttribute('aria-current',era===progress.era?'step':'false');
   }
-  $('#chapter').textContent=chapterHint(r.clock);
+  $('#chapter').textContent=chapterHint(s);
   $('#split').textContent=active?'Share of each payout':'Funding paused · Income goes to town';
   const summary=(returnReceipt?receipt(returnReceipt):'')+(r.payday?receipt(r.payday):'')+(r.windfall?receipt(r.windfall):'');
   if($('#payday').innerHTML!==summary)$('#payday').innerHTML=summary;

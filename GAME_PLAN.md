@@ -135,7 +135,7 @@ Next, test raid frequency, the quiet interval after casualties, accessibility of
 
 ## 3 · Two-week pacing and away earnings
 
-Target Space no sooner than **56 unpaused foreground hours**, roughly two weeks at four active hours a day. Medieval, Industrial and Modern have earliest progression thresholds of 6, 18 and 32 active hours. The normal district, building and prerequisite goals still apply and construction takes time after meeting a threshold. The fast-forward button and earnings while away do not advance this chapter clock. Preserve previously earned eras.
+Target Space no sooner than **56 unpaused foreground hours**, roughly two weeks at four active hours a day. Medieval, Industrial and Modern have earliest progression thresholds of 9, 18 and 32 active hours. Forest and Medieval each get about nine hours before the next era becomes eligible. Saves with a Medieval site already built or underway keep that progress and their recorded active hours. The normal district, building and prerequisite goals still apply and construction takes time after meeting a threshold. The fast-forward button and earnings while away do not advance this chapter clock. Preserve previously earned eras.
 
 When GameOn is closed or hidden, earn **15% of normal work income for at most eight hours per local day**. Use the existing district budget split. Reconcile against a saved checkpoint and show the result on return; do not simulate extra raids, expeditions, construction, trade returns, career changes or XP. Account across local midnight and repeated shorter sessions without paying the same time twice. It is fine to check in briefly; there is no streak or punishment.
 
