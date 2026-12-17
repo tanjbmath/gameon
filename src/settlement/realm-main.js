@@ -64,7 +64,7 @@ function centre(x,z,span=18) {
 function watch(id) {
   dialog.close();
   const p=game.village.people.find(v=>v.id===id);
-  if(!p||status(s,id)) {
+  if(!p||r.people[id]?.sector==='watch'||status(s,id)) {
     const g=gates[r.trip?.index];
     if(status(s,id)==='Exploring')centre(g.x,g.z,13);
     else centre(-40,0,15);
@@ -94,7 +94,7 @@ function receipt({source,gross,spent,kept}) {
       `<span>${title}</span>`+resources.map(k=>`<span>${amount(sum[k])}</span>`).join('')).join('')+'</div>';
 }
 function districtRows() {
-  return `<p>Each payout funds districts with up to ${goods(contribution)}. Drag to split that cost. The rest stays in the treasury.</p>
+  return `<p>Each payout funds districts with up to ${goods(contribution)}. Drag to split that cost. The rest stays in the treasury. Funded jobs attract volunteers; you don’t pick who switches.</p>
     <div id="payday"></div><small id="split"></small>`+
     entries({watch:districts.watch,...districts},(id,d)=>`<div class="budget" data-id="${id}">
     <button data-act="visit" data-id="${id}" title="Visit ${d.name}">${icon(d.icon)}<span>${d.name}<small>${id==='education'?'Knowledge':d.short}</small></span></button>
@@ -110,12 +110,13 @@ function refreshBudgets() {
     const id=row.dataset.id,b=r.budgets[id],cost=projectCost(s,id);
     const job=s.jobs.find(j=>j.pose.sector===id);
     const funded=Math.min(100,...resources.map(k=>Math.floor(100*b.stock[k]/cost[k])));
-    const text=job?constructionPhase(job).label+' · '+buildingName(job.pose)+' · '+time(job.duration-job.elapsed):
-      id==='watch'&&r.training?'Training · '+time(r.training.left):b.weight?funded+'% funded':'On hold';
+    const headcount=Object.values(r.people).filter(p=>p.sector===id&&(id!=='watch'||p.role==='Soldier')).length;
+    const text=job?constructionPhase(job).label+' · '+buildingName(job.pose)+' · ~'+time((job.duration-job.elapsed)/(job.cozyRate?game.buildingPace(id):1)):
+      id==='watch'&&r.training?'Fortifying · ~'+time(r.training.left/(r.training.cozyRate?game.buildingPace(id):1)):b.weight?funded+'% funded':'On hold';
     const fraction=share(s,id);
     const percent=amount(fraction*100)+'%';
     row.querySelector('output').textContent=percent;
-    row.querySelector('div > small').textContent='Lv '+level(s,id)+' · '+text;
+    row.querySelector('div > small').textContent='Lv '+level(s,id)+' · '+headcount+(id==='watch'?' soldiers':' residents')+' · '+text;
     const slider=row.querySelector('input');
     slider.style.setProperty('--weight',b.weight+'%');
     slider.setAttribute('aria-valuetext',percent+' of the district budget');

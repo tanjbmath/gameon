@@ -160,7 +160,7 @@ test('a crowded district preserves occupied sites and reloads partway through re
   assert.throws(()=>decodeRealm(JSON.stringify(corrupt)));
   const stages=new Set();
   t.realm.nextBuild=500;
-  for(let i=0;i<130;i++){
+  for(let i=0;i<Math.ceil(job.duration*1.5/.2);i++){
     if(t.jobs.length)stages.add(constructionPhase(t.jobs[0]).stage);
     after.step(.2);
   }

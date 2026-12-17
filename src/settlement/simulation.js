@@ -231,7 +231,7 @@ function activeEventFamilies(state) {
     activeModernTownEvent(state), activeTownShow(state), activeTownVisit(state)].filter(Boolean).length;
 }
 
-export function stepSettlement(state, seconds) {
+export function stepSettlement(state, seconds, constructionRate) {
   const dt = clamp(seconds, 0, 1);
   state.time += dt;
   // The season turns on the town's own clock, so it turns here and nowhere else.
@@ -253,7 +253,7 @@ export function stepSettlement(state, seconds) {
   const completed = [];
   for (const job of state.jobs) {
     const dog = state.dogBoost?.district === job.pose.sector ? dogBoostPercent : 0;
-    job.elapsed += dt * (1 + (perks.construction + dog) / 100);
+    job.elapsed += dt * (constructionRate?.(job) ?? 1) * (1 + (perks.construction + dog) / 100);
     if (job.elapsed < job.duration) continue;
     if (job.upgrade) {
       const previous=state.buildings.find(item=>item.id===job.pose.id),oldEra=previous.era;

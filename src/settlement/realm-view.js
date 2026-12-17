@@ -1,3 +1,4 @@
+import {rebuildStructure} from './construction-view.js';
 import {createOpeningView} from './opening-view.js';
 import {createVisitorView} from './visitor-view.js';
 import * as THREE from 'three';
@@ -46,6 +47,14 @@ export function frontier(s) {
     place('SmallSquareTower',5,-39,-3.9);
     place('trail-marker',2,-34,-1.65);
     const watch=[place('Stable',4.3,-34.6,-4.4),place('PointyTower',5.8,-43.6,-4.3)];
+    // The first two fortifications use the actual upcoming building sites.
+    const works=watch.map((object,i)=>{
+      const structure=rebuildStructure(i===0?3.6:3.8,i===0?3.15:3.4,'forest');
+      structure.root.position.copy(object.position);
+      structure.root.visible=false;
+      scene.add(structure.root);
+      return structure;
+    });
     const trophies=['sky-prism','glowcap-lantern','star-vault'].map((name,i)=>place(name,1.4,-40.6+i*1.6,-1.8));
     const portal=place('moon-gate',5,0,0);
     const glowcaps=place('glowcaps',1.6,0,0);
@@ -58,7 +67,12 @@ export function frontier(s) {
     const opening=createOpeningView(scene,walkingHeight);
     return ()=>{
       const t=s.time;
-      watch.forEach((obj,i)=>{obj.visible=r.watch>=i+2;});
+      watch.forEach((obj,i)=>{
+        obj.visible=r.watch>=i+2;
+        const active=r.watch===i+1&&r.training;
+        works[i].root.visible=!!active;
+        if(active)works[i].frame.visible=active.left/active.duration<.65;
+      });
       trophies.forEach((obj,i)=>{obj.visible=!!r.relics[gates[i].relic];});
       const gate=gates[(r.gate??r.trip)?.index];
       portal.visible=glowcaps.visible=aura.visible=!!gate;
@@ -75,5 +89,5 @@ export function frontier(s) {
       battle(s);
     };
   }
-  return {create,clear,traveller};
+  return {create,clear,traveller:id=>r.people[id]?.sector==='watch'?null:traveller(id)};
 }

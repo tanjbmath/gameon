@@ -1,3 +1,4 @@
+import {pace,waitFor} from './realm-pacing.js';
 import {gather,validGathering} from './gatherings.js';
 import {appearance,districtWardrobes} from './workwear.js';
 import {visitors,stepVisitor} from './visitors.js';
@@ -10,20 +11,20 @@ import {newSettlement, decodeSettlement, stepSettlement, developmentOptions, nex
 import {clearTownTreesAt} from './town-trees.js';
 import {placementProblem} from './layout.js';
 
-import {resources,goods,receive} from './budget.js';
+import {resources,goods,receive,share} from './budget.js';
 export {resources,share} from './budget.js';
 export const districts = {...sectors, watch:{name:'Westwatch',short:'Soldiers',icon:'shield',badge:[-39,0]}};
 const keys = Object.keys(districts);
 export const heroes = {
-  vale:{name:'Vale',role:'Trail scout',model:'hero',power:4,guard:2,perk:'Brings back 50% more dungeon loot',cost:goods(24,40,12)},
-  orla:{name:'Orla',role:'Warden',model:'guardian',power:6,guard:6,perk:'Halves the risk of casualties on patrol',cost:goods(28,55,30)},
-  rune:{name:'Rune',role:'Star mage',model:'keeper',power:8,guard:3,perk:'Shortens expeditions by 15 seconds',cost:goods(35,65,22)},
+  vale:{name:'Vale',role:'Trail scout',model:'hero',power:4,guard:2,perk:'Brings back 50% more dungeon loot',cost:goods(450,780,265)},
+  orla:{name:'Orla',role:'Warden',model:'guardian',power:6,guard:6,perk:'Halves the risk of casualties on patrol',cost:goods(620,1070,380)},
+  rune:{name:'Rune',role:'Star mage',model:'keeper',power:8,guard:3,perk:'Shortens expeditions by 15 seconds',cost:goods(760,1320,470)},
 };
 export const studies = {
-  forestry:{name:'Woodland lore',perk:'30% more lumber and stone',cost:goods(30,25,15),duration:45},
-  joinery:{name:'Timber framing',perk:'25% shorter construction times',cost:goods(55,40,30),duration:70},
-  care:{name:'Field medicine',perk:'Halves recovery time and risk of death',cost:goods(40,70,50),duration:90},
-  markets:{name:'Caravan routes',perk:'40% more gold from daily work',cost:goods(72,80,60),duration:105},
+  forestry:{name:'Woodland lore',perk:'30% more lumber and stone',cost:goods(290,460,195),duration:45},
+  joinery:{name:'Timber framing',perk:'25% shorter construction times',cost:goods(380,590,255),duration:70},
+  care:{name:'Field medicine',perk:'Halves recovery time and risk of death',cost:goods(500,740,335),duration:90},
+  markets:{name:'Caravan routes',perk:'40% more gold from daily work',cost:goods(660,950,425),duration:105},
 };
 export const gates = [
   {name:'Moonlit Hollow',x:0,z:-51,bonus:'stone',relic:'Sky prism'},
@@ -57,8 +58,9 @@ export function newRealm(rng=Math.random) {
   s.ownedPlots.push('bridgewood');
   s.realm={version:1,serial:0,people:{},log:[],fallen:[],relics:{},known:[],study:null,
     budgets:Object.fromEntries(keys.map(id=>[id,{weight:id==='industry'?30:id==='watch'?20:10,stock:goods(0,0,0)}])),
-    watch:1,training:null,gate:null,raid:null,trip:null,nextGate:18+rng()*15,nextRaid:65+rng()*42,
-    visitor:null,nextVisitor:12+rng()*22,gathering:null,nextGathering:27,nextArrival:32,nextBuild:6,nextIncome:1};
+    watch:1,training:null,gate:null,raid:null,trip:null,pacing:1,buildQuietUntil:0,
+    nextGate:waitFor(pace.firstGate,pace.firstGateJitter,rng),nextRaid:waitFor(pace.firstRaid,pace.firstRaidJitter,rng),
+    visitor:null,nextVisitor:12+rng()*22,gathering:null,nextGathering:27,nextArrival:pace.firstCareer,nextBuild:pace.firstBuild,nextIncome:pace.workPayout};
   enlist(s);
   enlist(s);
   record(s,'A new summer','Set priorities in Districts or watch the town grow.',[0,0]);
@@ -95,6 +97,23 @@ export function decodeRealm(raw) {
         || !r.trip.ids.every(present)))
       || (r.raid && (!validNumber(r.raid.start)||!validLevel(r.raid.count)||r.raid.count>7||!Array.isArray(r.raid.ids)
         || (!r.raid.resolved && !r.raid.ids.every(id=>present(id)&&!r.trip?.ids.includes(id)))))) throw Error('Invalid town save');
+  // Let existing jobs/encounters finish; only retime future triggers once.
+  if(r.pacing==null){
+    r.pacing=1;
+    r.nextBuild=Math.max(r.nextBuild,s.time+45);
+    r.nextArrival=Math.max(r.nextArrival,s.time+120);
+    r.nextIncome=s.time+pace.workPayout;
+    if(!r.gate&&!r.trip)r.nextGate=Math.max(r.nextGate,s.time+pace.gateQuiet);
+    if(!r.raid)r.nextRaid=Math.max(r.nextRaid,s.time+pace.raidQuiet);
+  }
+  r.buildQuietUntil??=0;
+  if(r.pacing!==1||!validNumber(r.buildQuietUntil))throw Error('Invalid town pacing');
+  for(const p of Object.values(r.people)){
+    if(p.careerSince!=null&&!validNumber(p.careerSince))throw Error('Invalid career time');
+    if(p.careerSite!=null&&(!Object.hasOwn(recruitSpecs,p.sector)||
+        !s.buildings.some(b=>b.id===p.careerSite&&b.sector===p.sector&&recruitSpecs[p.sector].kinds.includes(b.kind))))
+      throw Error('Invalid civilian career site');
+  }
   r.nextGathering??=s.time+27;
   if(!validNumber(r.marketRetry??0)||!validNumber(r.nextGathering)||!validGathering(s))throw Error('Invalid gathering');
   r.nextVisitor??=s.time+20;
@@ -172,7 +191,7 @@ function returnParty(s,rng) {
   }
   for (const id of ids) learn(r.people[id],48);
   r.trip=null;
-  r.nextGate=s.time+35+rng()*60;
+  r.nextGate=s.time+waitFor(pace.gateQuiet,pace.gateJitter,rng);
   record(s,'Back from '+g.name,ids.map(id=>r.people[id].name).join(', ')+' returned with '+gains.join(', ')+'.'+(costs.length?' Districts received '+costs.join(', ')+'.':''),districts.watch.badge);
 }
 
@@ -196,7 +215,7 @@ function outcome(s,rng) {
     const roll=rng();
     if(!heroes[id] && roll<risk*(r.known.includes('care') ? .14 : .28)) {
       lost.push(p.name);
-      r.fallen.push({name:p.name,level:p.level,time:s.time});
+      r.fallen.push({id,name:p.name,level:p.level,time:s.time});
       delete r.people[id];
     } else {
       learn(p,40);
@@ -218,21 +237,21 @@ function events(s,rng) {
   if(r.trip && s.time>=r.trip.end) returnParty(s,rng);
   if(r.gate && s.time>=r.gate.until) {
     r.gate=null;
-    r.nextGate=s.time+30+rng()*45;
+    r.nextGate=s.time+waitFor(pace.gateQuiet,pace.gateJitter,rng);
   }
-  if(!r.gate&&!r.trip&&s.time>=r.nextGate) {
+  if(!r.gate&&!r.trip&&s.time>=r.nextGate&&!r.raid) {
     const g=pick(gates,rng);
     r.gate={index:gates.indexOf(g),until:s.time+110};
     record(s,'Dungeon discovered',g.name+' opened at the edge of town.',[g.x,g.z]);
   }
   if(!r.gathering&&(r.visitor||s.time>=r.nextVisitor))stepVisitor(s,battleEra(s),rng,record);
-  if(!r.raid&&!r.visitor&&!r.gathering&&!s.incidents?.active&&s.time>=r.nextRaid) invasion(s,rng);
+  if(!r.raid&&!r.visitor&&!r.gathering&&!s.incidents?.active&&s.time>=r.nextRaid&&!r.gate) invasion(s,rng);
   if(r.raid) {
     const elapsed=s.time-r.raid.start;
     if(!r.raid.resolved&&elapsed>=outcomeAt) outcome(s,rng);
     if(elapsed>=homeAt) {
       r.raid=null;
-      r.nextRaid=s.time+95+rng()*140;
+      r.nextRaid=s.time+waitFor(pace.raidQuiet,pace.raidJitter,rng);
       // Leave room for the casualty report before an overdue visit can start.
       r.nextGathering=Math.max(r.nextGathering,s.time+20);
       r.nextVisitor=Math.max(r.nextVisitor,s.time+20);
@@ -276,7 +295,7 @@ export function planSite(s,id,rng=Math.random,people=[]) {
   }
   const options=developmentOptions(s,id);
   if(options.length) return {pose:pick(options,rng),upgrade:false};
-  const inUse=new Set(people.map(p=>p.placeId));
+  const inUse=new Set([...people.map(p=>p.placeId),...Object.values(s.realm.people).map(p=>p.careerSite)]);
   inUse.add(s.realm.gathering?.site);
   const candidates=s.buildings.filter(p=>p.sector===id&&p.id.startsWith('building-')&&!inUse.has(p.id)&&!storageBlockReason(s,p.id))
     .sort((a,b)=>a.level-b.level);
@@ -296,56 +315,114 @@ export function townLife(s,rng=Math.random) {
   const village=createCitizens(s,rng),r=s.realm;
   function register() {
     const eras=districtWardrobes(s);
+    const fallen=new Set(r.fallen.map(p=>p.id));
     for(const p of village.people) {
-      const role=p.recruitSite?recruitSpecs[p.sector].occupation:roles[p.role];
-      r.people[p.id]??=resident(p.name,role,p.sector);
+      if(fallen.has(p.id)){p.away=true;continue;}
+      const origin=village.originalJob(p);
+      const originalRole=origin.recruitSite?recruitSpecs[origin.sector].occupation:roles[origin.role];
+      const member=r.people[p.id]??=resident(p.name,originalRole,origin.sector);
+      village.setCareer(p,member.careerSite?{sector:member.sector,site:member.careerSite}:null);
+      const role=member.sector==='watch'?'Soldier':member.careerSite?recruitSpecs[member.sector].occupation:originalRole;
+      if(p.profession!==role) p.attire=appearance(p.id,role);
       p.profession=role;
-      p.attire??=appearance(p.id,role);
       p.attire.era=eras[p.sector]??'forest';
-      p.away=!!status(s,p.id);
+      p.mustered=member.sector==='watch';
+      p.away=p.mustered||!!status(s,p.id);
     }
   }
   register();
 
   function arrive() {
     const soldiers=Object.values(r.people).filter(p=>p.role==='Soldier').length;
-    const openings=keys.filter(id=>id==='watch'?soldiers<Math.min(9,r.watch+2):recruitSite(s,id));
-    const id=soldiers<2?'watch':choose(openings,k=>r.budgets[k].weight,rng);
-    if(!id)return;
-    let name,job;
-    if(id==='watch') {
-      name=enlist(s);
-      job='Soldier';
-    } else {
-      s.recruits[id]=recruitSite(s,id).id;
-      village.rebuild();
-      register();
-      name=recruitSpecs[id].name;
-      job=recruitSpecs[id].occupation;
+    const watchShare=share(s,'watch');
+    const targetSoldiers=Math.min(9,r.watch+2,2+Math.floor(watchShare*7));
+    const filled=new Set(Object.values(r.people).map(p=>p.careerSite));
+    const sites=Object.fromEntries(keys.filter(k=>k!=='watch').map(k=>[k,recruitSite(s,k)]));
+    // A named volunteer can complete their shift before changing jobs. Protect
+    // essential posts, active deliveries, patients, gatherings and explorers.
+    const suitable=village.people.filter(p=>{
+      const m=r.people[p.id], origin=village.originalJob(p);
+      if(!m||status(s,p.id)||p.workplace||origin.recruitSite||origin.role==='builder'||
+          ['healer','study','trade','chop','mine'].includes(origin.role)||
+          s.time-(m.careerSince??0)<pace.careerStay||r.gathering?.ids.includes(p.id)||r.visitor?.host===p.id)return false;
+      if(m.sector==='watch')return soldiers>targetSoldiers && !r.raid;
+      const staffing=village.people.filter(other=>!other.away&&other.sector===m.sector&&other.role!=='builder').length;
+      return staffing>1&& !p.projectId&&p.careSlot==null&&['idle','travel','rest','social'].includes(p.phase);
+    });
+    if(soldiers<2&&!r.raid){
+      const name=enlist(s);
+      record(s,'Westwatch volunteer',name+' joined the watch to keep the bridge staffed.',districts.watch.badge);
+      return;
     }
-    record(s,'A new face',name+' became a '+job.toLowerCase()+' in '+districts[id].name+'.',districts[id].badge);
+    const choices=[];
+    if(!r.raid&&soldiers<targetSoldiers){
+      for(const p of suitable.filter(p=>r.people[p.id].sector!=='watch'))choices.push({p,target:'watch'});
+    }
+    for(const p of suitable){
+      const m=r.people[p.id], home=village.originalJob(p).sector;
+      for(const [target,site] of Object.entries(sites)){
+        if(site&&!filled.has(site.id)&&target!==m.sector&&target!==home&&share(s,target)>.14)
+          choices.push({p,target,site:site.id});
+      }
+      if(m.sector!==home && (m.sector==='watch'||share(s,m.sector)<.1))
+        choices.push({p,target:home,home:true});
+    }
+    if(choices.length){
+      const offer=choose(choices,c=>c.home ? .20 : share(s,c.target),rng);
+      const {p,target}=offer,m=r.people[p.id],origin=village.originalJob(p);
+      const old=m.sector;
+      m.sector=target;
+      m.role=target==='watch'?'Soldier':offer.home?roles[origin.role]:recruitSpecs[target].occupation;
+      if(offer.site)m.careerSite=offer.site;else delete m.careerSite;
+      m.careerSince=s.time;
+      if(old==='watch'&&target!=='watch') village.resumeCareer(p,{x:-35,z:.8});
+      register();
+      record(s,'A change of work',m.name+' chose to become a '+m.role.toLowerCase()+
+        ' in '+districts[target].name+' and kept level '+m.level+'.',districts[target].badge);
+      return;
+    }
+    const openings=Object.entries(sites).filter(([k,site])=>site&&!filled.has(site.id)&&share(s,k)>=.10).map(([k])=>k);
+    const id=choose(openings,k=>r.budgets[k].weight,rng);
+    if(!id)return;
+    s.recruits[id]=sites[id].id;
+    village.rebuild();
+    register();
+    const spec=recruitSpecs[id];
+    record(s,'A new face',spec.name+' became a '+spec.occupation.toLowerCase()+' in '+districts[id].name+'.',districts[id].badge);
   }
 
-  function build() {
+  function buildingPace(id){
+    const fraction=share(s,id);
+    if(id==='watch'){
+      const onDuty=Object.entries(r.people).filter(([id,p])=>p.role==='Soldier'&&!status(s,id)).length;
+      return .78 + Math.min(.37,fraction*.45) + Math.min(.16,Math.max(0,onDuty-2)*.04);
+    }
+    const hands=village.people.filter(p=>!p.away&&p.sector===id&&p.role!=='builder').length;
+    return Math.min(1.22,.72+Math.min(.30,fraction*.6)+Math.min(.20,hands*.10));
+  }
+
+  function build(civilianRoom) {
     const ready=keys.filter(id=>r.budgets[id].weight>0 && canPay(r.budgets[id].stock,projectCost(s,id)) &&
-      (id==='watch'?!r.training:!s.jobs.some(j=>j.pose.sector===id)));
+      (id==='watch'?!r.training:civilianRoom&&!s.jobs.some(j=>j.pose.sector===id)));
     const id=choose(ready,k=>r.budgets[k].weight,rng);
     if(!id)return;
-    const duration=(21+Math.min(30,level(s,id)*2))*(r.known.includes('joinery') ? .75 : 1);
+    const duration=(pace.constructionBase+Math.min(64,level(s,id)*pace.constructionPerLevel))*(r.known.includes('joinery') ? .75 : 1);
     if(id==='watch') {
+      r.buildQuietUntil=s.time+pace.buildQuiet;
       pay(r.budgets[id].stock,projectCost(s,id));
-      r.training={left:duration,duration};
-      record(s,'Westwatch','The company began training for rank '+(r.watch+1)+'.',districts.watch.badge);
+      r.training={left:duration,duration,cozyRate:true};
+      record(s,'Westwatch','The company began fortifying the watch for rank '+(r.watch+1)+'.',districts.watch.badge);
       return;
     }
     const site=planSite(s,id,rng,village.people);
     if(!site)return;
     const {pose,upgrade,demolish}=site;
+    r.buildQuietUntil=s.time+pace.buildQuiet;
     pay(r.budgets[id].stock,projectCost(s,id));
     if(demolish) s.buildings.splice(s.buildings.indexOf(demolish),1);
     if(pose.reserve>(s.reserveTiers[id]??0)) s.reserveTiers[id]=pose.reserve;
     clearTownTreesAt(s,pose);
-    s.jobs.push({id:'project-'+s.nextId++,pose,upgrade,elapsed:0,duration,...(demolish?{previous:demolish}:{})});
+    s.jobs.push({id:'project-'+s.nextId++,pose,upgrade,elapsed:0,duration,cozyRate:true,...(demolish?{previous:demolish}:{})});
     village.rebuild();
     if(demolish)register();
     let message=(upgrade?'Renovating ':'Building ')+buildingName(pose);
@@ -358,9 +435,10 @@ export function townLife(s,rng=Math.random) {
   function step(dt) {
     for(const d of Object.values(s.districts)) d.activity=100;
     for(const p of village.people) {
-      p.away=!!status(s,p.id);
+      p.away=!r.people[p.id]||r.people[p.id].sector==='watch'||!!status(s,p.id);
     }
-    const completed=stepSettlement(s,dt);
+    const rates=Object.fromEntries([...new Set(s.jobs.map(j=>j.pose.sector))].map(id=>[id,buildingPace(id)]));
+    const completed=stepSettlement(s,dt,job=>job.cozyRate===true ? rates[job.pose.sector]??1 : 1);
     if(completed.length) {
       village.rebuild();
       register();
@@ -379,25 +457,25 @@ export function townLife(s,rng=Math.random) {
         record(s,'Research complete',studies[id].name+' · '+studies[id].perk+'.',sectors.education.badge);
       }
     }
-    if(r.training && (r.training.left-=dt)<=0) {
+    if(r.training && (r.training.left-=dt*(r.training.cozyRate===true?buildingPace('watch'):1))<=0) {
       r.watch++;
       r.training=null;
-      record(s,'Westwatch','Training complete. The watch reached rank '+r.watch+'.',districts.watch.badge);
+      record(s,'Westwatch','Fortification complete. The watch reached rank '+r.watch+'.',districts.watch.badge);
     }
     if(s.time>=r.nextIncome) {
-      r.nextIncome++;
+      r.nextIncome=s.time+pace.workPayout;
       income(s);
     }
     if(s.time>=r.nextBuild) {
-      r.nextBuild=s.time+6+rng()*5;
+      r.nextBuild=s.time+waitFor(pace.buildReview,pace.buildJitter,rng);
       const crew=village.people.filter(p=>p.role==='builder'&&!p.away);
-      if(s.jobs.length<Math.min(3,crew.length)) build();
+      if(s.time>=r.buildQuietUntil) build(s.jobs.length<Math.min(2,crew.length));
     }
     if(s.time>=r.nextArrival) {
       arrive();
-      r.nextArrival=s.time+25+35*rng();
+      r.nextArrival=s.time+waitFor(pace.careerReview,pace.careerJitter,rng);
     }
     return completed;
   }
-  return {village,step};
+  return {village,step,buildingPace};
 }

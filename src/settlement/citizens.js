@@ -196,6 +196,23 @@ export function createCitizens(state, random = Math.random) {
     return available[person.depot && !principal.away && !principal.projectId ? 1 : 0];
   };
 
+  const originalJobs=new WeakMap(), assignments=new WeakMap();
+  function originalJob(p) {
+    if(!originalJobs.has(p)) originalJobs.set(p,{sector:p.sector,role:p.role,recruitSite:p.recruitSite});
+    return originalJobs.get(p);
+  }
+  function resumeCareer(p,point=p) {
+    const start=nav.project(point);
+    Object.assign(p,start,{phase:'idle',elapsed:0,duration:1,path:null,placeId:null,projectId:null,
+      row:null,resume:null,greeting:null,gatheringMotion:null,careSlot:null,moving:false});
+  }
+  function setCareer(p,assignment) {
+    const home=originalJob(p), site=assignment?.site??null;
+    if(assignments.has(p)&&assignments.get(p)!==site)resumeCareer(p);
+    assignments.set(p,site);
+    Object.assign(p,assignment?{sector:assignment.sector,role:assignment.sector==='agriculture'?'farm':'staff',recruitSite:site}:home);
+  }
+
   function snapshot() {
     state.citizens = people.map(({ id, x, z, facing, phase, elapsed, duration, round, placeId, projectId, row, resume, wellUntil, careSlot, joinerCycles, farmTurns }) =>
       (plantingPhases.includes(phase) ? {id,x,z,facing,phase:'idle',elapsed:0,duration:1,round,wellUntil} :
@@ -1248,5 +1265,5 @@ export function createCitizens(state, random = Math.random) {
     const fern=people.find(p=>p.id==='fern');
     return Boolean(fern?.phase==='idle'&&beginFlowerWork(fern));
   };
-  return { people, step, snapshot, rebuild, visual, details, canReachFernBed, offerFlowerWork, followPoint, wakeDistrict, tapCitizen, millFrontOpen, get bonuses() { return bonuses; }, get barrowPlan(){return barrowPlan;}, get fishPlan(){return fishPlan;} };
+  return {originalJob,setCareer,resumeCareer, people, step, snapshot, rebuild, visual, details, canReachFernBed, offerFlowerWork, followPoint, wakeDistrict, tapCitizen, millFrontOpen, get bonuses() { return bonuses; }, get barrowPlan(){return barrowPlan;}, get fishPlan(){return fishPlan;} };
 }
