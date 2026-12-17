@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {goods} from '../src/settlement/budget.js';
 import {newRealm,townLife,decodeRealm,hire,depart,status,collectExpedition,retireExpedition,descend} from '../src/settlement/realm.js';
-import {stepDungeon} from '../src/settlement/dungeon.js';
+import {stepDungeon,floorCount} from '../src/settlement/dungeon.js';
 
 const rng=()=>.39;
 function scene(){
@@ -48,7 +48,9 @@ test('a full interactive expedition survives reload and only credits its last ch
   r.people.vale.level=10;
   r.gate={index:0,until:100};
   assert.ok(depart(s,['vale','moss','watch-0'],rng));
-  for(let floor=1;floor<=3;floor++){
+  const total=floorCount(s.realm.trip.dungeon);
+  assert.ok(total>=4&&total<=7);
+  for(let floor=1;floor<=total;floor++){
     let run=s.realm.trip.dungeon;
     const start=run.party[0].z;
     stepDungeon(run,.25,{x:0,z:-1});
@@ -60,12 +62,12 @@ test('a full interactive expedition survives reload and only credits its last ch
     for(let i=0;i<1800&&run.phase==='fight';i++){
       const hero=run.party[0];
       const enemy=run.enemies.filter(e=>e.hp>0).sort((a,b)=>Math.hypot(a.x-hero.x,a.z-hero.z)-Math.hypot(b.x-hero.x,b.z-hero.z))[0];
-      if(!enemy)break;
+      if(!enemy){stepDungeon(run,.05);continue;}
       const dx=enemy.x-hero.x,dz=enemy.z-hero.z,dist=Math.hypot(dx,dz);
       stepDungeon(run,.05,{x:dist>3.5?dx/dist:0,z:dist>3.5?dz/dist:0});
     }
-    assert.equal(run.phase,floor<3?'exit':'chest');
-    if(floor<3){assert.equal(collectExpedition(s,rng),false);assert.ok(descend(s));}
+    assert.equal(run.phase,floor<total?'exit':'chest');
+    if(floor<total){assert.equal(collectExpedition(s,rng),false);assert.ok(descend(s));}
   }
   const before=s.stone;
   assert.ok(collectExpedition(s,rng));

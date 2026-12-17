@@ -198,7 +198,7 @@ export function depart(s,ids,rng=Math.random) {
     const p=r.people[id],hero=isHero(id);
     return {id,name:p.name,hero,level:p.level,...stats(s,id),...(hero?{gear:gearStats(p)}:{})};
   });
-  const dungeon=createDungeon({index,party,seed:Math.floor(rng()*2**32)});
+  const dungeon=createDungeon({index,party,seed:Math.floor(rng()*2**32),format:2});
   if(!dungeon)return false;
   r.trip={index,ids:[...ids],start:s.time,end:s.time,dungeon};
   const g=gates[index];
