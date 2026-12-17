@@ -5,7 +5,7 @@ export function heroGearMarkup(id,p,locked=false) {
   if(!Object.hasOwn(heroes,id))return '';
   const items=p.gear?.bag??[];
   const current=gearItems[p.gear?.weapon]??starterWeapons[id];
-  const weaponLine=`<small>Wielding ${current.name} · ${current.weaponClass}</small>`;
+  const weaponLine=`<small>Chests recovered · ${p.expeditions??0}</small><small>Wielding ${current.name} · ${current.weaponClass}</small>`;
   if(!items.length)return weaponLine+'<small>Find more gear in boss chests.</small>';
   return `<section class="hero-pack" aria-label="${heroes[id].name}’s gear">
     <strong>Pack · ${items.length}/${Object.keys(gearItems).length}</strong>

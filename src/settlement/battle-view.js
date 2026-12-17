@@ -1,3 +1,4 @@
+import {gearItems,starterWeapons} from './hero-gear.js';
 import {fitHeroGear} from './hero-gear-view.js';
 import * as THREE from 'three';
 import {assetObject} from '../view/models.js';
@@ -30,13 +31,16 @@ function animateRig(body,asset,assets,model) {
     return actions.get(name);
   };
   const swing=model==='keeper'?'Spellcast_Shoot':model==='warden'?'1H_Melee_Attack_Slice_Horizontal':'1H_Melee_Attack_Slice_Diagonal';
-  return (motion,clock,strike,hit,ranged)=>{
+  return (motion,clock,strike,hit,ranged,weaponClass)=>{
     for(const a of actions.values())a.weight=0;
     const base=action(motion);
     base.time=clock%base.getClip().duration;
     base.weight=1;
     if(strike>=0&&strike<1) {
-      const a=action(ranged?'Spellcast_Shoot':swing);
+      const clip=weaponClass==='staff'?'Spellcast_Shoot':
+        weaponClass==='polearm'?'2H_Melee_Attack_Chop':
+        weaponClass==='sword'?'1H_Melee_Attack_Slice_Diagonal':ranged?'Spellcast_Shoot':swing;
+      const a=action(clip);
       a.time=strike*a.getClip().duration;
       a.weight=clamp(Math.min(strike,1-strike)*7);
       base.weight-=a.weight;
@@ -274,13 +278,13 @@ export function createBattleView(scene,assets,walkingHeight,traveller,reduced) {
       const patrol=Math.sin(t*.63+i);
       const z=enemy?lane(i,a.count):1.1+Math.floor(i/4)*1.6+patrol*.74;
       const close=style.effect==='slash';
-      const reserve=close&&rank>0&&model!=='keeper';
-      const kind=enemy?(close?'slash':'spell'):model==='keeper'?'spell':style.effect;
-      if(hero) {
-        fitHeroGear(body,r.people[key],key);
-        if(!r.people[key].gear?.weapon)equip(actor,style,fighting);
-        else if(actor.prop){actor.prop.removeFromParent();actor.prop=null;}
-      }
+      const reserve=close&&rank>0&&!hero;
+      // Heroes always carry their personal weapon, even without rare gear.
+      // At range the weapon projects a spell across the battle line.
+      const weapon=hero?(gearItems[r.people[key].gear?.weapon]??starterWeapons[key]):null;
+      const kind=hero?(close&&!rank&&weapon.weaponClass!=='staff'?'slash':'spell'):
+        enemy?(close?'slash':'spell'):style.effect;
+      if(hero)fitHeroGear(body,r.people[key],key);
       else if(!enemy)equip(actor,style,fighting||!travel);
       let motion='Walking_A';
       if(travel) {
@@ -298,7 +302,7 @@ export function createBattleView(scene,assets,walkingHeight,traveller,reduced) {
         body.rotation.y=Math.cos(t*.63+i)>0?0:Math.PI;
         if(r.training&&patrol>.72)motion='Cheer';
       }
-      Object.assign(actor,{motion,sign,kind,i,rank,enemy,target:null,hit:-1,strike:-1});
+      Object.assign(actor,{weapon,motion,sign,kind,i,rank,enemy,target:null,hit:-1,strike:-1});
       if(combat&&fighting&&!reserve)lines[Number(enemy)].push(actor);
       if(combat&&reserve&&!enemy)actor.motion='Cheer';
     }
@@ -346,7 +350,10 @@ export function createBattleView(scene,assets,walkingHeight,traveller,reduced) {
       actor.center.copy(body.position);
       actor.center.y+=actor.height*.58;
       actor.point.copy(actor.center);
-      if(ranged) {
+      const held=actor.weapon&&actor.hand?.getObjectByName('Regalia');
+      if(held){
+        held.localToWorld(actor.point.fromArray(held.userData.chargePoint));
+      } else if(ranged) {
         // Aim the stylized effect along the actor's facing, even on a mirrored rig.
         scratch.set(Math.sin(body.rotation.y),.18+.25*recoil,Math.cos(body.rotation.y));
         actor.hand.getWorldPosition(actor.point);
@@ -358,7 +365,7 @@ export function createBattleView(scene,assets,walkingHeight,traveller,reduced) {
       } else {
         actor.point.x+=sign*.37;
       }
-      actor.color=enemy?0xff668f:kind==='spell'?0xc792ff:style?.color;
+      actor.color=actor.weapon?Number.parseInt(actor.weapon.color.slice(1),16):enemy?0xff668f:kind==='spell'?0xc792ff:style?.color;
     }
     if(!still)for(const actor of actors.values()){
       if(!actor.target)continue;

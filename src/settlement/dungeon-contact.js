@@ -65,7 +65,8 @@ export function drawContact(c,e,project,scale,{target=null,clash=false,reduced=f
   const at=project(x,z,y),a=project(e.fromX,e.fromZ,.85);
   const heading=Math.atan2(at.y-a.y,at.x-a.x);
   const time=e.age/pDuration(e),power=clash?1.17:metal?.84:.57;
-  if(!reduced&&(!metal&&['star-bolt','bolt','tidal-thrust','tide'].includes(e.kind))){
+  const fly=!e.targetId&&!metal&&['star-bolt','bolt','tide'].includes(e.kind);
+  if(!reduced&&fly){
     const p=clamp(time/.39,0,1),h=lerp(.95,y,p)+Math.sin(p*Math.PI)*.20;
     const head=project(lerp(e.fromX,x,p),lerp(e.fromZ,z,p),h);
     const tail=project(lerp(e.fromX,x,Math.max(0,p-.19)),lerp(e.fromZ,z,Math.max(0,p-.19)),h+.04);
@@ -76,7 +77,6 @@ export function drawContact(c,e,project,scale,{target=null,clash=false,reduced=f
       c.strokeStyle=g;c.lineWidth=Math.max(1.8,scale*.108);c.beginPath();c.moveTo(tail.x,tail.y);c.lineTo(head.x,head.y);c.stroke();c.restore();
     }
   }
-  const fly=!metal&&['star-bolt','bolt','tide'].includes(e.kind);
   const p=clamp((time-(fly?.32:0))/(fly?.68:1),0,1);
   if((fly&&time<.32)||p>=1||reduced&&p>.28)return;
   c.save();c.translate(at.x,at.y);c.scale(scale,scale);
@@ -178,4 +178,27 @@ export function drawFinisher(c,e,project,scale,reduced){
   }
   c.restore();
   return true;
+}
+
+// Bridge the reach of magical blades and staffs from the animated socket.
+// The leading edge reaches the victim on the same tick as the health change.
+export function drawDelivery(c,move,from,to,scale,progress){
+  const dx=to.x-from.x,dy=to.y-from.y,span=Math.hypot(dx,dy);
+  if(span<scale*.42||progress<=0||progress>1)return;
+  const metal=metalMoves.has(move);
+  const color=colors[move]??colors.bolt;
+  const t=progress,reach=span*t;
+  const arc=move==='crosscut'||move==='sweep'||move==='sun-arc';
+  const bend=arc?Math.min(span*.27,scale*.77)*(move==='sweep'?-1:1):0;
+  const start=metal?0:Math.max(0,reach-scale*1.42);
+  const width=Math.max(1.6,scale*(arc?.17:metal?.09:.073));
+  c.save();c.translate(from.x,from.y);c.rotate(Math.atan2(dy,dx));
+  const light=c.createLinearGradient(start,0,reach,0);
+  light.addColorStop(0,color+'00');light.addColorStop(.64,color);light.addColorStop(1,'#fffde6');
+  c.beginPath();c.moveTo(start,0);
+  c.quadraticCurveTo((start+reach)/2,bend*t,reach,0);
+  c.lineCap='round';c.globalAlpha=.36;c.lineWidth=width*2.3;c.strokeStyle=color;c.stroke();
+  c.globalAlpha=.97;c.lineWidth=width;c.strokeStyle=light;c.stroke();
+  c.fillStyle='#fff8cf';c.beginPath();c.arc(reach,0,width*(metal?.68:1.56),0,Math.PI*2);c.fill();
+  c.restore();
 }

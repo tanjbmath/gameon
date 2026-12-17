@@ -1,3 +1,5 @@
+import {attackPose,clipPhase} from './dungeon-motion.js';
+import {stance} from './dungeon-expanse.js';
 import {chargeSeconds} from './dungeon.js';
 import * as T from 'three';
 import {randomSource} from './landscape.js';
@@ -155,13 +157,13 @@ function fighter(u,d,seat,assets,owned) {
   const asset=assets[name];
   const height=leader?2.24:ally?1.43:u.boss?2.95:u.kind==='swarm'?.88:u.kind==='brute'?1.6:u.kind==='charger'?1.78:u.kind==='hexer'?1.43:u.kind==='spitter'?1.25:1.16;
   const body=assetObject(asset,ally?height*Math.max(...asset.size)/asset.size.y:height);
-  let mixer,clips,active;
+  let mixer,clips;
   const joints=[];
   if(ally) {
     body.children[0].position.x=body.children[0].position.z=0;body.scale.x*=-1;
     if(leader) fitHeroGear(body,u,u.id);
     else {
-      for(const part of ['Knight_Helmet','Knight_Cape','Badge_Shield']) {
+      for(const part of ['Knight_Helmet','Knight_Cape','Badge_Shield','1H_Sword']) {
         const obj=body.getObjectByName(part);if(obj)obj.visible=false;
       }
       const hat=assets[seat===1?'forestWatch':'industrialWatch'].scene.getObjectByName('Headwear');
@@ -172,7 +174,14 @@ function fighter(u,d,seat,assets,owned) {
     for(const source of [assets.workAnimations,assets.keeper,assets.hero,asset]){
       for(const clip of source?.animations??[])library.set(clip.name,clip);
     }
-    clips=Object.fromEntries([...library].map(([name,clip])=>[name,mixer.clipAction(clip)]));
+    clips={};
+    for(const name of new Set(['Idle','Running_A','Hit_A',...Object.values(moveMotion)])){
+      const clip=library.get(name);
+      if(!clip)continue;
+      const action=mixer.clipAction(clip).play();
+      action.paused=true;
+      clips[name]=action;
+    }
   }
   body.traverse(n=>{
     if(n.isSkinnedMesh)owned.push(n.skeleton);
@@ -182,28 +191,39 @@ function fighter(u,d,seat,assets,owned) {
     new T.MeshBasicMaterial({color:0x1d1223,transparent:true,opacity:.36,depthWrite:false}));
   owned.push(shadow.geometry,shadow.material);
   const hover=['jelly','novaray','voltwasp'].includes(name);
-  let px=u.x,pz=u.z,lastMove;
-  function tick(u,t,dt) {
+  const restScale=body.scale.clone();
+  let px=u.x,pz=u.z;
+  function tick(u,t,dt,reduced) {
     const running=Math.hypot(u.x-px,u.z-pz)>.0001;
     px=u.x;pz=u.z;
     shadow.position.set(px,.012,pz);
-    body.position.set(px,0,pz);body.rotation.y=u.facing;
+    body.position.set(px,0,pz);
+    body.rotation.set(0,u.facing,0,'YXZ');
+    const out=!u.hp && !reduced ? Math.max(0,1-u.hit/.16) : 0;
+    body.scale.copy(restScale).multiplyScalar(1-out*out);
+    shadow.scale.setScalar(1-out);
+    body.position.y=out*.45;
     if(ally) {
-      const kind=u.gear?.attack,move=leader&&u.attack>0?u.move:null;
-      const attackClip=(leader?(clips[moveMotion[move]]??clips[relicMotion[kind]]):clips.Spellcast_Shoot)??
-        (u.id==='rune'?clips.Spellcast_Shoot:clips['1H_Melee_Attack_Slice_Diagonal'])??clips.Idle;
-      const next=u.attack>0?attackClip:(u.hit>0?clips.Hit_A:running?clips.Running_A:clips.Idle)??clips.Idle;
-      if(next&&(next!==active||move!==lastMove)){
-        lastMove=move;
-        if(active!==next)active?.fadeOut(.05);next.reset().fadeIn(.05).play();active=next;
-        next.timeScale=u.attack>0?Math.max(1,next.getClip().duration/.29):1;
+      const pose=attackPose(u),move=pose?.move;
+      const base=(running?clips.Running_A:null)??clips.Idle;
+      for(const clip of Object.values(clips))clip.weight=0;
+      base.weight=1;
+      base.time=t%base.getClip().duration;
+      const action=pose?(leader?(clips[moveMotion[move]]??clips[relicMotion[u.gear?.attack]]??
+        clips['1H_Melee_Attack_Slice_Diagonal']):clips.Spellcast_Shoot):u.hit>0?clips.Hit_A:null;
+      if(action){
+        const phase=pose?clipPhase(pose,action.getClip().name):Math.max(0,1-u.hit/.16);
+        action.time=phase*action.getClip().duration;
+        action.weight=Math.min(1,phase*7,(1-phase)*5);
+        base.weight=1-action.weight;
       }
-      mixer.update(dt);
-      const accent=leader&&u.attack>0?Math.sin(Math.PI*(1-u.attack/.29)):0;
-      body.rotation.z=accent*(kind==='vine'?.19:kind==='nova'?-.16:0);
-      body.rotation.x=accent*(kind==='tide'?.23:kind==='nova'?-.12:0);
+      // Sampling the simulation clock avoids a restarted swing after a save
+      // or a missed frame, even when the actor starts moving during a cast.
+      mixer.update(0);
+      if(!leader||reduced)return;
+      const accent=pose?Math.sin(Math.PI*.5*pose.prepare)*(1-pose.follow)**2:0;
       if(leader&&u.charge>0){
-        const windup=Math.min(1,(1-u.charge/chargeSeconds)*3);
+        const windup=Math.min(1,(1-u.charge/chargeSeconds)*3)*(1-accent);
         body.rotation.x-=windup*.19;
         body.rotation.z+=windup*(u.style==='staff'?.13:-.21);
       }
@@ -212,19 +232,30 @@ function fighter(u,d,seat,assets,owned) {
         body.position.x+=accent*lunge*Math.sin(u.facing);
         body.position.z+=accent*lunge*Math.cos(u.facing);
         body.position.y+=accent*(move==='guard-break'?.29:move==='orbit'?.17:move==='sunfall'?.45:move==='thunder-ring'?.33:move==='starburst'?.22:0);
-        if(move==='sun-arc'||move==='sweep'||move==='thorn-ring')body.rotation.y+=(move==='sun-arc'?1.9:move==='thorn-ring'?.43:-1.3)*accent;
+        if(move==='sun-arc'||move==='sweep'||move==='thorn-ring'){
+          const turn=pose.prepare<1?-Math.sin(pose.prepare*Math.PI):Math.sin(pose.follow*Math.PI);
+          body.rotation.y+=(move==='thorn-ring'?.43:.72)*turn;
+        }
         body.rotation.x+=accent*(({'guard-break':-.62,'tidal-thrust':.34,'step-cut':.24,'star-bolt':-.23,'thorn-ring':.17,sunfall:.53,starburst:-.22,'thunder-ring':.6})[move]??0);
         body.rotation.z+=accent*(({'crosscut':-.32,'orbit':.28,'sweep':.22})[move]??0);
       }
     } else {
+      if(reduced){body.position.y=hover?.27:0;return;}
       const beat=7*t+px*.4;
-      body.position.y=hover?.27+.095*Math.sin(beat):Math.abs(Math.sin(beat))*.075;
-      body.rotation.x=u.hit>0?-.29:u.tell?-.23:u.attack>0?.38:.05*Math.cos(beat);
-      body.rotation.z=.07*Math.sin(beat);
+      const tension=u.tell?1-u.tell.left/stance[u.tell.kind].windup:0;
+      const snap=u.dash?1:(u.attack/.29)**2;
+      const flinch=u.hit/.16;
+      const lean=u.tell?.kind==='rush'?.42:u.tell?.kind==='quake'?.54:.28;
+      body.position.y+=hover?.27+.095*Math.sin(beat):running?Math.abs(Math.sin(beat))*.075:0;
+      body.rotation.x=.43*snap-lean*tension-.32*flinch+.034*Math.cos(beat);
+      body.rotation.z=.045*Math.sin(beat)+out*.65;
+      body.translateZ((u.dash?0:.22*snap)-.23*tension-.24*flinch);
+      body.position.y=Math.max(0,body.position.y);
       for(const n of joints) {
         const sign=n.name.endsWith('L')?-1:1;
         if(n.name.startsWith('Wing'))n.rotation.z=sign*(.18+.42*Math.sin(beat*4));
-        else n.rotation.x=sign*Math.sin(beat)*.4;
+        else if(n.name.startsWith('Arm'))n.rotation.x=sign*.18*Math.sin(beat)-1.46*tension+.45*snap;
+        else n.rotation.x=sign*Math.sin(beat)*(running?.42:.08);
       }
     }
   }
@@ -248,17 +279,18 @@ export function buildStage(d,assets) {
   owned.push(stone,floorRing,baseColor,warmLight);
   const cache=assetObject(assets.cache,2.2);cache.position.y=.25;chest.add(cache);
   scene.add(gate,chest);
-  function tick(d,dt) {
+  function tick(d,dt,reduced) {
     gate.visible=d.phase==='exit';chest.visible=d.phase==='chest';
     for(const [i,u] of [...d.party,...d.enemies].entries()) {
-      if(!actors.has(u.id)&&u.hp>0) {
+      const visible=u.hp>0||(!reduced&&u.hit>0&&d.phase==='fight');
+      if(!actors.has(u.id)&&visible) {
         const a=fighter(u,d,i<d.party.length?i:-1,assets,owned);
         actors.set(u.id,a);scene.add(a.body,a.shadow);
       }
       const a=actors.get(u.id);
       if(!a)continue;
-      a.body.visible=a.shadow.visible=u.hp>0;
-      if(u.hp>0)a.tick(u,d.time,dt);
+      a.body.visible=a.shadow.visible=visible;
+      if(visible)a.tick(u,d.time,dt,reduced);
     }
   }
   return {scene,tick,actors,dispose(){

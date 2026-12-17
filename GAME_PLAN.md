@@ -8,8 +8,8 @@ The [original roadmap](PLAYSTORE_ROADMAP.md) is preserved. The numbers below are
 
 1. **Living town and district budgets, playable.** Work, trade and dungeon payouts fund districts. Residents wear era-specific clothing and take market breaks or celebrate openings. Follow a resident to see what they are doing. Crews visibly dismantle and replace eligible buildings. Playtest the pace of these scenes and the visibility of material deliveries on a phone.
 2. **Optional encounters, playable.** A Moss Hopper finds berries near Sunmeadow, a Scrap Golem gathers parts at Timberworks and a Spore Floater drifts toward a nursery beacon near Fernbank. A nearby resident can walk over and greet the visitor without player input. The Hopper visits Forest and Medieval towns, the Golem visits Industrial and Modern towns, and the Floater visits Space towns. The encounter uses the highest completed building era at arrival. Visits stay separate from raids and progression. Profile a busy town on a physical Android device before adding more species.
-3. **Playable hero expeditions.** Unlock portals after the first hero contract, steer one hero through three terrain-themed floors with up to two town followers, and keep optional earned gear in each hero’s own inventory.
-4. **Longer progression.** Test automatic hero equipment upgrades, citizen career specialisation, era research and bounded offline progress with a return recap. Check that the free path remains viable.
+3. **Playable hero expeditions.** Unlock portals after the first hero contract, steer one hero through four to seven floors in one of three biomes with up to two town followers, and keep optional earned gear in each hero’s own inventory.
+4. **Longer progression, first pass.** Districts shows the current chapter, next goal and reasons for delays. Test first-find equipment, district specialisation, era research, optional landmarks and the return recap with players.
 5. **Android and cosmetics.** Prove save recovery and performance on phones before piloting optional building themes, hero outfits and seasonal decorations. Add Play billing after rights, privacy and free-play checks.
 
 Keep the polished Glowcap Lantern from PR #2. Use the approved offline TripoSR workflow for suitable rigid pieces only. Keep rigged and articulated parts intact and compare any changes at game zoom.
@@ -35,7 +35,7 @@ Start the commercial rights inventory now. Record source, author, license eviden
 | Research in Owlcrest | Choose forestry, framing, field medicine or caravan routes. Spend once. The effect begins on completion. Research runs at half speed when every scholar is away. |
 | Explore a dungeon | Send one to three residents to a randomly appearing gate. The party leaves work and defense until it returns. |
 
-The main entry uses `realm-main.js`, `realm.js` and `realm-view.js`. The existing settlement engine supplies jobs, navigation, era gates, staged building meshes, trade and seasons. Districts have up to three concurrent civilian construction projects townwide. A funded district searches open land and reserves before replacing an eligible site. Crews skip starter buildings, essential sites, staffed workplaces, occupied buildings and gathering places. When they replace a site, the old roof and walls come down during the first fifth of the job. Foundations, framing and the new building rise in turn. The saved job records the old structure for the animation. Reloading resumes the same project without another charge.
+The main entry uses `realm-main.js`, `realm.js` and `realm-view.js`. The existing settlement engine supplies jobs, navigation, era gates, staged building meshes, trade and seasons. The town can run up to two civilian projects at once when enough builders are home. A funded district searches open land and reserves before replacing an eligible site. Crews skip starter buildings, essential sites, staffed workplaces, occupied buildings and gathering places. When they replace a site, the old roof and walls come down during the first fifth of the job. Foundations, framing and the new building rise in turn. The saved job records the old structure for the animation. Reloading resumes the same project without another charge.
 
 ### District roles and town wellbeing
 
@@ -64,6 +64,8 @@ New recruit-gated runs roll 4–7 floors from their saved seed. Rooms range from
 
 Melee enemies pursue, chargers telegraph a lane then rush along it, spitters fire moving shots that can be dodged or blocked by scenery, and casters mark a spot before hitting it. Bosses alternate a quake, a rush and a targeted spell. At most three enemies telegraph at once; quieter rooms and floor recovery keep the longer run manageable. Readable warnings and a reduced-motion option matter more than filling the screen with effects. The renderer still uses one WebGL scene with repeated scenery drawn in batches.
 
+**Combat timing.** In larger rooms, heroes and companions face their intended target through the swing or cast. Damage, recoil and the weapon trail share a single clock that survives saving. Companions can pick a different foe when an ally has already committed a lethal blow. Eight gold marks under the hero’s health bar signal a charged finisher. Step clear of the lit footprint before a swipe, spell or quake lands. A spitter’s warning extends to the first obstacle or its maximum range. The town still resolves raids automatically. Heroes keep their personal weapons while Westwatch soldiers use era equipment.
+
 ## 2 · Give every era a reason to stay
 
 Keep upgrades automatic. Test district funding and the value of research across eras. Show the cause of a delay in the district list when funds, crew or prerequisites are missing.
@@ -80,9 +82,26 @@ Use `progression.js` as the baseline. Simulate ordinary income across all eight 
 
 **Pass when** guest saves reach every era through normal production, mixed-era layouts remain valid and a returning player can identify their next goal. Observe players on short and repeated sessions before expanding the catalogue.
 
+### First Phase 2 implementation
+
+Districts follows completed sites, even if the chapter clock runs ahead. Its progress card points to one goal at a time. The sliders still divide only the fixed share of incoming supplies. Each row shows shortages, funding holds, busy or absent builders and era dependencies. Expand Income & away earnings to see how payouts were divided. After a minute away, the Journal also shows the latest return receipt for this session.
+
+At each construction review, a funded district ready for its first site in a new era has five times its usual selection weight. Other eligible era rebuilds have twice the usual weight. A failed site search leaves the stock untouched and lets the crew try another district. After Forest readiness and local level 6, crews stop repeating cosmetic renovations on already refinished sites. Converted sites keep their identity during improvements. Modern civic discoveries and Space landmarks use existing artwork and search open land before the next reserve. The first qualifying reviews have an 18% chance per eligible design. Broad town development eventually guarantees a placement attempt. These extras are optional.
+
+| Completed Owlcrest era | New study | Benefit after completion |
+| --- | --- | --- |
+| Medieval | Craft guilds | Double on-duty XP |
+| Industrial | Steam cranes | 25% faster upgrades |
+| Modern | Rescue teams | Halve recovery time, including with Field medicine |
+| Space | Orbital recycling | District projects consume 20% less lumber and stone |
+
+Run `node scripts/playtest-realm-eras.mjs 11 29 73` for 64 hours per guest with default funding, one-second simulation steps and no purchases or bonus grants. The batch test skips walking. Add `--walk` to include citizen navigation. The test checks save decoding hourly, validates completed building placements and samples idle district conditions once a minute. Counts are district-minutes and the first matching reason is recorded. The land count covers failed searches for missing ordinary developments. Real-time touch play and human pacing still need testing.
+
 ### 2A · Residents and heroes
 
-Citizens gain experience with time on duty and on expeditions. Job openings depend on completed workplaces and the training rank of Westwatch. The [profession models](src/assets/professions/ATTRIBUTION.md) extend the shared character rigs. Vale boosts loot by half, Orla halves casualty risk when defending and Rune cuts 15 seconds from journeys. Heroes can be wounded. Soldiers can also die.
+Citizens gain experience with time on duty and on expeditions. Job openings depend on completed workplaces and the training rank of Westwatch. The [profession models](src/assets/professions/ATTRIBUTION.md) extend the shared character rigs. Vale boosts loot by half, Orla halves casualty risk when defending and Rune has the highest starting power. Heroes can be wounded. Soldiers can also die.
+
+A civilian becomes Skilled after 225 work payouts in one district and a Master after 1,350. Their own output in that district rises by 5% and then 10%. A job change preserves practice in the previous district. Away earnings do not grant practice. A hero keeps a count of recovered chests from this update onward. Their first rare weapon and first armor piece equip automatically. Later items stay in the pack, including after a player chooses to return to starter gear.
 
 The [civilian wardrobe](src/assets/workwear/ATTRIBUTION.md) has six job groups, sixteen occupation pins and six hairstyles. Resident IDs keep personal details consistent across saves. Outfits follow the most advanced completed building in the worker’s own district. Westwatch keeps its town-wide equipment rules.
 
@@ -93,7 +112,7 @@ Next, test whether people can identify workers at town zoom. Give each hero more
 ### 2B · Playable hero expeditions
 
 - No portal before a hero is recruited. Choose exactly one recruited hero to lead and up to two townsfolk. The hero moves with a floating touch joystick or keyboard; companions follow and attack foes in range without orders. Active party members are unavailable for town duties and defense.
-- Three routes: crystal caves (Moonlit Hollow, stone), deep forest (Glowcap Grotto, lumber), and seaside ruins (Starfall Vault, gold). Each route has three floors: an opening encounter, a swarm, and a boss arena. Finish each floor to go deeper and open the last chest only after every last-floor foe is defeated.
+- Three routes: crystal caves (Moonlit Hollow, stone), deep forest (Glowcap Grotto, lumber), and seaside ruins (Starfall Vault, gold). New routes have four to seven floors with a boss in the last room. Older three-floor runs remain playable. Finish each floor to go deeper and open the last chest only after every last-floor foe is defeated.
 - A defeated party can return empty-handed; return to town can also suspend an ongoing dungeon for later. The dungeon takes normal active input even if the town’s 2×/4× debug buttons were previously selected. Combat and loot do not progress while away. Existing older timed parties finish once upon return, but new parties are playable.
 - Treasure awards resources and can contain a route relic or rare gear. Each hero owns their own bag with weapon and armor slots. Combat animation is a main attraction. Sword cuts, staff casts and heavy polearm blows should be readable from stance, wind-up and follow-through before the effect lands, with several moves per family and room for a second avoidable beat. Show different cast and impact shapes, preserve a clear view of enemies on phones, and do not cover normal fights with a persistent tutorial banner. An equipped item changes what the hero wears or holds. Rare weapon effects include burst, life drain and piercing line. Gear only comes from gameplay. Make the visible hero read clearly as a named lead character, not a scaled-up townsperson.
 - Save the party, floor, encounter and gear snapshot. Credit loot and release the party together once. Do not let repeated taps, page reloads or abandoned expeditions duplicate a chest.
@@ -116,7 +135,7 @@ Next, test raid frequency, the quiet interval after casualties, accessibility of
 
 ## 3 · Two-week pacing and away earnings
 
-Target Space no sooner than **56 unpaused foreground hours**, roughly two weeks at four active hours a day. Medieval, Industrial and Modern have earliest progression thresholds of 6, 18 and 32 active hours. The normal district, building and prerequisite goals still apply and construction takes time after meeting a threshold. The fast-forward button and earnings while away do not advance this chapter clock. Preserve previously earned eras.
+Target Space no sooner than **56 unpaused foreground hours**, roughly two weeks at four active hours a day. Medieval, Industrial and Modern have earliest progression thresholds of 9, 18 and 32 active hours. Forest and Medieval each get about nine hours before the next era becomes eligible. Saves with a Medieval site already built or underway keep that progress and their recorded active hours. The normal district, building and prerequisite goals still apply and construction takes time after meeting a threshold. The fast-forward button and earnings while away do not advance this chapter clock. Preserve previously earned eras.
 
 When GameOn is closed or hidden, earn **15% of normal work income for at most eight hours per local day**. Use the existing district budget split. Reconcile against a saved checkpoint and show the result on return; do not simulate extra raids, expeditions, construction, trade returns, career changes or XP. Account across local midnight and repeated shorter sessions without paying the same time twice. It is fine to check in briefly; there is no streak or punishment.
 

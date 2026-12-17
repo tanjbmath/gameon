@@ -1,4 +1,4 @@
-import {floorCount,expanseMap,expanseEncounter,stance,specialFor,expanseSafe,lineEnd,laneDistance} from './dungeon-expanse.js';
+import {floorCount,expanseMap,expanseEncounter,stance,specialFor,expanseSafe,lineEnd,boltEnd,laneDistance} from './dungeon-expanse.js';
 export {floorCount} from './dungeon-expanse.js';
 // Coordinates are in world units, X right and Z down. This clock is driven only
 // by the active playfield, never by the town's fast-forward or offline ticks.
@@ -10,10 +10,14 @@ const moves = {
   polearm: [['guard-break',4.3,1.15,.82],['sweep',4.6,.95,.70],['tidal-thrust',5.25,1,.73]],
 };
 export const chargeSeconds=.68;
-const chargeHits=8;
-const finishers={sword:['sunfall',5.1],staff:['starburst',6.1],polearm:['thunder-ring',5.2]};
+export const chargeHits=8;
+export const finishers={sword:['sunfall',5.1],staff:['starburst',6.1],polearm:['thunder-ring',5.2]};
 const finisherKinds=Object.values(finishers).map(([kind])=>kind);
-const pendingFinisher=d=>d.effects.some(e=>finisherKinds.includes(e.kind));
+// Older rooms transition instantly except on finishers. In expanded rooms
+// keep the last impact visible until it settles, including after a reload.
+const pendingImpact=d=>d.effects.some(e=>finisherKinds.includes(e.kind)||e.targetId);
+export const recovery=.29;
+export const windupTime=kind=>kind==='guard-break'?.26:kind==='bolt'?.16:.21;
 const attacks = ['slash','nova','vine','tide','slam','bolt','hex-impact','quake-impact',
   ...Object.values(moves).flat().map(move=>move[0]),...finisherKinds];
 
@@ -75,6 +79,7 @@ function beginFloor(d) {
     p.z=(d.map.entry?.z??7)+(i?1:0);
     p.facing=Math.PI;
     p.cooldown=p.attack=p.hit=0;
+    delete p.windup;
     if(p.hero && p.charge!==undefined)p.charge=0;
     if (!p.hp && large && i)p.hp=Math.ceil(p.maxHp*.24);
     else if(p.hp>0)p.hp=Math.min(p.maxHp,p.hp+Math.ceil(p.maxHp*(large?.42:.25)));
@@ -120,10 +125,10 @@ function move(d,p,dx,dz,step,steer=false) {
   }
   p.x=clamp(x,d.map.width/2-p.r);
   p.z=clamp(z,d.map.depth/2-p.r);
-  p.facing=Math.atan2(dx,dz);
+  if(!p.attack&&!p.windup)p.facing=Math.atan2(dx,dz);
 }
 
-function nearest(p,units) {
+export function nearest(p,units) {
   let closest=null;
   for (const u of units) if (u.hp>0 && (!closest || distance(p,u)<distance(p,closest))) closest=u;
   return closest;
@@ -174,23 +179,36 @@ function guideCompanion(d,p,hero,index,x,z,dt) {
   }
 }
 
-function strike(d,p,target,enemy) {
-  p.attack=.29;
+const allyDamage=p=>Math.round((p.power+(p.hero?4:2))*(p.hero?currentMove(p)[2]:1));
+const afterGuard=(damage,target)=>Math.max(1,damage-Math.floor(target.guard/2));
+
+// Don't start a second swing on a foe already covered by an incoming
+// lethal hit. If the attacker misses, the foe becomes eligible immediately.
+function covered(d,foe) {
+  let hp=foe.hp;
+  for(const ally of d.party)if(ally.hp&&ally.windup?.targetId===foe.id)
+    hp-=afterGuard(allyDamage(ally),foe);
+  return hp<=0;
+}
+
+function strike(d,p,target,enemy,elapsed=0) {
+  p.attack=recovery;
   p.facing=Math.atan2(target.x-p.x,target.z-p.z);
   const move=p.hero?currentMove(p):null;
   const kind=enemy?'slam':move?.[0]??'bolt';
   p.cooldown=enemy?(p.boss?1.45:1.18):move?.[3]??1.05;
+  p.cooldown-=elapsed;
+  const damage=enemy?p.power:allyDamage(p);
   p.move=kind;
   if(move) {
     p.style=heroStyle(p);
     p.moveIndex=((p.moveIndex??0)+1)%3;
   }
-  const damage=enemy?p.power:Math.round((p.power+(p.hero?4:2))*(move?.[2]??1));
   function hit(unit,amount) {
     unit.hit=.16;
-    const dealt=Math.min(unit.hp,Math.max(1,amount-Math.floor(unit.guard/2)));
+    const dealt=Math.min(unit.hp,afterGuard(amount,unit));
     unit.hp-=dealt;
-    d.effects.push({kind,fromX:p.x,fromZ:p.z,x:unit.x,z:unit.z,age:0,duration:.34,enemy});
+    d.effects.push({kind,fromX:p.x,fromZ:p.z,x:unit.x,z:unit.z,age:0,duration:.34,enemy,...(d.format===2?{targetId:unit.id}:{})});
     return dealt;
   }
   const dealt=hit(target,damage);
@@ -223,6 +241,33 @@ function strike(d,p,target,enemy) {
   }
 }
 
+// Lock a single target for the visible anticipation pose. Combat remains
+// steerable. A miss or a companion landing the kill never earns a combo hit.
+function prepareStrike(d,p,target,dt) {
+  const [kind,reach]=p.hero?currentMove(p):['bolt',4.2];
+  if(!p.windup){
+    if(!target||p.cooldown||distance(p,target)>reach+target.r)return;
+    if(d.format!==2)return strike(d,p,target,false);
+    if(covered(d,target)){
+      target=nearest(p,d.enemies.filter(e=>e.hp&&distance(p,e)<=reach+e.r&&!covered(d,e)));
+      if(!target)return;
+    }
+    p.move=kind;
+    p.windup={targetId:target.id,left:windupTime(kind)};
+  } else {
+    target=d.enemies.find(e=>e.id===p.windup.targetId);
+    if(!target?.hp){delete p.windup;return;}
+    p.windup.left-=dt;
+  }
+  p.facing=Math.atan2(target.x-p.x,target.z-p.z);
+  if(p.windup.left>0)return;
+  // Count the actual elapsed windup, including the fraction past contact.
+  const elapsed=windupTime(kind)-p.windup.left;
+  delete p.windup;
+  if(distance(p,target)<=reach+target.r+.4)strike(d,p,target,false,elapsed);
+  else p.cooldown=.12;
+}
+
 function heroAttack(d,p,target,dt) {
   const [kind,reach]=finishers[heroStyle(p)];
   const inReach=target && distance(p,target)<=reach+target.r;
@@ -232,7 +277,7 @@ function heroAttack(d,p,target,dt) {
     if(p.charge>0)return;
     if(!inReach){p.cooldown=.52;return;} // Keep the charge earned, retry in range.
     p.chargeHits=0;
-    p.attack=.29;
+    p.attack=recovery;
     p.cooldown=1.12;
     p.move=kind;
     const damage=Math.round((p.power+4)*1.9);
@@ -248,11 +293,12 @@ function heroAttack(d,p,target,dt) {
     d.effects.push({kind,fromX:p.x,fromZ:p.z,x:target.x,z:target.z,age:0,duration:.72,enemy:false});
     return;
   }
+  if(p.windup)return prepareStrike(d,p,target,dt);
   if(!target || p.cooldown)return;
   if(p.chargeHits===chargeHits && inReach){
     p.facing=Math.atan2(target.x-p.x,target.z-p.z);
     p.charge=chargeSeconds;
-  } else if(distance(p,target)<=currentMove(p)[1]+target.r)strike(d,p,target,false);
+  } else prepareStrike(d,p,target,dt);
 }
 
 function hazardHit(d,unit,power,x,z) {
@@ -263,13 +309,14 @@ function hazardHit(d,unit,power,x,z) {
 
 function advanceBolts(d,dt){
   d.projectiles=d.projectiles.filter(b=>{
-    b.left-=dt;
-    const x=b.x+b.dx*dt,z=b.z+b.dz*dt;
-    if(b.left<=0||!expanseSafe({x,z},d.map,.16))return false;
-    const unit=d.party.find(p=>p.hp>0&&laneDistance(p.x,p.z,b.x,b.z,x,z)<p.r+.20);
+    const interval=Math.min(dt,b.left);
+    b.left-=interval;
+    const x=b.x+b.dx*interval,z=b.z+b.dz*interval;
+    if(!expanseSafe({x,z},d.map,.16))return false;
+    const unit=d.party.find(p=>p.hp>0&&laneDistance(p.x,p.z,b.x,b.z,x,z)<p.r+stance.bolt.width);
     if(unit){hazardHit(d,unit,b.power,b.x,b.z);return false;}
     b.x=x;b.z=z;
-    return true;
+    return b.left>0;
   });
 }
 
@@ -300,8 +347,14 @@ function advanceFoe(d,e,dt){
     e.cooldown=stance[kind].cooldown;
     e.pattern++;
     if(kind==='bolt'){
-      const length=Math.hypot(x-ax,z-az)||1;
-      if(d.projectiles.length<24)d.projectiles.push({x:ax,z:az,dx:(x-ax)*10.3/length,dz:(z-az)*10.3/length,left:1.15,power:e.power});
+      const end=boltEnd(d.map,t);
+      const left=Math.hypot(end.x-ax,end.z-az)/stance.bolt.speed;
+      if(left>0&&d.projectiles.length<24)d.projectiles.push({x:ax,z:az,dx:(end.x-ax)/left,dz:(end.z-az)/left,left,power:e.power});
+      return;
+    }
+    if(kind==='swipe'){
+      const victim=nearest(t,d.party.filter(p=>distance(p,t)<w+p.r));
+      if(victim)hazardHit(d,victim,e.power,ax,az);
       return;
     }
     if(kind==='rush'){e.dash={ax,az,x,z,age:0,hitMask:0};return;}
@@ -312,19 +365,18 @@ function advanceFoe(d,e,dt){
   const special=specialFor(e);
   const reach=e.r+target.r+.39;
   // Only a few committed attacks at once, even if the player pulls several packs.
-  if(special && !e.cooldown && gap<=stance[special].range &&
+  const canStrike=special?gap<=stance[special].range:gap<=reach;
+  if(canStrike && !e.cooldown &&
     d.enemies.filter(u=>u.hp>0&&u.tell).length<3){
-    const {windup}=stance[special];
+    const kind=special??'swipe';
+    const {windup}=stance[kind];
     const end=special==='rush'?lineEnd(d.map,e,target.x,target.z,Math.min(gap+1.4,8)):
       special==='quake'?e:target;
     e.facing=Math.atan2(target.x-e.x,target.z-e.z);
-    e.tell={kind:special,ax:e.x,az:e.z,x:end.x,z:end.z,left:windup};
+    e.tell={kind,ax:e.x,az:e.z,x:end.x,z:end.z,left:windup};
     return;
   }
-  if(!special && gap<=reach){
-    if(!e.cooldown)strike(d,e,target,true);
-    return;
-  }
+  if(!special&&gap<=reach)return;
   if(special==='bolt' || special==='hex'){
     if(gap>6.6)move(d,e,target.x-e.x,target.z-e.z,dt*1.66,true);
     else if(gap<3.1)move(d,e,e.x-target.x,e.z-target.z,dt*1.75,true);
@@ -348,11 +400,15 @@ function tick(d,dt,x,z) {
     if (i) guideCompanion(d,p,hero,i,x,z,dt);
     const target=nearest(p,d.enemies);
     if(!i)heroAttack(d,p,target,dt);
-    else if(target && !p.cooldown && distance(p,target)<=4.2+target.r)strike(d,p,target,false);
+    else prepareStrike(d,p,target,dt);
   }
   if (!d.enemies.some(e=>e.hp>0)) {
-    if(d.format===2)d.projectiles=[];
-    if(!pendingFinisher(d))d.phase=d.floor===floorCount(d)?'chest':'exit';
+    if(d.format===2){
+      d.projectiles=[];
+      for(const p of d.party)delete p.windup;
+      if(hero.charge)hero.charge=0;
+    }
+    if(!pendingImpact(d))d.phase=d.floor===floorCount(d)?'chest':'exit';
     return;
   }
   if(d.format===2){
@@ -411,12 +467,14 @@ export function validateDungeon(d) {
   const large=d.format===2;
   const map=large?expanseMap(d):chamber(d.index,d.floor,d.seed);
   const enemies=large?expanseEncounter(d,map):encounter(d.index,d.floor);
-  const validDash=q=>q===null || (q&&[q.ax,q.az,q.x,q.z,q.age].every(Number.isFinite)&&
+  const validDash=({dash:q,tell,r,x,z})=>q===null || (q&&!tell&&[q.ax,q.az,q.x,q.z,q.age].every(Number.isFinite)&&
     q.age>=0&&q.age<.24&&Number.isInteger(q.hitMask)&&q.hitMask>=0&&q.hitMask<8&&
-    Math.hypot(q.x-q.ax,q.z-q.az)<=8.01&&expanseSafe(q,map,.2));
+    Math.hypot(q.x-q.ax,q.z-q.az)<=8.01&&expanseSafe(q,map,r)&&
+    expanseSafe({x:q.ax,z:q.az},map,r)&&
+    Math.hypot(x-q.ax-(q.x-q.ax)*q.age/.24,z-q.az-(q.z-q.az)*q.age/.24)<1e-6);
   if(large && (!Array.isArray(d.projectiles)||d.projectiles.length>24||!d.projectiles.every(b=>b&&
-    [b.x,b.z,b.dx,b.dz,b.left,b.power].every(Number.isFinite)&&b.left>0&&b.left<=1.15&&b.power>0&&b.power<=16&&
-    Math.hypot(b.dx,b.dz)<=10.31 && expanseSafe(b,map,.16))))return false;
+    [b.x,b.z,b.dx,b.dz,b.left,b.power].every(Number.isFinite)&&b.left>0&&b.left<=stance.bolt.lifetime&&b.power>0&&b.power<=16&&
+    Math.hypot(b.dx,b.dz)<=stance.bolt.speed+.01 && expanseSafe(b,map,.16))))return false;
   const same=(point,expected)=>point?.x===expected.x && point.z===expected.z;
   if (d.map?.width!==map.width || d.map.depth!==map.depth || !same(d.map.chest,map.chest) || (large&&!same(d.map.entry,map.entry)) ||
     !same(d.map.exit,map.exit) || !Array.isArray(d.map.obstacles) ||
@@ -435,21 +493,25 @@ export function validateDungeon(d) {
       nonnegative(p.attack) && nonnegative(p.cooldown) &&
       (p.move===undefined || attacks.includes(p.move));
   }
+  const validWindup=p=>p.windup===undefined || (large && p.windup && !p.charge && !p.attack && !p.cooldown &&
+    p.move===(p.hero?currentMove(p)[0]:'bolt') && positive(p.windup.left) &&
+    p.windup.left<=windupTime(p.move) && enemies.some(e=>e.id===p.windup.targetId));
   if (!d.party.every((p,i)=>unit(p,baseline.party[i]) && p.gear &&
       (p.style===undefined || p.style===heroStyle(p)) &&
       (p.moveIndex===undefined || [0,1,2].includes(p.moveIndex)) &&
       (p.chargeHits===undefined || (p.hero && Number.isInteger(p.chargeHits) && p.chargeHits>=0 && p.chargeHits<=chargeHits)) &&
       (p.charge===undefined || (p.hero && nonnegative(p.charge) && p.charge<=chargeSeconds &&
-        (!p.charge || p.chargeHits===chargeHits))) && (!p.gear.attack || attacks.includes(p.gear.attack))) ||
+        (!p.charge || p.chargeHits===chargeHits))) && validWindup(p) && (!p.gear.attack || attacks.includes(p.gear.attack))) ||
       !d.enemies.every((p,i)=>unit(p,enemies[i]) && typeof p.awake==='boolean' && (!large||
-        (validDash(p.dash)&&Number.isInteger(p.pattern)&&p.pattern>=0&&p.pattern<=20000&&(p.tell===null||
-          (p.tell && p.tell.kind===specialFor(p) && Object.hasOwn(stance,p.tell.kind) &&
+        (validDash(p)&&Number.isInteger(p.pattern)&&p.pattern>=0&&p.pattern<=20000&&(p.tell===null||
+          (p.tell && p.tell.kind===(specialFor(p)??'swipe') && Object.hasOwn(stance,p.tell.kind) &&
           [p.tell.x,p.tell.z,p.tell.ax,p.tell.az,p.tell.left].every(Number.isFinite) &&
           Math.abs(p.tell.x)<=map.width/2 && Math.abs(p.tell.z)<=map.depth/2&&
           p.tell.ax===p.x&&p.tell.az===p.z&&p.tell.left>0&&p.tell.left<=stance[p.tell.kind].windup))))) ||
-      !d.effects.every(e=>e && attacks.includes(e.kind) && nonnegative(e.age) && e.age<e.duration &&
+      !d.effects.every(e=>e && (e.targetId===undefined || (large && enemies.some(u=>u.id===e.targetId))) &&
+        attacks.includes(e.kind) && nonnegative(e.age) && e.age<e.duration &&
         e.duration===(finisherKinds.includes(e.kind)?.72:['hex-impact','quake-impact'].includes(e.kind)?.52:.34) && [e.fromX,e.fromZ,e.x,e.z].every(Number.isFinite))) return false;
   if (!d.party[0].hp) return d.phase==='defeat';
-  if (d.enemies.some(e=>e.hp) || pendingFinisher(d)) return d.phase==='fight';
+  if (d.enemies.some(e=>e.hp) || pendingImpact(d)) return d.phase==='fight';
   return d.floor===floorCount(d) ? ['chest','looted'].includes(d.phase) : d.phase==='exit';
 }
