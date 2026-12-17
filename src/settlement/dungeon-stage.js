@@ -133,6 +133,10 @@ const monsters={
   beach:['novaray','cogcrab','jelly','cogcrab'],
   forest:['redcap','mossback','voltwasp','mossback'],
 };
+// Shared KayKit bind rig: each relic chooses a different body motion as well as its VFX.
+export const relicMotion=Object.freeze({
+  nova:'2H_Melee_Attack_Chop', vine:'Spellcast_Shoot', tide:'1H_Melee_Attack_Chop',
+});
 function fighter(u,d,seat,assets,owned) {
   const ally=seat>=0,leader=seat===0;
   const name=ally?(leader?({orla:'guardian',rune:'keeper'}[u.id]??'hero'):'guardian'):
@@ -153,7 +157,11 @@ function fighter(u,d,seat,assets,owned) {
       body.getObjectByName('head')?.add(hat.clone(true));
     }
     mixer=new T.AnimationMixer(body);
-    clips=Object.fromEntries(asset.animations.map(clip=>[clip.name,mixer.clipAction(clip)]));
+    const library=new Map();
+    for(const source of [assets.workAnimations,assets.keeper,assets.hero,asset]){
+      for(const clip of source?.animations??[])library.set(clip.name,clip);
+    }
+    clips=Object.fromEntries([...library].map(([name,clip])=>[name,mixer.clipAction(clip)]));
   }
   body.traverse(n=>{
     if(n.isSkinnedMesh)owned.push(n.skeleton);
@@ -170,13 +178,18 @@ function fighter(u,d,seat,assets,owned) {
     shadow.position.set(px,.012,pz);
     body.position.set(px,0,pz);body.rotation.y=u.facing;
     if(ally) {
-      const next=u.attack>0?(clips.Spellcast_Shoot??clips['1H_Melee_Attack_Slice_Diagonal']):
-        u.hit>0?clips.Hit_A:running?clips.Running_A:clips.Idle;
-      if(next!==active){
-        active?.fadeOut(.06);next.reset().fadeIn(.06).play();active=next;
-        next.timeScale=u.attack>0?2.6:1;
+      const kind=u.gear?.attack;
+      const attackClip=(leader?clips[relicMotion[kind]]:clips.Spellcast_Shoot)??
+        (u.id==='rune'?clips.Spellcast_Shoot:clips['1H_Melee_Attack_Slice_Diagonal'])??clips.Idle;
+      const next=u.attack>0?attackClip:(u.hit>0?clips.Hit_A:running?clips.Running_A:clips.Idle)??clips.Idle;
+      if(next&&next!==active){
+        active?.fadeOut(.05);next.reset().fadeIn(.05).play();active=next;
+        next.timeScale=u.attack>0?Math.max(1,next.getClip().duration/.29):1;
       }
       mixer.update(dt);
+      const accent=leader&&u.attack>0?Math.sin(Math.PI*(1-u.attack/.29)):0;
+      body.rotation.z=accent*(kind==='vine'?.19:kind==='nova'?-.16:0);
+      body.rotation.x=accent*(kind==='tide'?.23:kind==='nova'?-.12:0);
     } else {
       const beat=7*t+px*.4;
       body.position.y=hover?.27+.095*Math.sin(beat):Math.abs(Math.sin(beat))*.075;
