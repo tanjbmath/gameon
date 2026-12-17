@@ -6,7 +6,7 @@ const names={cave:'Crystal Cave',beach:'Pearl Coast',forest:'Fern Hollow'};
 const directions={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0],
   KeyW:[0,-1],KeyS:[0,1],KeyA:[-1,0],KeyD:[1,0]};
 const clamp=(v,b)=>Math.min(b,Math.max(-b,v));
-const paints={slash:'#ffce54',bolt:'#b1efff',nova:'#ff8424',vine:'#47ff90',tide:'#36ddff',slam:'#ff5467'};
+const paints={'crosscut':'#ffd366','step-cut':'#fff2a5','sun-arc':'#ffad47','star-bolt':'#a396ff',orbit:'#9fe8ff','thorn-ring':'#65ffab','guard-break':'#efa8ff',sweep:'#ffc278','tidal-thrust':'#3de3ee',slash:'#ffce54',bolt:'#b1efff',nova:'#ff8424',vine:'#47ff90',tide:'#36ddff',slam:'#ff5467'};
 
 // Fast 2D overlay: bursts and badges share one canvas, no extra WebGL pass.
 function strike(c,e,project,scale) {
@@ -17,7 +17,42 @@ function strike(c,e,project,scale) {
   const length=Math.hypot(a.x-x,a.y-y)/scale;
   c.strokeStyle=c.fillStyle=color;c.lineCap='round';
   c.shadowBlur=8;c.shadowColor=color;
-  if(e.kind==='slash') {
+  const k=e.kind;
+  const crescent=(x,y,r,start,end,thickness)=>{
+    r=Math.max(.05,r);
+    c.beginPath();c.arc(x,y,r,start,end);c.arc(x,y,r*(1-thickness),end,start,true);
+    c.closePath();c.fill();c.strokeStyle='#fff6d7';c.lineWidth=.025;c.stroke();
+  };
+  const line=(x1,y1,x2,y2,width)=>{
+    c.lineWidth=width;c.strokeStyle=color;c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.stroke();
+  };
+  if(k==='crosscut') {
+    crescent(length*.43,0,length*.6, -.95+p,.38+p,.23);
+    crescent(length*.43,0,length*.59,-.5-p,.83-p,.18);
+  } else if(k==='step-cut') {
+    for(let i=-1;i<=1;i++)line(length*.14+i*.21,-.44+i*.24,length*(.39+p*.67),i*.23,.08);
+    crescent(length*.72,0,.69,-1.3+p*2,.31+p*2,.24);
+  } else if(k==='sun-arc'||k==='sweep') {
+    const r=k==='sweep'?Math.max(1,length*.76):Math.max(.83,length*.61);
+    for(let i=0;i<2;i++)crescent(length*.4,i*.22,r-i*.17,p*4.2-2,p*4.2+1.3,.15);
+  } else if(k==='guard-break') {
+    const fall=-1.7*(1-p);
+    line(length-.26,fall-.38,length+.15,fall+.34,.19);
+    for(let i=-1;i<=1;i++)line(length,0,length+.79,i*.52,.08);
+  } else if(k==='tidal-thrust'||k==='star-bolt') {
+    const head=length*Math.min(1.15,.15+p*1.9),wide=k==='tidal-thrust';
+    line(Math.max(0,head-(wide?1.45:.85)),0,head,0,wide?.22:.11);
+    for(const side of [-1,1])line(Math.max(0,head-.78),side*.28,head,0,.06);
+    c.save();c.translate(head,0);c.rotate(p*6);c.fillRect(-.15,-.15,.3,.3);c.restore();
+  } else if(k==='orbit'||k==='thorn-ring') {
+    const r=.16+p*(k==='orbit'?1.28:1.7);
+    for(let i=0;i<6;i++){
+      const turn=i*Math.PI/3+p*3;
+      crescent(length,0,r,turn,turn+.42,.2);
+      c.save();c.translate(length+r*Math.cos(turn),r*Math.sin(turn));c.rotate(turn);
+      c.fillRect(-.07,-.12,.24,.14);c.restore();
+    }
+  } else if(e.kind==='slash') {
     const angle=(p-.5)*2.2;
     c.beginPath();c.arc(0,0,length,angle-1.24,angle+.52);
     c.arc(0,0,length*.85,angle+.52,angle-1.24,true);c.closePath();c.fill();
@@ -98,7 +133,7 @@ export function mountDungeon({assets,renderer,onExit,onNext,onLoot,onRetreat}) {
   const camera=new T.OrthographicCamera(-1,1,1,-1,.1,100);
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const keys=new Set(),events=new AbortController(),listeners={signal:events.signal};
-  let pointer=null,dx=0,dz=0,stage,room,phase,paused=false,moved=false,w,h,cx,cz;
+  let pointer=null,dx=0,dz=0,stage,room,phase,paused=false,w,h,cx,cz;
   const reset=()=>{
     pointer=null;keys.clear();dx=dz=0;
     stick.removeAttribute('style');knob.removeAttribute('style');stick.classList.remove('dragging');
@@ -142,7 +177,6 @@ export function mountDungeon({assets,renderer,onExit,onNext,onLoot,onRetreat}) {
     let x=dx,z=dz;
     for(const key of keys){x+=directions[key][0];z+=directions[key][1]}
     const m=Math.max(1,Math.hypot(x,z));
-    if(!moved&&phase==='fight'&&(x||z)){moved=true;prompt.hidden=true}
     return {x:x/m,z:z/m};
   }
   function render(d,dt=.016){
@@ -163,8 +197,8 @@ export function mountDungeon({assets,renderer,onExit,onNext,onLoot,onRetreat}) {
     } else if(paused&&phase===d.phase)return;
     if(phase!==d.phase) {
       phase=d.phase;reset();
-      stick.hidden=phase!=='fight';prompt.hidden=phase==='fight'&&moved;
-      prompt.innerHTML={fight:'Drag anywhere to move · Auto attack',exit:button('next','Next floor  ›'),
+      stick.hidden=phase!=='fight';prompt.hidden=phase==='fight'||phase==='looted';
+      prompt.innerHTML={fight:'',exit:button('next','Next floor  ›'),
         chest:button('loot','Open treasure chest'),defeat:'Party exhausted'+button('retreat','Return to town'),looted:''}[phase];
     }
     const count=d.enemies.filter(u=>u.hp>0).length,tag=count+' left';

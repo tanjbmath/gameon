@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {heroes} from '../src/settlement/realm.js';
-import {awardGear,gearItems,gearStats,rollGear,validateHeroGear,equipGear} from '../src/settlement/hero-gear.js';
+import {awardGear,gearItems,gearStats,starterWeapons,rollGear,validateHeroGear,equipGear} from '../src/settlement/hero-gear.js';
 import {fitHeroGear} from '../src/settlement/hero-gear-view.js';
 import {heroGearMarkup,handleGearAction} from '../src/settlement/hero-gear-ui.js';
 
@@ -19,6 +19,7 @@ test('equipment is individual, bounded, survives JSON and cannot be changed on a
   assert.ok(awardGear(vale,'reef')&&equipGear(vale,'reef'));
   assert.equal(gearStats(vale).guard,2);
   assert.equal(gearStats(vale).effect,'splash');
+  assert.equal(gearStats(vale).weaponClass,'sword');
   s.realm.trip={ids:['vale']};
   assert.equal(click(),false);
   assert.match(heroGearMarkup('vale',vale,true),/aria-pressed="true" disabled/);
@@ -57,14 +58,16 @@ async function loadRig(path) {
   const data=Buffer.concat([header,chunk,raw.subarray(offset)]);
   return prepareAsset(await new GLTFLoader().parseAsync(data.buffer.slice(data.byteOffset,data.byteOffset+data.length),''));
 }
-test('all three real rigs wear a signature crest, switch weapons and retain their original props',async()=>{
+test('all three real rigs swap readable weapon meshes while preserving the original props',async()=>{
   for(const [id,h] of Object.entries(heroes)){
     const {scene}=await loadRig('forest/'+h.model),p={};
     const hand=scene.getObjectByName('handslotr');
     const native=hand.children.find(n=>n.isMesh);
     fitHeroGear(scene,p,id);
     assert.ok(scene.getObjectByName('head').getObjectByName('Regalia'));
-    assert.ok(native.visible);
+    assert.equal(native.visible,false);
+    const starter=hand.getObjectByName('Regalia').geometry;
+    assert.ok(starterWeapons[id].weaponClass);
     for(const key of Object.keys(gearItems)){
       awardGear(p,key);
       equipGear(p,key);
@@ -76,7 +79,8 @@ test('all three real rigs wear a signature crest, switch weapons and retain thei
     assert.ok(scene.getObjectByName('chest').getObjectByName('Regalia'));
     equipGear(p,p.gear.weapon);
     fitHeroGear(scene,p,id);
-    assert.equal(hand.getObjectByName('Regalia'),undefined);
-    assert.ok(native.visible);
+    assert.equal(hand.getObjectByName('Regalia').geometry,starter);
+    assert.ok(hand.children.includes(native));
+    assert.equal(native.visible,false);
   }
 });

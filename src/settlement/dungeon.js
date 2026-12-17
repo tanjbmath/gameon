@@ -1,7 +1,24 @@
 // Coordinates are in world units, X right and Z down. This clock is driven only
 // by the active playfield, never by the town's fast-forward or offline ticks.
 const themes = ['cave', 'forest', 'beach'];
-const attacks = ['slash','nova','vine','tide','slam','bolt'];
+// Cue, reach, primary damage scale, seconds until the next move.
+const moves = {
+  sword: [['crosscut',4.4,1,.68],['step-cut',4.95,1,.66],['sun-arc',4.5,1.1,.82]],
+  staff: [['star-bolt',5.25,1,.73],['orbit',4.8,.9,.65],['thorn-ring',4.9,1,.82]],
+  polearm: [['guard-break',4.3,1.15,.82],['sweep',4.6,.95,.70],['tidal-thrust',5.25,1,.73]],
+};
+const attacks = ['slash','nova','vine','tide','slam','bolt',
+  ...Object.values(moves).flat().map(move=>move[0])];
+
+function heroStyle(p) {
+  if(Object.hasOwn(moves,p.gear?.weaponClass))return p.gear.weaponClass;
+  const weapon=p.gear?.weapon;
+  if(weapon==='ember' || p.gear?.attack==='nova')return 'sword';
+  if(weapon==='briar' || p.gear?.attack==='vine')return 'staff';
+  if(weapon==='surf' || p.gear?.attack==='tide')return 'polearm';
+  return p.id==='rune'?'staff':p.id==='orla'?'polearm':'sword';
+}
+const currentMove=p=>moves[heroStyle(p)][p.moveIndex??0];
 const distance = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
 const clamp = (n,b) => Math.max(-b,Math.min(n,b));
 const positive = n => Number.isFinite(n) && n>0;
@@ -70,7 +87,7 @@ export function createDungeon({index,party,seed}={}) {
     const hero=!!p.hero, level=p.level??1;
     const hp=(hero?68:32)+4*p.guard+2*level;
     return {id:p.id,name:p.name,hero,level,power:p.power,guard:p.guard,
-      gear:{...p.gear},weapon:p.gear?.weapon??'',r:hero ? .48 : .39,hp,maxHp:hp};
+      gear:{...p.gear},...(hero?{style:heroStyle(p),moveIndex:0}:{}),weapon:p.gear?.weapon??'',r:hero ? .48 : .39,hp,maxHp:hp};
   });
   return beginFloor({index,seed,party:units,theme:themes[index],floor:1,time:0});
 }
@@ -103,9 +120,15 @@ function nearest(p,units) {
 function strike(d,p,target,enemy) {
   p.attack=.29;
   p.facing=Math.atan2(target.x-p.x,target.z-p.z);
-  p.cooldown=enemy ? (p.boss?1.45:1.18) : (p.hero ? .72 : 1.05);
-  const kind=enemy?'slam':p.hero?(p.gear.attack||'slash'):'bolt';
-  const damage=enemy?p.power:p.power+(p.hero?4:2);
+  const move=p.hero?currentMove(p):null;
+  const kind=enemy?'slam':move?.[0]??'bolt';
+  p.cooldown=enemy?(p.boss?1.45:1.18):move?.[3]??1.05;
+  p.move=kind;
+  if(move) {
+    p.style=heroStyle(p);
+    p.moveIndex=((p.moveIndex??0)+1)%3;
+  }
+  const damage=enemy?p.power:Math.round((p.power+(p.hero?4:2))*(move?.[2]??1));
   function hit(unit,amount) {
     unit.hit=.16;
     const dealt=Math.min(unit.hp,Math.max(1,amount-Math.floor(unit.guard/2)));
@@ -120,15 +143,24 @@ function strike(d,p,target,enemy) {
   if (!p.hero) return;
   const effect=p.gear.effect;
   if (effect==='drain') p.hp=Math.min(p.maxHp,p.hp+Math.ceil(dealt*.25));
-  if (effect!=='splash' && effect!=='pierce') return;
+  // Unenchanted moves still have distinct patterns. Rare effects enhance
+  // every move in the chain, not just its matching signature.
+  if(kind==='guard-break')target.cooldown=Math.max(target.cooldown,.55);
+  const ring=kind==='orbit'||kind==='thorn-ring';
+  const arc=kind==='sweep'||kind==='sun-arc';
+  const thrust=kind==='tidal-thrust';
+  if (effect!=='splash' && effect!=='pierce' && !ring && !arc && !thrust) return;
   for (const u of d.enemies) {
     if (u===target || !u.hp) continue;
-    if (effect==='splash') {
-      if (distance(target,u)<=2.6) hit(u,Math.ceil(damage*.6));
-    } else {
-      const x=u.x-p.x,z=u.z-p.z,s=Math.sin(p.facing),c=Math.cos(p.facing);
-      const forward=x*s+z*c;
-      if (forward>0 && forward<=7 && Math.abs(x*c-z*s)<u.r+.4) hit(u,damage);
+    const x=u.x-p.x,z=u.z-p.z,s=Math.sin(p.facing),c=Math.cos(p.facing);
+    const forward=x*s+z*c;
+    const lined=forward>0 && forward<=7 && Math.abs(x*c-z*s)<u.r+.4;
+    if (effect==='pierce' && lined) hit(u,damage);
+    else if ((effect==='splash' && distance(target,u)<=2.6) ||
+        (ring && distance(target,u)<=(kind==='orbit'?1.55:2.1)) ||
+        (arc && forward>0 && distance(p,u)<=move[1]+u.r &&
+          Math.abs(x*c-z*s)<forward*.9) || (thrust && lined)) {
+      hit(u,Math.ceil(damage*(effect==='splash' ? .6 : .4)));
     }
   }
 }
@@ -152,7 +184,7 @@ function tick(d,dt,x,z) {
     }
     const target=nearest(p,d.enemies);
     if (!target) break;
-    if (!p.cooldown && distance(p,target)<=(i?4.2:4.7)+target.r) strike(d,p,target,false);
+    if (!p.cooldown && distance(p,target)<=(i?4.2:currentMove(p)[1])+target.r) strike(d,p,target,false);
   }
   if (!d.enemies.some(e=>e.hp>0)) {
     d.phase=d.floor===3?'chest':'exit';
@@ -220,9 +252,12 @@ export function validateDungeon(d) {
       Number.isFinite(p.facing) && Math.abs(p.x)<=8-p.r && Math.abs(p.z)<=10-p.r &&
       Number.isFinite(p.x) && Number.isFinite(p.z) && nonnegative(p.hit) &&
       map.obstacles.every(o=>distance(p,o)>=o.r+p.r-1e-6) &&
-      nonnegative(p.attack) && nonnegative(p.cooldown);
+      nonnegative(p.attack) && nonnegative(p.cooldown) &&
+      (p.move===undefined || attacks.includes(p.move));
   }
-  if (!d.party.every((p,i)=>unit(p,baseline.party[i]) && p.gear && (!p.gear.attack || attacks.includes(p.gear.attack))) ||
+  if (!d.party.every((p,i)=>unit(p,baseline.party[i]) && p.gear &&
+      (p.style===undefined || p.style===heroStyle(p)) &&
+      (p.moveIndex===undefined || [0,1,2].includes(p.moveIndex)) && (!p.gear.attack || attacks.includes(p.gear.attack))) ||
       !d.enemies.every((p,i)=>unit(p,enemies[i]) && typeof p.awake==='boolean') ||
       !d.effects.every(e=>e && attacks.includes(e.kind) && nonnegative(e.age) && e.age<e.duration &&
         e.duration===.34 && [e.fromX,e.fromZ,e.x,e.z].every(Number.isFinite))) return false;

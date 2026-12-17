@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {gearItems} from './hero-gear.js';
+import {gearItems,starterWeapons} from './hero-gear.js';
 
 // Sculpted relief pieces in the shared rig's bind space. One draw per socket,
 // no skin replacement and no new textures. Reuse across recruits and scenes.
@@ -68,30 +68,41 @@ function mantle(armor) {
     j(0,.01,.46,.08,.1,.04,gearItems[armor].color);
   });
 }
-function relic(weapon) {
-  const tint=gearItems[weapon].color;
-  return carve(weapon,j=>{
-    j(0,.22,0,.062,.72,.06,ink);
-    j(0,-.38,0,.095,.13,.095,gold);
-    j(0,.36,0,.1,.125,.1,gold);
-    if(weapon==='ember'){
-      for(let i of [-1,1])j(i*.15,.78,0,.14,.35,.12,gold,i*.16);
-      j(0,.93,0,.22,.4,.18,tint);
-      j(0,.92,0,.135,.26,.2,rim);
-    }else if(weapon==='briar'){
-      j(0,.81,0,.09,.52,.09,gold,.21);
-      for(let i=0;i<4;i++){
-        const k=i%2?1:-1;
-        j(k*.09,.54+.15*i,0,.11,.21,.09,tint,k*.24);
+function heldWeapon(weapon,heroId) {
+  const info=gearItems[weapon]??starterWeapons[heroId],{color:tint,weaponClass:family}=info;
+  const rare=!!weapon;
+  return carve('held-'+(weapon??heroId),j=>{
+    // Shared bind-space grip; the head above it makes the weapon class clear.
+    j(0,.17,0,.056,.46,.062,ink);
+    j(0,-.27,0,.079,.102,.081,gold);
+    if(family==='sword'){
+      for(const d of [-1,1])j(.16*d,.34,0,.16,.083,.083,gold,.09*d);
+      j(0,.41,0,.13,.116,.08,gold);
+      j(0,.77,0,.15,.52,.067,rim,.10);
+      j(.026,.80,.035,.073,.40,.037,tint,.092);
+      if(rare)j(.008,.40,.086,.086,.105,.035,'#ffb64b');
+    }else if(family==='staff'){
+      j(0,.49,0,.052,.75,.058,'#774d58',.04);
+      j(.045,.89,0,.12,.21,.108,gold);
+      for(const d of [-1,1]){
+        j(d*.16,1.01,0,.071,.30,.109,rare?'#62a66f':gold,d*.075);
+        j(d*.22,1.08,.03,.074,.15,.078,tint,d*.051);
       }
-      j(.16,1.25,0,.085,.18,.085,rim,.1);
+      j(.018,1.15,.04,.108,.22,.096,tint);
+      j(.012,1.13,.112,.048,.104,.04,rim);
+    }else if(rare){
+      j(0,.44,0,.049,.70,.058,'#315d70');
+      j(0,.84,0,.13,.19,.087,gold);
+      j(0,1.11,0,.13,.40,.106,tint);
+      for(const d of [-1,1])j(d*.193,1.08,0,.065,.30,.067,tint,d*.055);
+      j(0,1.15,.069,.049,.32,.047,rim);
     }else{
-      for(let k of [-1,1]){
-        j(.14*k,.51,0,.14,.2,.08,gold,.09*k);
-        j(.225*k,.81,0,.074,.32,.065,tint,.07*k);
-      }
-      j(0,.91,0,.103,.49,.086,tint);
-      j(0,1.2,0,.08,.22,.09,rim);
+      j(0,.49,0,.057,.66,.065,'#704849');
+      // The solid horizontal bell-head reads differently from the spear tip.
+      j(0,.98,0,.29,.16,.17,'#8c584b');
+      for(const d of [-1,1])j(d*.26,1.001,0,.106,.188,.185,gold);
+      j(0,1.01,.12,.16,.17,.09,tint);
+      j(0,1.01,.19,.077,.087,.04,rim);
     }
   });
 }
@@ -104,11 +115,11 @@ export function fitHeroGear(body,p,id) {
   let hand;
   body.traverse(n=>{
     if(/^handslot[._]?r$/i.test(n.name))hand=n;
-    if(/^(Knife|1H_Sword|2H_Staff)/.test(n.name))n.visible=!weapon;
+    if(/^(Knife|1H_Sword|2H_Staff)/.test(n.name))n.visible=false;
   });
   const head=body.getObjectByName('head'),chest=body.getObjectByName('chest');
   for(const socket of [hand,head,chest])socket?.children.find(n=>n.name==='Regalia')?.removeFromParent();
   head?.add(crest(id));
   if(armor)chest?.add(mantle(armor));
-  if(weapon)hand?.add(relic(weapon));
+  hand?.add(heldWeapon(weapon,id));
 }

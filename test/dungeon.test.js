@@ -32,7 +32,7 @@ test('analogue movement bounded by walls and scenery; companions follow and fire
   }
   assert.ok(d.party.slice(1).every(p=>p.z<6));
   assert.ok(effects.has('bolt'));
-  assert.ok(effects.has('slash'));
+  assert.ok(effects.has('crosscut'));
   for(let i=0;i<5;i++)stepDungeon(d,1,{x:-1});
   assert.ok(d.party[0].x>=-8+d.party[0].r);
 });
@@ -92,9 +92,39 @@ test('gear uses distinct original attack cues and resolves area, drain and line 
     Object.assign(beside,{x:2,z:4});
     Object.assign(behind,{x:0,z:1});
     stepDungeon(d,.01);
-    assert.equal(d.effects[0].kind,attack);
+    assert.equal(d.effects[0].kind,{nova:'crosscut',vine:'star-bolt',tide:'guard-break'}[attack]);
     assert.equal(h.hp>30,effect==='drain');
     assert.equal(beside.hp<beside.maxHp,effect==='splash');
     assert.equal(behind.hp<behind.maxHp,effect==='pierce');
+  }
+});
+
+test('hero roles and equipped classes rotate three moves deterministically through saved games',()=>{
+  const cases=[
+    ['vale',{},['crosscut','step-cut','sun-arc']],
+    ['rune',{},['star-bolt','orbit','thorn-ring']],
+    ['orla',{},['guard-break','sweep','tidal-thrust']],
+    ['rune',{weapon:'ember',weaponClass:'sword'},['crosscut','step-cut','sun-arc']],
+    ['orla',{weapon:'briar',weaponClass:'staff'},['star-bolt','orbit','thorn-ring']],
+    ['vale',{weapon:'surf',weaponClass:'polearm'},['guard-break','sweep','tidal-thrust']],
+  ];
+  for(const [id,gear,sequence] of cases){
+    let d=run(0,[{...hero,id,gear}]);
+    // Emulate a checkpoint written before the new move fields existed.
+    delete d.party[0].style;
+    delete d.party[0].moveIndex;
+    assert.ok(validateDungeon(d));
+    for(let i=0;i<6;i++){
+      const target=d.enemies[2];
+      target.x=0;
+      target.z=4;
+      target.hp=target.maxHp;
+      d.party[0].cooldown=0;
+      stepDungeon(d,.01);
+      assert.equal(d.party[0].move,sequence[i%3]);
+      assert.equal(d.effects.at(-1).kind,sequence[i%3]);
+      assert.ok(validateDungeon(d));
+      d=resume(d);
+    }
   }
 });

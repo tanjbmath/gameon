@@ -1,12 +1,17 @@
 // The save holds only catalog keys. Effects, colors and stats come from game data.
 export const gearItems={
-  ember:{name:'Sunshard',slot:'weapon',color:'#ff993b',attack:'nova',effect:'splash',note:'Burst hits nearby foes'},
-  briar:{name:'Thornsong',slot:'weapon',color:'#70f39c',attack:'vine',effect:'drain',note:'Drain life on hit'},
-  surf:{name:'Breaker',slot:'weapon',color:'#54dfff',attack:'tide',effect:'pierce',note:'Pierce a line of foes'},
+  ember:{name:'Sunshard',slot:'weapon',weaponClass:'sword',color:'#ff993b',attack:'nova',effect:'splash',note:'Burst hits nearby foes'},
+  briar:{name:'Thornsong',slot:'weapon',weaponClass:'staff',color:'#70f39c',attack:'vine',effect:'drain',note:'Drain life on hit'},
+  surf:{name:'Breaker',slot:'weapon',weaponClass:'polearm',color:'#54dfff',attack:'tide',effect:'pierce',note:'Pierce a line of foes'},
   dusk:{name:'Amethyst mantle',slot:'armor',color:'#ab76ff'},
   glade:{name:'Fern mantle',slot:'armor',color:'#31c697'},
   reef:{name:'Coral mantle',slot:'armor',color:'#ff6964'},
 };
+export const starterWeapons=Object.freeze({
+  vale:{name:'Wayfarer Blade',weaponClass:'sword',color:'#87ead7'},
+  orla:{name:'Bellguard Maul',weaponClass:'polearm',color:'#ed6a62'},
+  rune:{name:'Starwood Staff',weaponClass:'staff',color:'#ad85f9'},
+});
 const themes={cave:['ember','dusk'],forest:['briar','glade'],beach:['surf','reef']};
 const known=id=>typeof id==='string'&&Object.hasOwn(gearItems,id);
 
@@ -47,6 +52,6 @@ export function rollGear(seed,theme) {
 export function gearStats(p) {
   const {weapon=null,armor=null}=p?.gear??{};
   const w=gearItems[weapon];
-  return {power:w?2:0,guard:armor?2:0,weapon,armor,color:w?.color??'#ffdf82',
+  return {power:w?2:0,guard:armor?2:0,weapon,armor,weaponClass:w?.weaponClass??null,color:w?.color??'#ffdf82',
     effect:w?.effect??'',attack:w?.attack??'slash'};
 }

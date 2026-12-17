@@ -137,6 +137,11 @@ const monsters={
 export const relicMotion=Object.freeze({
   nova:'2H_Melee_Attack_Chop', vine:'Spellcast_Shoot', tide:'1H_Melee_Attack_Chop',
 });
+const moveMotion=Object.freeze({
+  crosscut:'1H_Melee_Attack_Slice_Diagonal','step-cut':'1H_Melee_Attack_Chop','sun-arc':'1H_Melee_Attack_Slice_Diagonal',
+  'star-bolt':'Spellcast_Shoot',orbit:'Spellcast_Shoot','thorn-ring':'Spellcast_Shoot',
+  'guard-break':'2H_Melee_Attack_Chop',sweep:'1H_Melee_Attack_Slice_Diagonal','tidal-thrust':'1H_Melee_Attack_Chop',
+});
 function fighter(u,d,seat,assets,owned) {
   const ally=seat>=0,leader=seat===0;
   const name=ally?(leader?({orla:'guardian',rune:'keeper'}[u.id]??'hero'):'guardian'):
@@ -171,25 +176,35 @@ function fighter(u,d,seat,assets,owned) {
     new T.MeshBasicMaterial({color:0x1d1223,transparent:true,opacity:.36,depthWrite:false}));
   owned.push(shadow.geometry,shadow.material);
   const hover=['jelly','novaray','voltwasp'].includes(name);
-  let px=u.x,pz=u.z;
+  let px=u.x,pz=u.z,lastMove;
   function tick(u,t,dt) {
     const running=Math.hypot(u.x-px,u.z-pz)>.0001;
     px=u.x;pz=u.z;
     shadow.position.set(px,.012,pz);
     body.position.set(px,0,pz);body.rotation.y=u.facing;
     if(ally) {
-      const kind=u.gear?.attack;
-      const attackClip=(leader?clips[relicMotion[kind]]:clips.Spellcast_Shoot)??
+      const kind=u.gear?.attack,move=leader&&u.attack>0?u.move:null;
+      const attackClip=(leader?(clips[moveMotion[move]]??clips[relicMotion[kind]]):clips.Spellcast_Shoot)??
         (u.id==='rune'?clips.Spellcast_Shoot:clips['1H_Melee_Attack_Slice_Diagonal'])??clips.Idle;
       const next=u.attack>0?attackClip:(u.hit>0?clips.Hit_A:running?clips.Running_A:clips.Idle)??clips.Idle;
-      if(next&&next!==active){
-        active?.fadeOut(.05);next.reset().fadeIn(.05).play();active=next;
+      if(next&&(next!==active||move!==lastMove)){
+        lastMove=move;
+        if(active!==next)active?.fadeOut(.05);next.reset().fadeIn(.05).play();active=next;
         next.timeScale=u.attack>0?Math.max(1,next.getClip().duration/.29):1;
       }
       mixer.update(dt);
       const accent=leader&&u.attack>0?Math.sin(Math.PI*(1-u.attack/.29)):0;
       body.rotation.z=accent*(kind==='vine'?.19:kind==='nova'?-.16:0);
       body.rotation.x=accent*(kind==='tide'?.23:kind==='nova'?-.12:0);
+      if(move){
+        const lunge=({'step-cut':.49,'tidal-thrust':.37,'crosscut':.14})[move]??0;
+        body.position.x+=accent*lunge*Math.sin(u.facing);
+        body.position.z+=accent*lunge*Math.cos(u.facing);
+        body.position.y+=accent*(move==='guard-break'?.29:move==='orbit'?.17:0);
+        if(move==='sun-arc'||move==='sweep'||move==='thorn-ring')body.rotation.y+=(move==='sun-arc'?1.9:move==='thorn-ring'?.43:-1.3)*accent;
+        body.rotation.x+=accent*(({'guard-break':-.62,'tidal-thrust':.34,'step-cut':.24,'star-bolt':-.23,'thorn-ring':.17})[move]??0);
+        body.rotation.z+=accent*(({'crosscut':-.32,'orbit':.28,'sweep':.22})[move]??0);
+      }
     } else {
       const beat=7*t+px*.4;
       body.position.y=hover?.27+.095*Math.sin(beat):Math.abs(Math.sin(beat))*.075;
