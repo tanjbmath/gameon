@@ -31,11 +31,23 @@ Start the commercial rights inventory now. Record source, author, license eviden
 | Decision | What happens next |
 | --- | --- |
 | Set priorities | Each work payout, trade shipment and dungeon return spends up to 6 lumber, 3 gold and 4 stone from the incoming goods. Divide each contribution by relative slider weight. The treasury keeps the rest. Districts pay project costs from their accumulated stock. With all weights at zero, keep the entire payout. |
-| Hire a hero | A one-time contract adds a named hero to Westwatch. Compare power, guard, perk and all three costs. |
+| Hire a hero | A substantial late-opening contract adds a named hero to Westwatch. Compare power, guard, perk and all three costs. |
 | Research in Owlcrest | Choose forestry, framing, field medicine or caravan routes. Spend once. The effect begins on completion. Research runs at half speed when every scholar is away. |
 | Explore a dungeon | Send one to three residents to a randomly appearing gate. The party leaves work and defense until it returns. |
 
 The main entry uses `realm-main.js`, `realm.js` and `realm-view.js`. The existing settlement engine supplies jobs, navigation, era gates, staged building meshes, trade and seasons. Districts have up to three concurrent civilian construction projects townwide. A funded district searches open land and reserves before replacing an eligible site. Crews skip starter buildings, essential sites, staffed workplaces, occupied buildings and gathering places. When they replace a site, the old roof and walls come down during the first fifth of the job. Foundations, framing and the new building rise in turn. The saved job records the old structure for the animation. Reloading resumes the same project without another charge.
+
+### Cozy opening and voluntary careers
+
+Default to 1×. Let farming, hauling, chatting and the early friendly visitor establish the village before the first construction can start (100 seconds minimum, then actual funding). Initial construction needs about two minutes of work, adjusted by local staffing and funding; stagger starts and cap civilian projects at two. First dungeon is scheduled 7:00–8:40 into a fresh game; first raid 11:00–14:10. A dungeon or raid may wait its turn. Later gates have 5:30–7:50 of quiet after closing or return, and raids 9:00–13:30 after defenders return. These are active simulation times at 1×, not wall-clock or guaranteed appearances.
+
+District weights move the same fixed shareable amount across treasuries; they do not mint extra resources. Better-funded projects start sooner and receive a modest on-site speed boost. Civilian headcount matters for work rate. At Westwatch, funding pays for fortification and encourages civilian volunteers to sign up; the first two ranks visibly add a stable and tower. Other districts get a smaller share and volunteer departures slow their former districts. Funded civilian vacancies can also attract a resident. Residents choose their own changes, preserve names, IDs, levels and XP, and may return to their old posts. Do not reassign busy or recovering villagers, critical solitary posts, or expedition parties. The Districts panel shows headcounts and progress, not a reassignment control.
+
+Research and recruits should be longer-term goals, not opening purchases. The first research now asks for 290 lumber / 460 gold / 195 stone; Vale asks for 450 lumber / 780 gold / 265 stone. Tune against normal play, not purchases or accelerated time.
+
+**Speed-up (future, not implemented).** Leave 2× and 4× free in current playtests. Record the owner's requested later option: paid access to those speed buttons, while 1× and Pause stay free. Before implementing, validate that the relaxed 1× path stands on its own across eras and review the trade-off against the no-pay-to-progress goal. Do not enable billing, prompts or entitlements in this phase.
+
+**15-minute regression run at 1×.** Run `node scripts/playtest-realm-pacing.mjs 900` (seeds 11, 29 and 73; unattended towns, no purchases or expeditions). With 100 Westwatch weight and 5 per other district (71.43%), the watch finished its first visible fortification at 3:31 and reached rank 6 with 4–5 soldiers at 15:00. At default weights, first fortification finished at 4:03–4:47 and the watch reached rank 5 with 3 soldiers. With zero Westwatch and 10 everywhere else there were no fortifications, and two soldiers remained. Nonmilitary completions were 6–7, 8–9 and 10 respectively. The first default civilian completion landed at 3:35–4:46. The results show a budget and workforce trade-off, not a guarantee of how any one resident behaves. The follow-up remains a real-play pacing check and a longer multi-era run.
 
 **Next playtest.** Watch for ten minutes without tapping. Then focus one district, change the focus mid-build, send the main lumberjack away and compare production. Check that the slider percentages explain where supplies go and that a player can find a particular resident, an active crew and a casualty report. Test depleted and crowded districts over multiple sessions.
 
@@ -73,7 +85,7 @@ Test additional dungeon interiors using the [Lantern Hollow scene](preview/lante
 
 ### 2C · Let the town fend off monsters
 
-At irregular intervals, monsters approach Westwatch. Available soldiers and heroes respond on their own. The player may watch the clash. The journal names the wounded and fallen. A defeat costs up to 14 gold. Volunteers replace losses without a paid recovery or player command.
+At irregular intervals, monsters approach Westwatch. Available soldiers and heroes respond on their own. The player may watch the clash. The journal names the wounded and fallen. A defeat costs up to 14 gold. Residents volunteer without a purchase or player command. The minimum bridge guard can recruit a replacement if no resident has transferred.
 
 The highest era of a completed building sets the watch’s uniform and the next wave. The era and creature lineup are saved at the start of each raid. Existing raids from older saves finish with their original skeletons. The presentation changes by era while outcome and casualty rules stay consistent.
 
