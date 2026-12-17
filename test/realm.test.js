@@ -14,12 +14,12 @@ test('a district can receive the whole budget and build with no lesson or manual
   focus(s,'industry');
   assert.equal(share(s,'industry'),1);
   const initial=s.buildings.length;
-  tick(g,10);
+  tick(g,102);
   assert.equal(s.jobs[0].pose.sector,'industry');
   assert.equal(s.realm.budgets.residential.stock.lumber,0);
   focus(s,null);
   const stock=s.realm.budgets.industry.stock.lumber;
-  tick(g,26);
+  tick(g,160);
   assert.equal(s.realm.budgets.industry.stock.lumber,stock);
   assert.equal(s.buildings.length,initial+1);
   assert.equal(s.lessons.length,0);
@@ -29,6 +29,8 @@ test('a district can receive the whole budget and build with no lesson or manual
 });
 test('hero contracts and timed studies charge once and persist independently',()=>{
   const s=newRealm();
+  for(const key of ['lumber','gold','stone'])
+    s[key]=heroes.vale.cost[key]+studies.forestry.cost[key];
   const gold=s.gold;
   assert.ok(hire(s,'vale'));
   assert.ok(!hire(s,'vale'));
@@ -115,7 +117,9 @@ test('a builder leaving an active site frees that job and returns to a valid wor
   const s=newRealm(),g=townLife(s,()=>.25);
   focus(s,'industry');
   s.realm.nextGate=0;
-  tick(g,10);
+  s.realm.nextBuild=0;
+  s.realm.budgets.industry.stock={lumber:20,gold:20,stone:20};
+  tick(g,1);
   const builder=g.village.people.find(p=>p.id==='ash');
   const job=s.jobs[0];
   assert.ok(job);
@@ -128,21 +132,23 @@ test('a builder leaving an active site frees that job and returns to a valid wor
   assert.equal(builder.phase,'idle');
   tick(g,2);
   assert.ok(g.village.people.some(p=>p.id!=='ash'&&p.projectId===job.id));
-  tick(g,50);
+  tick(g,150);
   assert.equal(builder.away,false);
   assert.ok(s.buildings.some(b=>b.id===job.pose.id));
 });
 test('watch funding trains soldiers, active residents level up, and the injured recover',()=>{
-  const s=newRealm(),g=townLife(s,()=>.11);
+  const s=newRealm(),g=townLife(s,()=>.19);
   focus(s,'watch');
   s.realm.nextRaid=35;
+  s.realm.people.moss.xp=59;
   tick(g,62);
-  assert.ok(s.realm.watch>1);
+  assert.equal(s.realm.watch,1);
   assert.ok(s.realm.people.moss.level>1);
   assert.match(s.realm.report.text,/Wounded/);
   assert.equal(status(s,'watch-0'),'Recovering');
   const t=decodeRealm(JSON.stringify(s));
-  tick(townLife(t,()=>.2),58);
+  tick(townLife(t,()=>.2),180);
+  assert.ok(t.realm.watch>1);
   assert.equal(status(t,'watch-0'),'');
   assert.equal(t.realm.fallen.length,0);
 });

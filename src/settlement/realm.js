@@ -245,7 +245,7 @@ function events(s,rng) {
     record(s,'Dungeon discovered',g.name+' opened at the edge of town.',[g.x,g.z]);
   }
   if(!r.gathering&&(r.visitor||s.time>=r.nextVisitor))stepVisitor(s,battleEra(s),rng,record);
-  if(!r.raid&&!r.visitor&&!r.gathering&&!s.incidents?.active&&s.time>=r.nextRaid&&!r.gate&&!r.trip) invasion(s,rng);
+  if(!r.raid&&!r.visitor&&!r.gathering&&!s.incidents?.active&&s.time>=r.nextRaid&&!r.gate) invasion(s,rng);
   if(r.raid) {
     const elapsed=s.time-r.raid.start;
     if(!r.raid.resolved&&elapsed>=outcomeAt) outcome(s,rng);
