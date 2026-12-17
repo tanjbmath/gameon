@@ -1,0 +1,79 @@
+import {createOpeningView} from './opening-view.js';
+import {createVisitorView} from './visitor-view.js';
+import * as THREE from 'three';
+import {assetObject,prepareAsset} from '../view/models.js';
+import {gates} from './realm.js';
+import {createBattleView} from './battle-view.js';
+
+const files=import.meta.glob([
+  '../assets/forest/{warden,sentry}.glb',
+  '../assets/westwatch/*.glb',
+  '../assets/visitors/*.glb',
+  '../assets/medieval/{Stable,SmallSquareTower,PointyTower}.glb',
+  '../assets/lantern-hollow/*.glb',
+  '../assets/professions/*.glb',
+],{eager:true,query:'?url',import:'default'});
+export function frontier(s) {
+  const r=s.realm;
+  // Reuse each resident's own rig and clothing for both sides of the journey.
+  function traveller(id) {
+    const trip=r.trip,index=trip?.ids.indexOf(id)??-1;
+    if(index<0)return null;
+    const gate=gates[trip.index];
+    const leaving=s.time-trip.start<5;
+    const time=leaving?s.time-trip.start:trip.end-s.time;
+    if(time>5)return null;
+    const lane=index-(trip.ids.length-1)/2;
+    return {x:gate.x+lane*.91,z:gate.z+4.5-time*.9,facing:leaving?Math.PI:0,
+      phase:'walk',motion:'walk',tool:leaving?null:'sack',carry:!leaving};
+  }
+  // At the usual camera pitch the canopy can hide walkers several tiles behind it.
+  const clear=({x,z,size})=>(Math.abs(x+39)<8 && Math.abs(z)<7) ||
+    gates.some(g=>Math.hypot(g.x-x,g.z-z)<6.4 ||
+      (size>3 && z>g.z && z<g.z+12 && Math.abs(g.x-x)<4.8));
+  async function create({scene,assets,loader,walkingHeight}) {
+    await Promise.all(Object.entries(files).map(async ([path,url])=>{
+      const name=path.split('/').pop().slice(0,-4);
+      const prefix=path.includes('professions')?'hat-':path.includes('visitors')?'visitor-':'';
+      assets[prefix+name]=prepareAsset(await loader.loadAsync(url));
+    }));
+    function place(name,size,x,z) {
+      const obj=assetObject(assets[name],size);
+      obj.position.set(x,walkingHeight(x,z),z);
+      scene.add(obj);
+      return obj;
+    }
+    place('SmallSquareTower',5,-39,-3.9);
+    place('trail-marker',2,-34,-1.65);
+    const watch=[place('Stable',4.3,-34.6,-4.4),place('PointyTower',5.8,-43.6,-4.3)];
+    const trophies=['sky-prism','glowcap-lantern','star-vault'].map((name,i)=>place(name,1.4,-40.6+i*1.6,-1.8));
+    const portal=place('moon-gate',5,0,0);
+    const glowcaps=place('glowcaps',1.6,0,0);
+    const aura=new THREE.Mesh(new THREE.RingGeometry(2.15,2.32,32).rotateX(-Math.PI/2),
+      new THREE.MeshBasicMaterial({color:'#70ffdf',transparent:true,depthWrite:false}));
+    scene.add(aura);
+    const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+    const battle=createBattleView(scene,assets,walkingHeight,traveller,reduced);
+    const visitor=createVisitorView(scene,assets,walkingHeight,reduced);
+    const opening=createOpeningView(scene,walkingHeight);
+    return ()=>{
+      const t=s.time;
+      watch.forEach((obj,i)=>{obj.visible=r.watch>=i+2;});
+      trophies.forEach((obj,i)=>{obj.visible=!!r.relics[gates[i].relic];});
+      const gate=gates[(r.gate??r.trip)?.index];
+      portal.visible=glowcaps.visible=aura.visible=!!gate;
+      if(gate) {
+        const {x,z}=gate;
+        portal.position.set(x,walkingHeight(x,z),z);
+        glowcaps.position.set(x-2,walkingHeight(x-2,z+1),z+1);
+        aura.position.copy(portal.position);
+        aura.position.y+=.08;
+        aura.material.opacity=.58+.35*Math.sin(t*3);
+      }
+      visitor(s);
+      opening(s);
+      battle(s);
+    };
+  }
+  return {create,clear,traveller};
+}

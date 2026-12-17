@@ -1,0 +1,122 @@
+# GameOn · An autonomous Alderbrook
+
+**Playable now.** The main browser game gives the player four decisions. Set district priorities, hire heroes, choose research and send people into dungeons. The town handles work, construction, careers and defense. A player who just watches still sees new buildings and events.
+
+The [original roadmap](PLAYSTORE_ROADMAP.md) is preserved. The numbers below are playtest settings. Existing educational saves remain in classic mode. Paid cosmetics, Android packaging and offline progress still need implementation.
+
+## Current implementation sequence
+
+1. **Living town and district budgets, playable.** Work, trade and dungeon payouts fund districts. Residents wear era-specific clothing and take market breaks or celebrate openings. Follow a resident to see what they are doing. Crews visibly dismantle and replace eligible buildings. Playtest the pace of these scenes and the visibility of material deliveries on a phone.
+2. **Optional encounters, playable.** A Moss Hopper finds berries near Sunmeadow, a Scrap Golem gathers parts at Timberworks and a Spore Floater drifts toward a nursery beacon near Fernbank. A nearby resident can walk over and greet the visitor without player input. The Hopper visits Forest and Medieval towns, the Golem visits Industrial and Modern towns, and the Floater visits Space towns. The encounter uses the highest completed building era at arrival. Visits stay separate from raids and progression. Profile a busy town on a physical Android device before adding more species.
+3. **Watchable expeditions.** Follow a party into a 3D dungeon, with automatic exploration, encounters, occasional bosses, treasure discovery and a visible journey home. Keep the same dispatch decision and single reward settlement.
+4. **Longer progression.** Test automatic hero equipment upgrades, citizen career specialisation, era research and bounded offline progress with a return recap. Check that the free path remains viable.
+5. **Android and cosmetics.** Prove save recovery and performance on phones before piloting optional building themes, hero outfits and seasonal decorations. Add Play billing after rights, privacy and free-play checks.
+
+Keep the polished Glowcap Lantern from PR #2. Use the approved offline TripoSR workflow for suitable rigid pieces only. Keep rigged and articulated parts intact and compare any changes at game zoom.
+
+## 0 · Establish an independent baseline
+
+GameOn branch `import/lumvee2-game-plan` joins GameOn `80b1440` and [Lumvee2 main at 821a736](https://github.com/tanjbmath/lumvee2/commit/821a736e41e038117d4381af045294ab943f012c) in merge `58b845e`. All 714 source files, including 190 GLB/GLTF files, match at that merge. The only extra file is the original roadmap. Subsequent documentation and CI changes direct work here and disable inherited Pages publishing.
+
+**Local baseline at 58b845e** — Node 24.22.3, npm 11.19.1. Clean install and Vite build passed with a large-chunk warning. Of 426 tests, 425 passed and the Firestore rules test skipped because no emulator was running. A fresh Chromium guest opened the built Forest town, wardrobe and district directory with external requests blocked. The development Space fixture displayed 56 sites across eight districts. This was a rendering and navigation check.
+
+At 960 × 540 with headless SwiftShader and tests running, Forest became ready in 9.5 seconds and the Space fixture in 43.1 seconds. The animation samples yielded just three frames in 7.9 seconds and one in 33.2 seconds respectively. These timings describe the cloud runner only. Repeat on phones in phase 4.
+
+**Before distributing a build**, give GameOn its own guest, pending checkpoint and music keys, app identity, OAuth configuration, PeerJS labels and invite IDs. Default to guest play. Keep the Family Lodge, profile deep links and visits unavailable in release builds until separately enabled with GameOn services. The emulator flag only affects local development. Check built assets and network requests for original endpoints, and verify a seeded Lumvee2 save remains byte-identical. Treat any migration of real users as a separate decision.
+
+Start the commercial rights inventory now. Record source, author, license evidence, permitted redistribution, attribution and edits for models, textures, art, fonts, audio and bundled libraries. The [six music masters](public/music/credits.md) are documented for the current free, noncommercial game. Obtain commercial clearance or ship replacements before monetization.
+
+## 1 · Follow a growing town
+
+| Decision | What happens next |
+| --- | --- |
+| Set priorities | Each work payout, trade shipment and dungeon return spends up to 6 lumber, 3 gold and 4 stone from the incoming goods. Divide each contribution by relative slider weight. The treasury keeps the rest. Districts pay project costs from their accumulated stock. With all weights at zero, keep the entire payout. |
+| Hire a hero | A one-time contract adds a named hero to Westwatch. Compare power, guard, perk and all three costs. |
+| Research in Owlcrest | Choose forestry, framing, field medicine or caravan routes. Spend once. The effect begins on completion. Research runs at half speed when every scholar is away. |
+| Explore a dungeon | Send one to three residents to a randomly appearing gate. The party leaves work and defense until it returns. |
+
+The main entry uses `realm-main.js`, `realm.js` and `realm-view.js`. The existing settlement engine supplies jobs, navigation, era gates, staged building meshes, trade and seasons. Districts have up to three concurrent civilian construction projects townwide. A funded district searches open land and reserves before replacing an eligible site. Crews skip starter buildings, essential sites, staffed workplaces, occupied buildings and gathering places. When they replace a site, the old roof and walls come down during the first fifth of the job. Foundations, framing and the new building rise in turn. The saved job records the old structure for the animation. Reloading resumes the same project without another charge.
+
+**Next playtest.** Watch for ten minutes without tapping. Then focus one district, change the focus mid-build, send the main lumberjack away and compare production. Check that the slider percentages explain where supplies go and that a player can find a particular resident, an active crew and a casualty report. Test depleted and crowded districts over multiple sessions.
+
+## 2 · Give every era a reason to stay
+
+Keep upgrades automatic. Test district funding and the value of research across eras. Show the cause of a delay in the district list when funds, crew or prerequisites are missing.
+
+| Chapter | Player goal and visible payoff |
+| --- | --- |
+| Forest | Turn the first deliveries into a working village. Spread projects across districts to reach Woodland Village, then grow into a thriving town. |
+| Medieval | Start in Owlcrest. Choose housing for the industry route or stewardship for the farming route. Watch familiar buildings rebuild in place. |
+| Industrial | Develop Timberworks and Coppercross. See the freight train take over a functioning trade route. |
+| Modern | Complete a district skyline, hunt optional civic discoveries and cultivate Fernbank's garden. |
+| Space | Rebuild the observatory, finish self-chosen district collections and compose a personalized town. Keep open-ended play after the last conversion. |
+
+Use `progression.js` as the baseline. Simulate ordinary income across all eight districts and multiple random seeds. Record time blocked by Gold, local resources, land and prerequisites. Test Forest's 40-project readiness and Space's 36 distinct Modern sites with at least three per district. The existing capacity test grants large balances, so it cannot establish pacing. Keep rare finds, purchases and daily attendance optional.
+
+**Pass when** guest saves reach every era through normal production, mixed-era layouts remain valid and a returning player can identify their next goal. Observe players on short and repeated sessions before expanding the catalogue.
+
+### 2A · Residents and heroes
+
+Citizens gain experience with time on duty and on expeditions. Job openings depend on completed workplaces and the training rank of Westwatch. The [profession models](src/assets/professions/ATTRIBUTION.md) extend the shared character rigs. Vale boosts loot by half, Orla halves casualty risk when defending and Rune cuts 15 seconds from journeys. Heroes can be wounded. Soldiers can also die.
+
+The [civilian wardrobe](src/assets/workwear/ATTRIBUTION.md) has six job groups, sixteen occupation pins and six hairstyles. Resident IDs keep personal details consistent across saves. Outfits follow the most advanced completed building in the worker’s own district. Westwatch keeps its town-wide equipment rules.
+
+Two or three nearby residents can take an 18-second break at Coppercross or gather to cheer a newly completed project. They use normal walking routes and then resume their jobs. They can leave early for a dungeon. A green alert lets the player watch without requiring a decision. Saving preserves the group, meeting place and start time.
+
+Next, test whether people can identify workers at town zoom. Give each hero more personal history. Plan a separately approved migration for names and cosmetics before changing the classic profile route.
+
+### 2B · Dungeon parties
+
+Moonlit Hollow favors stone, Glowcap Grotto favors lumber and Starfall Vault favors gold. The gate appears at a random edge location and closes after 110 seconds if ignored. Expeditions last 50 seconds before perks. Experience increases returns. A chance of finding a collectible displays a trophy in Westwatch. Arrival and departure happen at the arch. The middle of the trip is simulated.
+
+Test additional dungeon interiors using the [Lantern Hollow scene](preview/lantern-hollow/index.html) as an art reference. Keep encounters autonomous. Check that reloads cannot duplicate rewards or put an explorer on duty at home.
+
+### 2C · Let the town fend off monsters
+
+At irregular intervals, monsters approach Westwatch. Available soldiers and heroes respond on their own. The player may watch the clash. The journal names the wounded and fallen. A defeat costs up to 14 gold. Volunteers replace losses without a paid recovery or player command.
+
+The highest era of a completed building sets the watch’s uniform and the next wave. The era and creature lineup are saved at the start of each raid. Existing raids from older saves finish with their original skeletons. The presentation changes by era while outcome and casualty rules stay consistent.
+
+| Era | Defenders | Monster pair |
+| --- | --- | --- |
+| Forest | Leather, leaf caps and carved oak boughs | Mossbacks and Redcaps |
+| Medieval | Plumed steel helms, swords and shields | Bone Wardens and Hollow Sentries |
+| Industrial | Brass goggles, steam packs and smoky single shots | Boiler Beetles and Cog Crabs |
+| Modern | Blue helmets, headsets and rapid bursts | Volt Wasps and Storm Drones |
+| Space | Sealed suits and cyan laser beams | Nova Rays and Star Jellies |
+
+Next, test raid frequency, the quiet interval after casualties, accessibility of the report and whether trained defenses stay useful at high levels. Try additional approaches to the town only after checking routes, sight lines and performance.
+
+## 3 · Make returning worthwhile
+
+Prototype four hours of capped progress. Save a checkpoint time and revision. On resume, settle elapsed production and paid jobs once, respecting supply, capacity and trade. Persist results and the new checkpoint atomically before showing a short recap. Offer **Show me** to jump to a finished site. Keep shows and incidents in active play. Fernbank already uses a real-time bloom deadline.
+
+For an expedition, persist a unique trip ID, party IDs, selected route, encounter state, resolved finds and last settled time. Split offline production at the return time so workers contribute only while home. Save the reward grant and party release together. Allow the dispatched trip to finish once while away. A new trip needs a new dispatch.
+
+**Pass when** zero time, a short break, overnight absence, rollback, simultaneous resumes, interrupted writes and repeated reopen all produce bounded rewards. Verify garden timers advance once, Design mode stays paused and no absence causes damage.
+
+## 4 · Prove Android reliability and free play
+
+Bundle Vite's local `dist` in a Capacitor prototype. Confirm the permanent package ID before Play setup. Test native save recovery, offline first launch, suspend, force-stop, updates, storage exhaustion, audio focus, back navigation, touch targets, orientation and WebGL context recovery. Profile Forest and a dense Space town on budget and midrange phones. Record cold start, frame times, memory, heat and battery over a sustained session. Start with a budget-device target of 30 FPS.
+
+**Pass when** a debug APK survives these checks on multiple phones. Run an ad-free, free internal playtest. Record first reveal, first change of district focus, next-day return and reasons for leaving through observed play and follow-up. Resolve stalls before testing sales. Decide audience, account scope and data handling before adding SDKs.
+
+## 5 · Sell a look the player can preview
+
+Keep all current Gold content earnable. The 40 Gold landmarks grant effects through `store-effects.js`, and Mystery Seeds produce random flowers. Selling Gold would indirectly sell both perks and chance. Keep real-money products separate from this economy.
+
+**First offer to test** — A permanent **Lantern Festival** pack with a festival banner for the trail marker, roof trim and a matching hero cape. Preview the set on a recruited hero and in town, revert instantly and show the localized total price. Offer one free matching decoration. Keep earned dungeon trophies visually distinct. Verify identical paths, output, loot, trip time and defense with and without the pack. Test interest with a clearly labeled preview before producing more sets.
+
+Keep all hero roles, recruitment, dungeon routes, loot and defense abilities earnable through play. Exclude paid random chests, rerolls, raid protection, power boosts and trip skips. Keep purchase prompts out of raids and loot reveals.
+
+- Put optional themes in a separate shelf after the first reveal. Use a fixed list of contents and a one-time, non-consumable Play product. Keep the first session free of sales prompts. Defer ads, subscriptions and premium currency.
+- Map stable product IDs to cosmetic IDs. Keep verified ownership separate from per-town equipped items. Fetch current prices from Play. Handle pending, cancelled and failed checkout, verify purchase tokens securely, grant once, then acknowledge. Reconcile on restart, restore, reinstall and refund. Cache verified access for offline use. Keep existing towns playable when billing is unavailable.
+- Test only with Play license testers first. Exercise interrupted confirmation, duplicate callbacks, device change, revocation, and a save restored before the purchase. Revoking a skin must restore its default appearance safely. Recheck [Play Billing](https://developer.android.com/google/play/billing) and [purchase security](https://developer.android.com/google/play/billing/security). Confirm audience-appropriate purchase controls and approval for backend costs before enabling sales.
+
+**Pass when** free and paying players progress identically, every paid item restores correctly, and testers understand the offer. Compare voluntary previews, purchases, refunds and return rates with the free pilot. Keep sales disabled until commercial rights and privacy review pass.
+
+## 6 · Release in stages
+
+Confirm the developer account, target API, testing requirements and audience in [Play Console](https://play.google.com/console/). Prepare the privacy policy, Data safety, rating, access instructions, ads declaration, store art and actual gameplay captures. If accounts ship, test isolated rules, ownership, deletion and recovery. Defer visits until privacy and reconnect checks pass.
+
+Produce a signed AAB with protected signing material. Complete internal and applicable closed testing, resolve pre-launch findings and stage rollout. Pause rollout for save loss, billing errors or crash regressions. Launch the free experience first and enable the tested cosmetic offer after validating return play and commercial readiness.

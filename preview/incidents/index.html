@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alderbrook incident</title>
+<style>
+  :root{color-scheme:dark}
+  html,body{margin:0;height:100%;background:#101a22;font:14px/1.4 system-ui,sans-serif;color:#eaf2f6}
+  #world{position:absolute;inset:0}
+  header{position:absolute;left:0;right:0;top:0;padding:12px 14px;background:linear-gradient(#0b1219e6,#0b121900);
+    display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;pointer-events:none}
+  header>*{pointer-events:auto}
+  h1{font-size:15px;margin:0;font-weight:600}
+  small{opacity:.72}
+  select,button{background:#1b2a34;color:inherit;border:1px solid #33474f;border-radius:7px;padding:6px 9px;font:inherit}
+</style>
+</head>
+<body>
+  <div id="world"></div>
+  <header>
+    <h1></h1><small></small>
+    <select id="kind"></select>
+    <select id="age"></select>
+  </header>
+  <div id="status" style="position:absolute;left:14px;bottom:14px;max-width:76ch;color:#9fd3e6;font:11px/1.35 ui-monospace,monospace;white-space:pre-wrap"></div>
+  <pre id="probe" hidden></pre>
+  <script>
+    const report = text => { document.getElementById('status').textContent = String(text); };
+    window.addEventListener('error', event => {
+      if (/ResizeObserver/.test(event.message)) return;
+      report('error: ' + event.message + '\n' + (event.error && event.error.stack || ''));
+    });
+    window.addEventListener('unhandledrejection', event => report('rejected: ' + (event.reason && event.reason.message || event.reason)));
+    window.__status = () => document.getElementById('status').textContent;
+  </script>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

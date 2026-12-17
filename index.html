@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#233c2d" />
+    <link rel="manifest" href="./lumvee.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="./icons/epochs-emblem-v1.svg" />
+    <link rel="apple-touch-icon" href="./icons/epochs-emblem-v1-180.png" />
+    <link rel="stylesheet" href="/src/settlement/map-loader.css" />
+    <title>Lumvee: Epochs · Alderbrook</title>
+  </head>
+  <body>
+    <main id="settlement" aria-label="Lumvee: Epochs civilisation simulator">
+      <div id="settlement-world" tabindex="0" aria-label="Alderbrook. Drag to pan, select a district icon for details, or tap a citizen to follow them."></div>
+      <div class="edge-shade" aria-hidden="true"></div>
+      <div id="district-labels" class="district-labels"></div>
+      <div id="town-visit-actions" class="town-visit-actions" hidden>
+        <button id="santa-gift" class="santa-gift hud" type="button" data-symbol="coin" aria-label="Accept a gift from Santa" title="Accept a gift from Santa" hidden></button>
+        <button id="help-duckling" class="santa-gift duckling-help hud" type="button" aria-label="Help the lost duckling" title="Help the lost duckling" hidden>
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2.5 12.8c2.4 1.3 5.1 2.2 7.1 1.1 1.6-.9.6-4 .9-5.2.5-2.4 2.1-3.4 4.2-3.4 2.4 0 4 1.9 4.2 3.6l2.8 1.2-2.4 1.5c.5 5-1.8 7.2-6.7 7.2-4.4 0-8.3-1.4-10.1-6Z" fill="#ffc96a" stroke="#655034" stroke-width="1.55" stroke-linejoin="round"/><path d="M7.7 15.1c1.9 1.5 4.1 1.8 6.1.7" stroke="#925a37" stroke-width="1.3" stroke-linecap="round"/><circle cx="15.5" cy="8.6" r="1" fill="#493529"/></svg>
+        </button>
+        <button id="trade-pedlar" class="santa-gift town-visit visit-pedlar hud" type="button" data-symbol="coin" aria-label="Trade with the pedlar" title="Trade with the pedlar" hidden></button>
+        <button id="call-dog" class="santa-gift town-visit visit-dog hud" type="button" data-symbol="care" aria-label="Call the stray dog" title="Call the stray dog" hidden></button>
+        <button id="open-letter" class="santa-gift town-visit visit-letter hud" type="button" data-symbol="envelope" aria-label="Open the lost letter" title="Open the lost letter" hidden></button>
+        <button id="welcome-trader" class="santa-gift town-visit visit-travellers hud" type="button" data-symbol="coin" aria-label="Welcome the trader" title="Welcome the trader" hidden></button>
+        <button id="welcome-gardener" class="santa-gift town-visit visit-travellers hud" type="button" data-symbol="sprout" aria-label="Welcome the gardener" title="Welcome the gardener" hidden></button>
+      </div>
+      <button id="locate-town-visitor" class="santa-gift town-visit-shortcut hud" type="button" aria-label="Find visitor" hidden>
+        <span data-symbol="compass" aria-hidden="true"></span><span aria-hidden="true"></span>
+      </button>
+      <button id="invite-fiddler" class="santa-gift town-moment moment-fiddler hud" type="button" data-symbol="music" aria-label="Watch the travelling fiddler" title="Watch the travelling fiddler" hidden></button>
+      <button id="watch-star" class="santa-gift town-moment moment-sky hud" type="button" data-symbol="spark" aria-label="Read the Owlcrest Sky Note" title="Read the Owlcrest Sky Note" hidden></button>
+      <aside id="owlcrest-fact" class="owlcrest-fact hud" aria-labelledby="owlcrest-fact-title" hidden>
+        <span class="owlcrest-seal" data-symbol="spark" aria-hidden="true"></span>
+        <div role="status"><span class="owlcrest-kicker">Owlcrest Sky Notes</span>
+          <h2 id="owlcrest-fact-title"></h2><p id="owlcrest-fact-copy"></p>
+        </div>
+        <button id="close-owlcrest-fact" class="panel-dismiss" type="button" data-symbol="close" aria-label="Close sky note"></button>
+      </aside>
+      <div id="activity-effects" class="activity-effects" aria-hidden="true">
+        <span id="first-play-beacon" data-symbol="spark" hidden></span>
+      </div>
+      <button id="visit-gateway" class="hud-button visit-gateway hud" title="Visit a friend" aria-label="Visit a friend" data-symbol="arrow" hidden></button>
+      <button id="visit-session" class="hud-button visit-session hud" title="Private invitation" aria-label="Private invitation" data-symbol="family" hidden></button>
+
+      <header class="topbar hud">
+        <div class="wordmark">
+          <span class="epoch-mark" data-symbol="leaf"></span>
+          <div>
+            <p>Lumvee <i>·</i> Epochs</p>
+            <h1>Alderbrook</h1>
+            <span class="epoch-name">Forest Epoch</span>
+          </div>
+        </div>
+        <div class="header-actions" aria-label="Settlement controls">
+          <button class="treasury" id="gold-store" type="button" aria-label="Open village store, 34 Gold" aria-haspopup="dialog"><span data-symbol="coin"></span><b id="gold">34</b></button>
+          <button id="design" class="hud-button" type="button" title="Design mode" aria-label="Design mode" aria-pressed="false" data-symbol="design"></button>
+          <button id="guide" class="hud-button" type="button" title="Village guide" aria-label="Village guide" data-symbol="guide"></button>
+          <button id="sound" class="hud-button" type="button" title="Sound" aria-label="Sound" aria-pressed="false" data-symbol="mute"></button>
+          <button id="hide-hud" class="hud-button" type="button" title="Hide HUD" aria-label="Hide HUD" data-symbol="eye"></button>
+        </div>
+      </header>
+
+      <div class="camera-controls hud" aria-label="Camera controls">
+        <a id="family-link" class="hud-button" href="./family.html" title="Family lodge" aria-label="Family lodge" data-symbol="family"></a>
+        <button id="districts" class="hud-button" type="button" aria-label="Districts" title="Districts" aria-haspopup="dialog" data-symbol="map"></button>
+        <button id="zoom-in" class="hud-button" type="button" aria-label="Zoom in" title="Zoom in" data-symbol="plus"></button>
+        <button id="zoom-out" class="hud-button" type="button" aria-label="Zoom out" title="Zoom out" data-symbol="minus"></button>
+        <button id="center-camera" class="hud-button" type="button" aria-label="Reset camera" title="Reset camera" data-symbol="compass"></button>
+      </div>
+      <button id="show-hud" class="hud-button reveal-hud" type="button" title="Show HUD" aria-label="Show HUD" data-symbol="eye" hidden></button>
+      <aside id="town-incident" class="town-incident hud" aria-label="Village incident" hidden>
+        <div class="town-incident-copy" role="status" aria-atomic="true">
+          <strong id="incident-title"></strong>
+          <span id="incident-message"></span>
+          <span id="incident-cost" class="incident-cost" hidden></span>
+        </div>
+        <button id="incident-focus" class="hud-button" type="button" aria-label="View incident on the map">
+          <span id="incident-icon" aria-hidden="true"></span> View
+        </button>
+      </aside>
+
+      <section id="district-info" class="district-info hud" aria-label="Selected district" hidden></section>
+      <section id="citizen-info" class="citizen-info hud" aria-labelledby="citizen-name" hidden>
+        <div class="panel-top">
+          <span class="pin-icon" id="citizen-icon"></span>
+          <div><strong id="citizen-name"></strong><span id="citizen-role"></span></div>
+          <button id="close-citizen" class="panel-dismiss" type="button" aria-label="Stop following" title="Stop following" data-symbol="close"></button>
+        </div>
+        <p id="citizen-activity" class="citizen-activity" aria-live="polite" aria-atomic="true"></p>
+      </section>
+      <section id="layout-panel" class="layout-panel hud" aria-label="Building layout" hidden>
+        <div class="panel-top"><span data-symbol="design"></span><div><strong>Design mode</strong><span>Settlement paused</span></div>
+        </div>
+        <div id="layout-content"></div>
+      </section>
+      <section id="building-edit-controls" class="building-edit-controls hud" aria-label="Edit selected building" hidden></section>
+      <div class="bottom-bar hud">
+        <button class="village-time" id="village-progress" type="button" aria-label="Village milestones" aria-haspopup="dialog">
+          <span id="day-icon" data-symbol="sun"></span>
+          <span class="village-time-copy"><strong id="day">Day 1</strong><span id="milestone">First settlement</span></span>
+        </button>
+        <button id="advisor" class="advisor" type="button" aria-label="Talk to Rowan" title="Talk to Rowan" hidden><span data-symbol="chat"></span><span>Rowan</span></button>
+        <div id="first-play" class="first-play" hidden>
+          <button id="first-play-action" type="button"><span data-symbol="spark"></span><span id="first-play-label"></span></button>
+          <button id="first-play-dismiss" type="button" data-symbol="close" aria-label="Skip first-play hints" title="Skip hints"></button>
+        </div>
+        <div id="save-label" class="save-label" role="status" aria-live="polite" aria-atomic="true" data-state="local" title="Saved on this device"><span data-symbol="check"></span><span>Local saved</span></div>
+      </div>
+
+      <aside id="visit-approval" class="visit-approval hud" role="status" hidden><span>A friend wants to visit.</span><button id="visit-accept" class="primary-btn" aria-label="Accept visitor" data-symbol="check"></button><button id="visit-decline" class="text-btn" aria-label="Decline visitor" data-symbol="close"></button></aside>
+      <section id="visit-overlay" class="visit-overlay" aria-label="Visiting a friend" hidden><iframe id="visit-frame" title="Friend's village" referrerpolicy="no-referrer"></iframe><div class="visit-return-bar"><span>Visiting a friend</span><button id="visit-return" class="hud-button" title="Return home" aria-label="Return home" data-symbol="back"></button></div></section>
+      <div id="notice" class="notice" role="status" hidden><span data-symbol="spark"></span><span id="notice-text"></span></div>
+      <dialog id="game-dialog" aria-labelledby="dialog-title">
+        <button id="close-dialog" class="dialog-close" type="button" aria-label="Close" data-symbol="close"></button>
+        <div id="dialog-content"></div>
+      </dialog>
+      <section id="loading" class="map-loader" aria-label="Entering Alderbrook">
+        <div class="map-loader-brand" aria-label="Lumvee: Epochs">
+          <img class="map-loader-emblem" src="./icons/epochs-emblem-v1.svg" width="64" height="64" alt="" />
+          <h2>Lumvee<span>Epochs</span></h2>
+        </div>
+        <picture class="map-loader-scene">
+          <source media="(min-width: 700px) and (orientation: landscape)" srcset="/src/assets/settlement/alderbrook-arrival-wide.webp" width="1000" height="435" />
+          <img src="/src/assets/settlement/alderbrook-arrival.webp" width="800" height="800" alt="" fetchpriority="high" />
+        </picture>
+        <div class="map-loader-footer">
+          <span class="map-loader-stones" aria-hidden="true"><i></i><i></i><i></i></span>
+          <p id="loading-text" role="status">Waking Alderbrook…</p>
+          <a id="load-family" href="./family.html" hidden>Open Family Lodge</a>
+          <button id="load-retry" type="button" hidden>Retry Alderbrook</button>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="/src/settlement/entry.js"></script>
+  </body>
+</html>

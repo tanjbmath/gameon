@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Lantern Hollow · Alderbrook</title>
+  <link rel="icon" href="/icons/epochs-emblem-v1.svg">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <canvas aria-label="Lantern Hollow adventure scene"></canvas>
+  <header>
+    <h1>Lantern Hollow</h1>
+    <p id="prompt">Gathering the party…</p>
+  </header>
+  <section hidden aria-label="Adventure controls">
+    <div class="choice">
+      <button type="button" id="prev" aria-label="Previous choice">‹</button>
+      <div aria-live="polite">
+        <h2></h2>
+        <p id="description"></p>
+      </div>
+      <button type="button" id="next" aria-label="Next choice">›</button>
+    </div>
+    <button type="button" id="action"></button>
+  </section>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

@@ -1,0 +1,68 @@
+@import '@fontsource/fredoka/latin-600.css';
+@import '@fontsource/fredoka/latin-700.css';
+@import '@fontsource/nunito/latin-800.css';
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  color: #fff3cc;
+  font: 800 16px Nunito, sans-serif;
+  text-align: center;
+  background: #153741;
+}
+canvas { display: block; width: 100%; height: 100dvh; touch-action: manipulation; }
+header {
+  position: fixed;
+  top: 0;
+  width: 100%;
+  padding: max(2.6vh, env(safe-area-inset-top)) 0 7vh;
+  background: linear-gradient(#0b202fd1,transparent);
+  pointer-events: none;
+  text-shadow: 0 3px 1px #152932, 0 0 16px #102d37;
+}
+h1, h2, button { margin: 0; font-family: Fredoka, sans-serif; }
+h1 { font-size: clamp(32px, 5.7vh, 60px); letter-spacing: .01em; }
+p { margin: 0; }
+#prompt { color: #ffe29c; font-size: clamp(15px, 2.3vh, 23px); }
+section {
+  position: fixed;
+  bottom: max(3vh, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  background: linear-gradient(#234950f7,#16323afd);
+  width: min(470px,94vw);
+  padding: 11px 13px 15px;
+  border-radius: 27px;
+  border: 2px solid #e7bf7c;
+  box-shadow: 0 5px 0 #132833,0 10px 25px #14283288,inset 0 0 0 4px #163339;
+}
+.choice { display: flex; align-items: center; gap: 8px; justify-content: center; min-height: 63px; }
+.choice div { flex: 1; }
+h2 { font-size: 25px; line-height: 1.1; }
+#description { font-size: 15px; color: #d9ede4; line-height: 1.2; margin-top: 4px; }
+button {
+  cursor: pointer;
+  border: 2px solid #442c24;
+  color: #412817;
+  background: linear-gradient(#ffe799,#efa743);
+  border-radius: 16px;
+  font-size: 21px;
+  font-weight: 600;
+  min-height: 48px;
+  box-shadow: inset 0 3px #fff6c6, 0 3px #94552e;
+  touch-action: manipulation;
+}
+.choice button { width: 48px; font-size: 34px; border-radius: 50%; line-height: 1; padding-bottom: 5px; }
+#action { margin-top: 9px; width: 100%; }
+button:hover { filter: brightness(1.1); }
+button:active { transform: translateY(2px); }
+button:focus-visible { outline: 3px solid #79ffeb; outline-offset: 2px; }
+@media (max-height: 600px) and (orientation: landscape) {
+  header { padding-top: 4px; }
+  h1 { font-size: 27px; }
+  section:not([hidden]) { display: flex; align-items: center; width: min(660px,96vw); gap: 14px; padding: 6px 10px 10px; }
+  .choice { flex: 1; min-height: 50px; }
+  h2 { font-size: 20px; }
+  #description { font-size: 13px; }
+  #action { margin: 0; width: 29%; font-size: 17px; }
+}
