@@ -1,3 +1,5 @@
+import {constructionPhase} from './construction-material.js';
+import {entrance} from './layout.js';
 import {visitors} from './visitors.js';
 import {contribution} from './budget.js';
 import {raidStyles} from './raid-catalog.js';
@@ -6,7 +8,7 @@ import {createSettlementView} from './view.js';
 import {frontier} from './realm-view.js';
 import {bindWorldInput} from './input.js';
 import {settlementStorage} from './persistence.js';
-import {buildings} from './definitions.js';
+import {buildingName} from './building-eras.js';
 import {carvedSymbol} from './carved-icons.js';
 import {resources,districts,heroes,studies,gates,newRealm,decodeRealm,townLife,level,share,projectCost,
   hire,research,status,stats,canPay,depart} from './realm.js';
@@ -108,7 +110,7 @@ function refreshBudgets() {
     const id=row.dataset.id,b=r.budgets[id],cost=projectCost(s,id);
     const job=s.jobs.find(j=>j.pose.sector===id);
     const funded=Math.min(100,...resources.map(k=>Math.floor(100*b.stock[k]/cost[k])));
-    const text=job?buildings[job.pose.kind].name+' · '+time(job.duration-job.elapsed):
+    const text=job?constructionPhase(job).label+' · '+buildingName(job.pose)+' · '+time(job.duration-job.elapsed):
       id==='watch'&&r.training?'Training · '+time(r.training.left):b.weight?funded+'% funded':'On hold';
     const fraction=share(s,id);
     const percent=amount(fraction*100)+'%';
@@ -138,8 +140,10 @@ function people(select) {
   return (select?`<p>Rich in ${gates[gateIndex].bonus}. Choose up to three explorers. They leave their jobs and town defense until they return. More experience brings more loot.</p>`:'')+
     entries(Object.fromEntries(Object.entries(r.people).sort(([a],[b])=>Number(!!heroes[b])-Number(!!heroes[a]))),(id,p)=>{
       const busy=status(s,id),selected=party.includes(id);
+      const worker=game.village.people.find(w=>w.id===id);
+      const note=worker&&!select&&!busy?game.village.details(worker).activity:'';
       return `<button class="person" data-id="${esc(id)}" data-act="${select?'pick':'watch'}" ${select?'aria-pressed="'+selected+'"':''} ${select&&busy?'disabled':''}>
-      ${icon(heroes[id]?'crown':districts[p.sector].icon)}<span>${esc(p.name)} · Lv ${p.level}<small>${esc(p.role)} · ${districts[p.sector].name}</small></span>
+      ${icon(heroes[id]?'crown':districts[p.sector].icon)}<span>${esc(p.name)} · Lv ${p.level}<small>${esc(p.role)} · ${districts[p.sector].name}</small>${note?'<small class="doing">'+esc(note)+'</small>':''}</span>
       <b>${busy||(select?selected?'Ready':'+':'Watch ›')}</b></button>`;
     });
 }
@@ -217,6 +221,14 @@ document.body.addEventListener('click',e=>{
       break;
     }
     case 'visitor':{
+      if(r.gathering){
+        const site=s.buildings.find(p=>p.id===r.gathering.site);
+        if(site){
+          const point=entrance(site,1.85);
+          centre(point.x,point.z,12);
+        }
+        break;
+      }
       const v=visitors[r.visitor?.kind];
       if(v)centre(v.x,v.z,12);
       break;
@@ -246,13 +258,16 @@ function hud() {
   alarm.hidden=!r.report&&!r.raid;
   alarm.innerHTML=icon('shield')+(r.raid&&!r.raid.resolved?('Watch defense · '+raidStyles[r.raid.era].title):r.report?'Battle report':'Returning');
   const visitor=$('#visitor');
-  visitor.hidden=!r.visitor;
+  visitor.hidden=!r.visitor&&!r.gathering;
+  if(r.gathering)visitor.innerHTML=icon('leaf')+(r.gathering.kind==='market'?'Market break':'Opening day');
   if(r.visitor)visitor.innerHTML=icon('leaf')+'Watch '+visitors[r.visitor.kind].name;
   dungeon.hidden=!r.gate&&!r.trip;
   dungeon.innerHTML=icon('spark')+(r.gate?'Dungeon · '+time(r.gate.until-s.time):r.trip?'Exploring · '+time(r.trip.end-s.time):'');
   news=r.log[0];
   const p=r.people[following];
-  $('#news').innerHTML=p?`<strong>${esc(p.name)} · Lv ${p.level}</strong> ${esc(p.role)} · Stop following ×`:
+  const worker=following&&game.village.people.find(w=>w.id===following);
+  const activity=worker&&game.village.details(worker).activity;
+  $('#news').innerHTML=p?`<strong>${esc(p.name)} · Lv ${p.level}</strong><span>${esc(activity||p.role)}</span> ×`:
     `${icon('leaf')}<span><strong>${esc(news.title)}</strong> ${esc(news.text)}</span> ›`;
   if(following&&status(s,following)){following='';view.stopFollowing(true);}
   if(panel==='party'&&dialog.open) party=party.filter(id=>r.people[id]&&!status(s,id));

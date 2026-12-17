@@ -115,6 +115,14 @@ export function decodeSettlement(raw) {
         || !nonnegative(job.elapsed) || !nonnegative(job.duration) || job.duration <= 0
         || typeof job.upgrade !== 'boolean'
         || (job.supplied !== undefined && typeof job.supplied !== 'boolean')) return false;
+      if(job.previous!==undefined) {
+        const old=job.previous;
+        if(!state.realm || job.upgrade || !validPose(old) || !old.id.startsWith('building-')
+          || Object.hasOwn(goldStore,old.kind) || !Object.hasOwn(sectors,old.sector)
+          || old.sector!==job.pose.sector || old.x!==job.pose.x || old.z!==job.pose.z
+          || old.angle!==job.pose.angle || old.id===job.pose.id
+          || state.buildings.some(b=>b.id===old.id))return false;
+      }
       const target = state.buildings.find(building => building.id === job.pose.id);
       if((Object.hasOwn(modernDiscoveries,job.pose.kind) || Object.hasOwn(spaceLandmarks,job.pose.kind))
         && (job.upgrade || [...state.buildings,...stored].some(p=>p.kind===job.pose.kind)))return false;
@@ -263,7 +271,7 @@ export function stepSettlement(state, seconds) {
   if (completed.length) state.jobs = state.jobs.filter(job => !completed.includes(job));
   if (dt > 0) {
     advanceHighland(state,pose=>!placementProblem(pose,occupied(state),state.ownedPlots));
-    stepIncidents(state,Math.random,state.realm?.raid || state.realm?.visitor ? 2 : activeEventFamilies(state));
+    stepIncidents(state,Math.random,state.realm?.raid || state.realm?.visitor || state.realm?.gathering ? 2 : activeEventFamilies(state));
     advanceTownEventCycle(state);
   }
   return completed;

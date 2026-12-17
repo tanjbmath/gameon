@@ -1,6 +1,9 @@
+import {gather,validGathering} from './gatherings.js';
+import {appearance,districtWardrobes} from './workwear.js';
 import {visitors,stepVisitor} from './visitors.js';
 import {battleEra,raidStyles,restoreWave,wave,waveName} from './raid-catalog.js';
-import {sectors, buildings, buildingFinishes} from './definitions.js';
+import {buildingName} from './building-eras.js';
+import {sectors, buildingFinishes} from './definitions.js';
 import {createCitizens} from './citizens.js';
 import {recruitSite, recruitSpecs} from './recruits.js';
 import {newSettlement, decodeSettlement, stepSettlement, developmentOptions, nextConversion, storageBlockReason} from './simulation.js';
@@ -55,7 +58,7 @@ export function newRealm(rng=Math.random) {
   s.realm={version:1,serial:0,people:{},log:[],fallen:[],relics:{},known:[],study:null,
     budgets:Object.fromEntries(keys.map(id=>[id,{weight:id==='industry'?30:id==='watch'?20:10,stock:goods(0,0,0)}])),
     watch:1,training:null,gate:null,raid:null,trip:null,nextGate:18+rng()*15,nextRaid:65+rng()*42,
-    visitor:null,nextVisitor:12+rng()*22,nextArrival:32,nextBuild:6,nextIncome:1};
+    visitor:null,nextVisitor:12+rng()*22,gathering:null,nextGathering:27,nextArrival:32,nextBuild:6,nextIncome:1};
   enlist(s);
   enlist(s);
   record(s,'A new summer','Set priorities in Districts or watch the town grow.',[0,0]);
@@ -92,6 +95,8 @@ export function decodeRealm(raw) {
         || !r.trip.ids.every(present)))
       || (r.raid && (!validNumber(r.raid.start)||!validLevel(r.raid.count)||r.raid.count>7||!Array.isArray(r.raid.ids)
         || (!r.raid.resolved && !r.raid.ids.every(id=>present(id)&&!r.trip?.ids.includes(id)))))) throw Error('Invalid town save');
+  r.nextGathering??=s.time+27;
+  if(!validNumber(r.marketRetry??0)||!validNumber(r.nextGathering)||!validGathering(s))throw Error('Invalid gathering');
   r.nextVisitor??=s.time+20;
   r.visitor??=null;
   const v=r.visitor;
@@ -220,8 +225,8 @@ function events(s,rng) {
     r.gate={index:gates.indexOf(g),until:s.time+110};
     record(s,'Dungeon discovered',g.name+' opened at the edge of town.',[g.x,g.z]);
   }
-  if(r.visitor||s.time>=r.nextVisitor)stepVisitor(s,battleEra(s),rng,record);
-  if(!r.raid&&!r.visitor&&!s.incidents?.active&&s.time>=r.nextRaid) invasion(s,rng);
+  if(!r.gathering&&(r.visitor||s.time>=r.nextVisitor))stepVisitor(s,battleEra(s),rng,record);
+  if(!r.raid&&!r.visitor&&!r.gathering&&!s.incidents?.active&&s.time>=r.nextRaid) invasion(s,rng);
   if(r.raid) {
     const elapsed=s.time-r.raid.start;
     if(!r.raid.resolved&&elapsed>=outcomeAt) outcome(s,rng);
@@ -229,6 +234,7 @@ function events(s,rng) {
       r.raid=null;
       r.nextRaid=s.time+95+rng()*140;
       // Leave room for the casualty report before an overdue visit can start.
+      r.nextGathering=Math.max(r.nextGathering,s.time+20);
       r.nextVisitor=Math.max(r.nextVisitor,s.time+20);
     }
   }
@@ -262,7 +268,7 @@ function income(s) {
 
 // Only reuse a plot after the normal placement search, including reserves, fails.
 // Leave the original in place unless a legal replacement has been found.
-export function planSite(s,id,rng=Math.random) {
+export function planSite(s,id,rng=Math.random,people=[]) {
   const conversion=nextConversion(s,id);
   if(conversion) {
     const [p,era]=conversion;
@@ -270,7 +276,9 @@ export function planSite(s,id,rng=Math.random) {
   }
   const options=developmentOptions(s,id);
   if(options.length) return {pose:pick(options,rng),upgrade:false};
-  const candidates=s.buildings.filter(p=>p.sector===id&&p.id.startsWith('building-')&&!storageBlockReason(s,p.id))
+  const inUse=new Set(people.map(p=>p.placeId));
+  inUse.add(s.realm.gathering?.site);
+  const candidates=s.buildings.filter(p=>p.sector===id&&p.id.startsWith('building-')&&!inUse.has(p.id)&&!storageBlockReason(s,p.id))
     .sort((a,b)=>a.level-b.level);
   for (const old of candidates) {
     const others=s.buildings.filter(p=>p!==old).concat(s.jobs.filter(j=>!j.upgrade).map(j=>j.pose));
@@ -287,10 +295,13 @@ export function planSite(s,id,rng=Math.random) {
 export function townLife(s,rng=Math.random) {
   const village=createCitizens(s,rng),r=s.realm;
   function register() {
+    const eras=districtWardrobes(s);
     for(const p of village.people) {
       const role=p.recruitSite?recruitSpecs[p.sector].occupation:roles[p.role];
       r.people[p.id]??=resident(p.name,role,p.sector);
       p.profession=role;
+      p.attire??=appearance(p.id,role);
+      p.attire.era=eras[p.sector]??'forest';
       p.away=!!status(s,p.id);
     }
   }
@@ -327,17 +338,21 @@ export function townLife(s,rng=Math.random) {
       record(s,'Westwatch','The company began training for rank '+(r.watch+1)+'.',districts.watch.badge);
       return;
     }
-    const site=planSite(s,id,rng);
+    const site=planSite(s,id,rng,village.people);
     if(!site)return;
     const {pose,upgrade,demolish}=site;
     pay(r.budgets[id].stock,projectCost(s,id));
     if(demolish) s.buildings.splice(s.buildings.indexOf(demolish),1);
     if(pose.reserve>(s.reserveTiers[id]??0)) s.reserveTiers[id]=pose.reserve;
     clearTownTreesAt(s,pose);
-    s.jobs.push({id:'project-'+s.nextId++,pose,upgrade,elapsed:0,duration});
+    s.jobs.push({id:'project-'+s.nextId++,pose,upgrade,elapsed:0,duration,...(demolish?{previous:demolish}:{})});
     village.rebuild();
-    const verb=demolish?'Crews cleared '+buildings[demolish.kind].name+' to rebuild ':upgrade?'Renovating ':'Building ';
-    record(s,districts[id].name,verb+buildings[pose.kind].name+'.',[pose.x,pose.z]);
+    if(demolish)register();
+    let message=(upgrade?'Renovating ':'Building ')+buildingName(pose);
+    if(demolish)message=demolish.kind===pose.kind
+      ?'Rebuilding '+buildingName(pose)+' at level '+pose.level
+      :'Clearing '+buildingName(demolish)+' for '+buildingName(pose);
+    record(s,districts[id].name,message+'.',[pose.x,pose.z]);
   }
 
   function step(dt) {
@@ -349,10 +364,11 @@ export function townLife(s,rng=Math.random) {
     if(completed.length) {
       village.rebuild();
       register();
-      for(const {pose} of completed) record(s,'Building complete',buildings[pose.kind].name+' opened in '+districts[pose.sector].name+'.',[pose.x,pose.z]);
+      for(const {pose} of completed) record(s,'Building complete',buildingName(pose)+' opened in '+districts[pose.sector].name+'.',[pose.x,pose.z]);
     }
     village.step(dt);
     events(s,rng);
+    gather(s,village.people,completed,rng,record);
     if(r.study) {
       const scholar=village.people.some(p=>p.sector==='education'&&!p.away);
       r.study.left-=dt*(scholar?1:.5);

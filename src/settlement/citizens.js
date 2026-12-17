@@ -1,3 +1,4 @@
+import {joinGathering} from './gatherings.js';
 import {greetVisitor} from './visitors.js';
 import {finishFlowerPlanting,flowerSpot} from './flowers.js';
 import {landscapeDecor} from './landscape.js';
@@ -952,10 +953,11 @@ export function createCitizens(state, random = Math.random) {
   function step(dt) {
     const { illnessRate, restSeconds } = healthcareConditions(state);
     const chance = -Math.expm1(-illnessRate * dt);
+    joinGathering(state,people,move,face,dt);
     const host=greetVisitor(state,people,move,face,dt);
     const usedSeats = new Set(people.map(person=>person.careSlot));
     for (const person of people) {
-      if (person===host) continue;
+      if (person===host||person.gatheringMotion) continue;
       if (person.away) {
         // Release the job and the corresponding carry/prepare phase together.
         if (person.projectId) {
@@ -1064,6 +1066,7 @@ export function createCitizens(state, random = Math.random) {
     }
   }
   function visual(person) {
+    if(person.gatheringMotion)return person.gatheringMotion;
     if(person.greeting)return {motion:person.greeting};
     const { phase: mode, elapsed: time, role } = person;
     const place = byId(person.placeId);
@@ -1205,6 +1208,9 @@ export function createCitizens(state, random = Math.random) {
     if (millwright && ['barrowFetch','barrowLoad','barrowPush','barrowUnload','carry','drop'].includes(mode)) {
       activity = (activity ?? '').replace('timber','cut planks');
     }
+    const meeting=state.realm?.gathering;
+    if(meeting?.ids.includes(person.id))activity=meeting.kind==='market'?'Taking a market break':'Celebrating an opening';
+    if(state.realm?.visitor?.host===person.id)activity='Greeting a visitor';
     return { occupation: fishingPhases.includes(mode) ? 'Fisher' : smithPhases.includes(mode) ? 'Blacksmith' : millwright ? 'Millwright' : person.recruitSite ? recruitSpecs[person.sector].occupation : occupations[role], district, activity: activity || actions.idle };
   }
   function followPoint(person) {

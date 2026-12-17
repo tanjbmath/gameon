@@ -144,6 +144,49 @@ function addWorkwear(rig,parent,look) {
   return clothing;
 }
 
+const signatureHats={
+  forest:{Lumberjack:'lumberjack',Gardener:'gardener',Healer:'healer'},
+  medieval:{Teacher:'teacher',Entertainer:'entertainer'},
+  modern:{Miner:'miner'},
+};
+
+// All civilian attachments share geometry and materials. Era changes replace
+// only the saved outfit's rigid parts, leaving skinning and hand slots intact.
+function fitWorkwear(outfit,attire,assets,extras,wantExtra) {
+  if(!attire || outfit.era===attire.era)return;
+  const files=['workwear/'+attire.era+'Wear','workwear/hair','workwear/pins'];
+  const [wear,hair,pins]=files.map(name=>extras.get(name));
+  if(!wear||!hair||!pins) {
+    for(const name of files)if(!extras.has(name))wantExtra(name);
+    return;
+  }
+  const {rig,headTop}=outfit;
+  const attach=(source,bone,y,width=1)=>{
+    const mesh=source.clone(true);
+    mesh.scale.set(width,1,width);
+    const index=rig.bones.findIndex(b=>b.name===bone);
+    mesh.position.y+=y;
+    mesh.applyMatrix4(rig.boneInverses[index]);
+    rig.bones[index].add(mesh);
+    return mesh;
+  };
+  if(!outfit.locks)outfit.locks=attach(hair.scene.getObjectByName(attire.hair),'head',headTop);
+  outfit.cap?.removeFromParent();
+  outfit.coat?.removeFromParent();
+  const special=signatureHats[attire.era]?.[attire.pin];
+  const original=assets['hat-'+special]?.scene;
+  const cap=attach(original??wear.scene.getObjectByName(attire.hat),'head',headTop,original?1.31:1.095);
+  const pin=pins.scene.getObjectByName(attire.pin).clone(true);
+  const ratio=original ? .84 : 1;
+  pin.position.set(.37*attire.side*ratio,.015,.328*ratio);
+  pin.scale.setScalar(ratio);
+  pin.rotation.y=attire.side*.83;
+  cap.add(pin);
+  outfit.cap=cap;
+  outfit.coat=attach(wear.scene.getObjectByName('Coat'),'chest',0);
+  outfit.era=attire.era;
+}
+
 export function createMedievalWardrobe(assets, extras, wantExtra) {
   const atlasCache = new Map();
   return function dress(actor, advancedDistricts) {
@@ -157,7 +200,10 @@ export function createMedievalWardrobe(assets, extras, wantExtra) {
       }
       return;
     }
-    if (actor.outfit?.active) return;
+    if (actor.outfit?.active) {
+      fitWorkwear(actor.outfit,person.attire,assets,extras,wantExtra);
+      return;
+    }
     if (actor.outfit) {
       for (const node of actor.outfit.parts) node.visible = true;
       for (const node of originalMeshes) node.visible = false;
@@ -190,7 +236,9 @@ export function createMedievalWardrobe(assets, extras, wantExtra) {
           skeletons.set(source.skeleton,new THREE.Skeleton(joints,source.skeleton.boneInverses));
         }
         clothing.material = source.material.clone();
-        clothing.material.color.multiply(new THREE.Color(person.tint));
+        const tint=new THREE.Color(person.tint);
+        if(head&&person.attire)tint.lerp(new THREE.Color(0xffffff),.65);
+        clothing.material.color.multiply(tint);
         if (clothing.material.map && /_(Body|Arm|Leg)/.test(clothing.name)) {
           const key = clothing.material.map.uuid + look.dye;
           if (!atlasCache.has(key)) atlasCache.set(key,clothAtlas(clothing.material.map,look.dye,mage));
@@ -209,11 +257,12 @@ export function createMedievalWardrobe(assets, extras, wantExtra) {
       });
     }
     for (const node of originalMeshes) node.visible = false;
-    if (look.hat && headBounds) {
+    if (!person.attire && look.hat && headBounds) {
       const center = headBounds.getCenter(new THREE.Vector3());
       parts.push(hatOn(rig,look.hat,headBounds.max.y,center.x,center.z,assets['hat-'+look.hat]));
     }
-    parts.push(...addWorkwear(rig,parent,look));
-    actor.outfit = {parts,active:true};
+    if(!person.attire)parts.push(...addWorkwear(rig,parent,look));
+    actor.outfit = {parts,active:true,rig,headTop:headBounds?.max.y};
+    fitWorkwear(actor.outfit,person.attire,assets,extras,wantExtra);
   };
 }

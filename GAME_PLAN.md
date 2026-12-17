@@ -6,8 +6,8 @@ The [original roadmap](PLAYSTORE_ROADMAP.md) is preserved. The numbers below are
 
 ## Current implementation sequence
 
-1. **A living town and transparent budgets.** Charge district spending on every payout. Give citizens persistent personal details and role-specific clothing that evolves across eras. Extend existing routines with friendly visits, market breaks and neighbourhood celebrations. Make deliveries, construction stages and safe demolition easy to follow. The first playable changes cover resource contributions and the three visitor encounters below.
-2. **Optional encounters.** A Moss Hopper finds berries near Sunmeadow, a Scrap Golem gathers parts at Timberworks and a Spore Floater drifts toward a nursery beacon near Fernbank. A nearby resident can walk over and greet the visitor without player input. The Hopper visits Forest and Medieval towns, the Golem visits Industrial and Modern towns, and the Floater visits Space towns. The encounter uses the highest completed building era at arrival. Keep these separate from raids and progression. Verify the silhouettes at normal zoom and profile a busy town on a physical Android device before adding more species.
+1. **Living town and district budgets, playable.** Work, trade and dungeon payouts fund districts. Residents wear era-specific clothing and take market breaks or celebrate openings. Follow a resident to see what they are doing. Crews visibly dismantle and replace eligible buildings. Playtest the pace of these scenes and the visibility of material deliveries on a phone.
+2. **Optional encounters, playable.** A Moss Hopper finds berries near Sunmeadow, a Scrap Golem gathers parts at Timberworks and a Spore Floater drifts toward a nursery beacon near Fernbank. A nearby resident can walk over and greet the visitor without player input. The Hopper visits Forest and Medieval towns, the Golem visits Industrial and Modern towns, and the Floater visits Space towns. The encounter uses the highest completed building era at arrival. Visits stay separate from raids and progression. Profile a busy town on a physical Android device before adding more species.
 3. **Watchable expeditions.** Follow a party into a 3D dungeon, with automatic exploration, encounters, occasional bosses, treasure discovery and a visible journey home. Keep the same dispatch decision and single reward settlement.
 4. **Longer progression.** Test automatic hero equipment upgrades, citizen career specialisation, era research and bounded offline progress with a return recap. Check that the free path remains viable.
 5. **Android and cosmetics.** Prove save recovery and performance on phones before piloting optional building themes, hero outfits and seasonal decorations. Add Play billing after rights, privacy and free-play checks.
@@ -35,7 +35,7 @@ Start the commercial rights inventory now. Record source, author, license eviden
 | Research in Owlcrest | Choose forestry, framing, field medicine or caravan routes. Spend once. The effect begins on completion. Research runs at half speed when every scholar is away. |
 | Explore a dungeon | Send one to three residents to a randomly appearing gate. The party leaves work and defense until it returns. |
 
-The main entry uses `realm-main.js`, `realm.js` and `realm-view.js`. The existing settlement engine supplies jobs, navigation, era gates, staged building meshes, trade and seasons. Districts have up to three concurrent civilian construction projects townwide. A funded district searches open land and reserves before replacing an eligible site. Starters, staffed workplaces and essential sites are protected.
+The main entry uses `realm-main.js`, `realm.js` and `realm-view.js`. The existing settlement engine supplies jobs, navigation, era gates, staged building meshes, trade and seasons. Districts have up to three concurrent civilian construction projects townwide. A funded district searches open land and reserves before replacing an eligible site. Crews skip starter buildings, essential sites, staffed workplaces, occupied buildings and gathering places. When they replace a site, the old roof and walls come down during the first fifth of the job. Foundations, framing and the new building rise in turn. The saved job records the old structure for the animation. Reloading resumes the same project without another charge.
 
 **Next playtest.** Watch for ten minutes without tapping. Then focus one district, change the focus mid-build, send the main lumberjack away and compare production. Check that the slider percentages explain where supplies go and that a player can find a particular resident, an active crew and a casualty report. Test depleted and crowded districts over multiple sessions.
 
@@ -58,6 +58,10 @@ Use `progression.js` as the baseline. Simulate ordinary income across all eight 
 ### 2A · Residents and heroes
 
 Citizens gain experience with time on duty and on expeditions. Job openings depend on completed workplaces and the training rank of Westwatch. The [profession models](src/assets/professions/ATTRIBUTION.md) extend the shared character rigs. Vale boosts loot by half, Orla halves casualty risk when defending and Rune cuts 15 seconds from journeys. Heroes can be wounded. Soldiers can also die.
+
+The [civilian wardrobe](src/assets/workwear/ATTRIBUTION.md) has six job groups, sixteen occupation pins and six hairstyles. Resident IDs keep personal details consistent across saves. Outfits follow the most advanced completed building in the worker’s own district. Westwatch keeps its town-wide equipment rules.
+
+Two or three nearby residents can take an 18-second break at Coppercross or gather to cheer a newly completed project. They use normal walking routes and then resume their jobs. They can leave early for a dungeon. A green alert lets the player watch without requiring a decision. Saving preserves the group, meeting place and start time.
 
 Next, test whether people can identify workers at town zoom. Give each hero more personal history. Plan a separately approved migration for names and cosmetics before changing the classic profile route.
 

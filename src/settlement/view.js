@@ -29,7 +29,8 @@ import {installEraRoads,pavingScene} from './era-roads.js';
 import {meteorFlights} from './town-event-cycle.js';
 import {activeModernTownEvent,modernEventGroundClear} from './modern-town-events.js';
 import {createModernTownEventVisual} from './modern-town-event-visual.js';
-import { constructionMaterial, constructionReleaseTime } from './construction-material.js';
+import {constructionSlice} from './construction-view.js';
+import { constructionMaterial, constructionReleaseTime, constructionPhase } from './construction-material.js';
 import { activeSantaVisit, santaGiftSeconds } from './santa-visit.js';
 import { createSantaVisual } from './santa-visual.js';
 import { activeDucklingVisit, ducklingRoute, ducklingPose } from './duckling-visit.js';
@@ -1503,6 +1504,7 @@ export async function createSettlementView(container, state, village, {extension
     }
     for (const [id, entry] of projects) {
       if (state.jobs.some(job => job.id === id)) continue;
+      if(entry.shell)removeOwned(entry.shell.mesh);
       removeOwned(entry.mesh);
       projects.delete(id);
       incidentLayout++;
@@ -1603,7 +1605,46 @@ export async function createSettlementView(container, state, village, {extension
     const c=Math.cos(pose.angle),s=Math.sin(pose.angle);
     delivered.position.y=elevation(pose.x+x*c+z*s,pose.z-x*s+z*c)-mesh.position.y;
     delivered.visible=job.supplied===true;
+    if(state.realm) {
+      const clearing=new THREE.Group();
+      object('scaffold',Math.min(3.4,size*.68),clearing,-1,.56);
+      object('wheelbarrow',1.36,clearing,1.4,1.34,0,.51);
+      mesh.add(clearing);
+      return {mesh,stages,delivered,clearing};
+    }
     return { mesh, stages, delivered };
+  }
+
+  function renderConstruction(job,entry,dt) {
+    const {stage,height}=constructionPhase(job);
+    entry.clearing.visible=stage===-1;
+    const pose=stage===-1?job.previous:stage===2&&!job.upgrade?job.pose:null;
+    if(entry.shell && (entry.shell.pose!==pose || entry.shell.waiting.some(asset=>extras.has(asset)) ||
+        (entry.shell.pendingSpace&&spaceArt))) {
+      removeOwned(entry.shell.mesh);
+      entry.shell=null;
+      shadowDirty=true;
+    }
+    if(pose && !entry.shell) {
+      renderer.localClippingEnabled=true;
+      const shell=buildingMesh(pose);
+      shell.waiting.forEach(wantExtra);
+      entry.shell={...shell,pose,slice:constructionSlice(shell.mesh)};
+    }
+    if(entry.shell) {
+      const course=Math.floor(height*12);
+      const y=entry.shell.slice(reduceMotion.matches?(stage===-1?1:.86):course/12);
+      if(course!==entry.course) {
+        if(dt && !reduceMotion.matches && entry.course!=null && Number.isFinite(y)){
+          particles.emit(new THREE.Vector3(pose.x,y,pose.z),stage===-1?'#e4c599':'#f4dfaf',6);
+        }
+        entry.course=course;
+        shadowDirty=true;
+      }
+    }
+    // Keep the scaffold at the verge when the finished walls start rising.
+    entry.stages.forEach((mesh,i)=>{mesh.visible=i===stage&&(!entry.shell||i!==2);});
+    if(stage===2&&entry.shell)entry.clearing.visible=true;
   }
 
   const highlights = Object.fromEntries(Object.entries(buildAreas).map(([id, sector]) => {
@@ -2305,7 +2346,8 @@ export async function createSettlementView(container, state, village, {extension
     for (const job of state.jobs) {
       const entry = projects.get(job.id), progress = job.elapsed / job.duration;
       const stage = Math.min(2, Math.floor(progress * 3));
-      entry.stages.forEach((mesh, i) => { mesh.visible = i === stage; });
+      if(entry.clearing)renderConstruction(job,entry,dt);
+      else entry.stages.forEach((mesh, i) => { mesh.visible = i === stage; });
       const supplied=job.supplied===true;
       if(entry.delivered.visible!==supplied){
         entry.delivered.visible=supplied;

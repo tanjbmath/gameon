@@ -139,3 +139,5 @@ article p{font-size:14px;margin:5px 0 9px}
  .receipt strong{font-size:13px}
  .allocation{font-size:11px}
 }
+.person .doing{color:#35745a;line-height:1.22;margin-top:2px}
+#news>strong{white-space:nowrap}
