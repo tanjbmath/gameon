@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {newRealm,townLife,decodeRealm,depart} from '../src/settlement/realm.js';
-import {goods,resources,receive} from '../src/settlement/budget.js';
+import {goods,resources,receive,budgetPercents,otherBudgetWeights,setBudgetPercent} from '../src/settlement/budget.js';
 import {pace} from '../src/settlement/realm-pacing.js';
 import {travelTime} from '../src/settlement/trade.js';
 
@@ -72,4 +72,47 @@ test('expedition hauls settle once and all resources balance, including small sh
   townLife(t).step(.2);
   assert.deepEqual(t.realm.budgets,budgets);
   assert.deepEqual(amounts(t),amounts(s));
+});
+
+test('a percentage change redraws the whole split and keeps the other districts in proportion',()=>{
+  const s=newRealm(), b=s.realm.budgets;
+  split(s,{watch:20,industry:30,education:10});
+  b.watch.stock=goods(12,15,18);
+  assert.deepEqual(Object.values(budgetPercents(b)).filter(Boolean).sort(),[16.7,33.3,50]);
+  assert.equal(setBudgetPercent(b,'watch',60),true);
+  assert.equal(b.watch.weight,60);
+  assert.equal(b.industry.weight,30);
+  assert.equal(b.education.weight,10);
+  assert.equal(Object.values(b).filter(row=>row.weight).length,3);
+  assert.equal(Object.values(budgetPercents(b)).reduce((n,p)=>n+p,0),100);
+  assert.deepEqual(b.watch.stock,goods(12,15,18));
+  receive(s,'work',goods(6,3,4));
+  assert.deepEqual(b.watch.stock,goods(15.6,16.8,20.4));
+});
+
+test('dragging to 100 and back restores the proportions without waking unfunded districts',()=>{
+  const s=newRealm(), b=s.realm.budgets;
+  split(s,{watch:20,industry:30,education:10});
+  const ratios=otherBudgetWeights(b,'watch');
+  setBudgetPercent(b,'watch',100,ratios);
+  assert.equal(Object.values(b).filter(row=>row.weight).length,1);
+  setBudgetPercent(b,'watch',40,ratios);
+  assert.equal(b.watch.weight,40);
+  assert.equal(b.industry.weight,45);
+  assert.equal(b.education.weight,15);
+  assert.equal(Object.values(b).filter(row=>row.weight).length,3);
+  assert.deepEqual(decodeRealm(JSON.stringify(s)).realm.budgets,b);
+});
+
+test('the first drag from paused funding divides the remaining share evenly',()=>{
+  const s=newRealm(),b=s.realm.budgets;
+  split(s,{});
+  assert.ok(Object.values(budgetPercents(b)).every(p=>p===0));
+  assert.equal(setBudgetPercent(b,'missing',50),false);
+  assert.equal(setBudgetPercent(b,'watch',NaN),false);
+  setBudgetPercent(b,'watch',40);
+  assert.equal(b.watch.weight,40);
+  const others=Object.values(otherBudgetWeights(b,'watch'));
+  assert.ok(Math.max(...others)-Math.min(...others)<=.1+1e-9);
+  assert.equal(Math.round(10*Object.values(budgetPercents(b)).reduce((n,p)=>n+p,0)),1000);
 });

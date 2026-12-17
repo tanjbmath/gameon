@@ -4,7 +4,7 @@ import {heroGearMarkup,handleGearAction} from './hero-gear-ui.js';
 import {constructionPhase} from './construction-material.js';
 import {entrance} from './layout.js';
 import {visitors} from './visitors.js';
-import {contribution} from './budget.js';
+import {contribution,budgetPercents,otherBudgetWeights,setBudgetPercent} from './budget.js';
 import {raidStyles} from './raid-catalog.js';
 import './realm.css';
 import './hero-gear.css';
@@ -149,17 +149,19 @@ function receipt({source,gross,spent,kept}) {
       `<span>${title}</span>`+resources.map(k=>`<span>${amount(sum[k])}</span>`).join('')).join('')+'</div>';
 }
 function districtRows() {
-  return `<p>Each payout funds districts with up to ${goods(contribution)}. Drag to split that cost. The rest stays in the treasury. Funded jobs attract volunteers; you don’t pick who switches.</p>
-    <small id="chapter"></small><div id="payday"></div><small id="split"></small>`+
+  return `<p>Each payout funds districts with up to ${goods(contribution)}. Give one district a bigger share and the others give up funding in proportion. The rest stays in the treasury. Funded jobs attract volunteers; you don’t pick who switches.</p>
+    <small id="chapter"></small><div id="payday"></div><small id="split"></small><button class="link" data-act="pause-funding">Pause district funding</button>`+
     entries({watch:districts.watch,...districts},(id,d)=>`<div class="budget" data-id="${id}">
     <button data-act="visit" data-id="${id}" title="Visit ${d.name}">${icon(d.icon)}<span>${d.name}<small>${id==='education'?'Knowledge':d.short}</small></span></button>
-    <div><label><input type="range" aria-label="${d.name} funding" min="0" max="100" value="${r.budgets[id].weight}"><output></output></label>
+    <div><label><input type="range" aria-label="${d.name} funding" min="0" max="100" step="0.1" value="0"><output></output></label>
     <small></small><div class="allocation">${resources.map(k=>`<span title="${k}">${icon(k)}<b></b><span class="sr"> ${k}</span></span>`).join('')}</div></div></div>`);
 }
 function refreshBudgets() {
   const active=Object.values(r.budgets).some(b=>b.weight);
+  const percents=budgetPercents(r.budgets);
   $('#chapter').textContent=chapterHint(r.clock);
   $('#split').textContent=active?'Each district’s share of a full payout':'Funding paused · All income goes to the treasury';
+  sheet.querySelector('[data-act=pause-funding]').disabled=!active;
   const summary=(r.payday?receipt(r.payday):'')+(r.windfall?receipt(r.windfall):'');
   if($('#payday').innerHTML!==summary)$('#payday').innerHTML=summary;
   for(const row of sheet.querySelectorAll('.budget')) {
@@ -170,11 +172,12 @@ function refreshBudgets() {
     const text=job?constructionPhase(job).label+' · '+buildingName(job.pose)+' · ~'+time((job.duration-job.elapsed)/(job.cozyRate?game.buildingPace(id):1)):
       id==='watch'&&r.training?'Fortifying · ~'+time(r.training.left/(r.training.cozyRate?game.buildingPace(id):1)):b.weight?funded+'% funded':'On hold';
     const fraction=share(s,id);
-    const percent=amount(fraction*100)+'%';
+    const percent=amount(percents[id])+'%';
     row.querySelector('output').textContent=percent;
     row.querySelector('div > small').textContent='Lv '+level(s,id)+' · '+headcount+(id==='watch'?' soldiers':' residents')+' · '+text;
     const slider=row.querySelector('input');
-    slider.style.setProperty('--weight',b.weight+'%');
+    if(slider.valueAsNumber!==percents[id])slider.value=percents[id];
+    slider.style.setProperty('--weight',percent);
     slider.setAttribute('aria-valuetext',percent+' of the district budget');
     row.querySelectorAll('.allocation b').forEach((node,i)=>node.textContent=amount(contribution[resources[i]]*fraction));
   }
@@ -231,7 +234,9 @@ function renderPanel() {
     if(footer!==footMarkup) {footMarkup=footer;$('#foot').innerHTML=footer;}
   }
 }
+let budgetEdit;
 function open(name) {
+  budgetEdit=null;
   panel=name;
   report=name==='journal'?r.report:null;
   if(report){r.report=null;save();}
@@ -245,10 +250,18 @@ function open(name) {
   dialog.showModal();
   renderPanel();
 }
+function beginBudgetEdit(target) {
+  const id=target.closest('.budget')?.dataset.id;
+  if(!id || target.type!=='range')return;
+  const others=otherBudgetWeights(r.budgets,id);
+  if(id!==budgetEdit?.id || Object.values(others).some(Boolean))budgetEdit={id,others};
+}
+sheet.addEventListener('pointerdown',e=>beginBudgetEdit(e.target));
 sheet.addEventListener('input',e=>{
-  if(e.target.type!=='range')return;
-  r.budgets[e.target.closest('.budget').dataset.id].weight=e.target.valueAsNumber;
-  refreshBudgets();
+  const id=e.target.closest('.budget')?.dataset.id;
+  if(e.target.type!=='range' || !id)return;
+  if(budgetEdit?.id!==id)beginBudgetEdit(e.target);
+  if(setBudgetPercent(r.budgets,id,e.target.valueAsNumber,budgetEdit?.others))refreshBudgets();
 });
 sheet.addEventListener('change',save);
 dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});
@@ -259,6 +272,9 @@ document.body.addEventListener('click',e=>{
   if(tabs[act]||act==='party')return open(act);
   switch(act) {
     case 'close':dialog.close();break;
+    case 'pause-funding':
+      for(const budget of Object.values(r.budgets))budget.weight=0;
+      budgetEdit=null;refreshBudgets();save();break;
     case 'watch':watch(id);break;
     case 'visit':dialog.close();centre(...districts[id].badge,id==='watch'?16:22);break;
     case 'event':dialog.close();centre(...r.log[id].location);break;
