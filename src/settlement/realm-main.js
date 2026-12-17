@@ -5,6 +5,7 @@ import {constructionPhase} from './construction-material.js';
 import {entrance} from './layout.js';
 import {visitors} from './visitors.js';
 import {contribution} from './budget.js';
+import {districtService} from './realm-economy.js';
 import {raidStyles} from './raid-catalog.js';
 import './realm.css';
 import './hero-gear.css';
@@ -15,7 +16,7 @@ import {settlementStorage} from './persistence.js';
 import {buildingName} from './building-eras.js';
 import {carvedSymbol} from './carved-icons.js';
 import {resources,districts,heroes,studies,gates,resumeTown,newRealm,decodeRealm,townLife,level,share,projectCost,
-  hire,research,status,stats,canPay,depart,isHero,descend,collectExpedition,retireExpedition} from './realm.js';
+  hire,research,researchLevel,economy,status,stats,canPay,depart,isHero,descend,collectExpedition,retireExpedition} from './realm.js';
 
 const art={
   pause:'<path fill="#ffe4a2" d="M5 4h5v16H5zm9 0h5v16h-5z"/>',
@@ -150,14 +151,25 @@ function receipt({source,gross,spent,kept}) {
 }
 function districtRows() {
   return `<p>Each payout funds districts with up to ${goods(contribution)}. Drag to split that cost. The rest stays in the treasury. Funded jobs attract volunteers; you don’t pick who switches.</p>
-    <small id="chapter"></small><div id="payday"></div><small id="split"></small>`+
+    <small id="chapter"></small><div class="town-needs"><strong id="town-morale"></strong><small id="town-capacity"></small></div><div id="payday"></div><small id="split"></small>`+
     entries({watch:districts.watch,...districts},(id,d)=>`<div class="budget" data-id="${id}">
     <button data-act="visit" data-id="${id}" title="Visit ${d.name}">${icon(d.icon)}<span>${d.name}<small>${id==='education'?'Knowledge':d.short}</small></span></button>
     <div><label><input type="range" aria-label="${d.name} funding" min="0" max="100" value="${r.budgets[id].weight}"><output></output></label>
-    <small></small><div class="allocation">${resources.map(k=>`<span title="${k}">${icon(k)}<b></b><span class="sr"> ${k}</span></span>`).join('')}</div></div></div>`);
+    <small></small><small class="district-service"></small><div class="allocation">${resources.map(k=>`<span title="${k}">${icon(k)}<b></b><span class="sr"> ${k}</span></span>`).join('')}</div></div></div>`);
 }
 function refreshBudgets() {
   const active=Object.values(r.budgets).some(b=>b.weight);
+  const needs=economy(s);
+  const shift=needs.morale<68?' · Some residents are taking breaks':'';
+  $('#town-morale').textContent='Motivation '+needs.morale+'% · Work output ×'+amount(needs.multiplier)+shift;
+  $('#town-capacity').textContent=needs.people+' residents / '+needs.capacity+' supported'+
+    (needs.people>=needs.capacity?' · Improve '+needs.blocked.toLowerCase()+' for new arrivals':'');
+  const values={
+    residential:'Housing for '+needs.housing,
+    healthcare:'Care for '+needs.healthcare+' · Faster recovery',
+    agriculture:'Food for '+needs.food,
+    education:'Research up to Owlcrest Lv '+Math.min(5,level(s,'education')),
+  };
   $('#chapter').textContent=chapterHint(r.clock);
   $('#split').textContent=active?'Each district’s share of a full payout':'Funding paused · All income goes to the treasury';
   const summary=(r.payday?receipt(r.payday):'')+(r.windfall?receipt(r.windfall):'');
@@ -172,6 +184,7 @@ function refreshBudgets() {
     const fraction=share(s,id);
     const percent=amount(fraction*100)+'%';
     row.querySelector('output').textContent=percent;
+    row.querySelector('.district-service').textContent=values[id]??districtService[id];
     row.querySelector('div > small').textContent='Lv '+level(s,id)+' · '+headcount+(id==='watch'?' soldiers':' residents')+' · '+text;
     const slider=row.querySelector('input');
     slider.style.setProperty('--weight',b.weight+'%');
@@ -185,8 +198,9 @@ function cards(isHero) {
       const done=isHero?r.people[id]:r.known.includes(id);
       const active=!isHero&&r.study?.id===id;
       const statsNow=done&&isHero?stats(s,id):item;
-      const disabled=done||!canPay(s,item.cost)||(!isHero&&r.study);
-      const label=done?(isHero?'Hired':'Learned'):active?time(r.study.left):isHero?'Recruit':'Study';
+      const locked=!isHero&&!done&&!active&&level(s,'education')<researchLevel(id);
+      const disabled=done||locked||!canPay(s,item.cost)||(!isHero&&r.study);
+      const label=done?(isHero?'Hired':'Learned'):active?time(r.study.left):locked?'Needs Owlcrest Lv '+researchLevel(id):isHero?'Recruit':'Study';
       return `<article><h2>${icon(isHero?'crown':'guide')}${item.name}</h2>
       <small>${isHero?item.role+' · Lv '+(done?.level??1)+' · Power '+statsNow.power+' · Guard '+statsNow.guard:item.duration+'s research'}</small>
       <p>${item.perk}</p><div class="buy">${goods(item.cost,!done&&!active)}

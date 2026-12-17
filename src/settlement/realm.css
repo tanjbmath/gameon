@@ -144,3 +144,6 @@ article p{font-size:14px;margin:5px 0 9px}
 
 /* The expedition reuses the town canvas but owns the foreground controls. */
 body.expedition-active>:is(header,aside,#alerts,#bottom,#pins,#warning){visibility:hidden}
+
+.town-needs{display:grid;gap:.18rem;background:#e7ecd0;border:1px solid #b9c79c;border-radius:12px;padding:.55rem .7rem;margin:.45rem 0;color:#335443}
+.town-needs strong{font-size:.83rem}.town-needs small,.budget .district-service{font-size:.72rem;color:#4c6554}.budget .district-service{display:block;margin:.12rem 0 .24rem}

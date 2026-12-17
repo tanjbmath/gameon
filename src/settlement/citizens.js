@@ -1001,6 +1001,11 @@ export function createCitizens(state, random = Math.random) {
           continue;
         }
       }
+      // Finish any active delivery first; only skip at a safe task boundary.
+      if(person.discontent&&['idle','rest','social'].includes(person.phase)){
+        person.moving=false;
+        continue;
+      }
       stepPerson(person,dt);
     }
     state.trade.staffed = people.some(person => !person.away && person.role === 'trade' && !patientPhases.has(person.phase));
@@ -1085,6 +1090,10 @@ export function createCitizens(state, random = Math.random) {
   function visual(person) {
     if(person.gatheringMotion)return person.gatheringMotion;
     if(person.greeting)return {motion:person.greeting};
+    if(person.discontent&&['idle','rest','social'].includes(person.phase)){
+      const tired=person.id.length%2===0;
+      return {motion:tired?'sleep':'sit',sleeping:tired};
+    }
     const { phase: mode, elapsed: time, role } = person;
     const place = byId(person.placeId);
     const industrial = isIndustrialOrLater(place?.era);
@@ -1175,6 +1184,9 @@ export function createCitizens(state, random = Math.random) {
     const job = person.projectId && state.jobs.find(entry => entry.id === person.projectId);
     const district = buildAreas[patientPhases.has(mode) ? 'healthcare' : job?.pose.sector
       ?? (strollPhases.has(mode)?person.placeId:isPlotShelter(place) ? place.sector : person.sector)];
+    if(person.discontent&&['idle','rest','social'].includes(mode)){
+      return {occupation:person.profession??occupations[role],district,activity:person.id.length%2===0?'Napping instead of working':'Frustrated and taking a break'};
+    }
     let activity = actions[mode];
     if (industrialServicePhases.includes(mode)) {
       const service=industrialService(place);
