@@ -1,6 +1,6 @@
-import {stance} from './dungeon-expanse.js';
+import {stance,boltEnd,laneDistance} from './dungeon-expanse.js';
 
-const colors={rush:'#ff946d',bolt:'#ffdd83',hex:'#e5a4ff',quake:'#ff765e'};
+const colors={rush:'#ff7e51',bolt:'#ffdd73',hex:'#d794ff',quake:'#ff5f53',swipe:'#ff9962'};
 const tau=Math.PI*2;
 // Project world-space danger boundaries; the edges match collision geometry.
 function groundCircle(c,x,z,r,project){
@@ -14,33 +14,57 @@ function groundCircle(c,x,z,r,project){
 
 export function drawHazards(c,d,project,scale,reduced){
   c.save();
+  const hero=d.party[0];
+  let danger=false;
   for(const e of d.enemies){
     const t=e.hp>0&&e.tell;
     if(!t)continue;
     const s=stance[t.kind],color=colors[t.kind], progress=1-t.left/s.windup;
     c.strokeStyle=color;c.fillStyle=color;c.lineWidth=2.1;
-    if(t.kind==='rush'||t.kind==='bolt'){
-      const dx=t.x-t.ax,dz=t.z-t.az,m=Math.hypot(dx,dz)||1;
-      const width=s.width,a=dz/m*width,b=-dx/m*width;
-      const corners=[[t.ax+a,t.az+b],[t.x+a,t.z+b],[t.x-a,t.z-b],[t.ax-a,t.az-b]];
+    const lane=t.kind==='rush'||t.kind==='bolt';
+    const end=t.kind==='bolt'?boltEnd(d.map,t):t;
+    const angle=Math.atan2(end.z-t.az,end.x-t.ax);
+    const gap=lane?laneDistance(hero.x,hero.z,t.ax,t.az,end.x,end.z):Math.hypot(hero.x-t.x,hero.z-t.z);
+    if(gap<s.width+hero.r)danger=true;
+    // Rounded ends match the swept collision test, including a rush cut
+    // short by a wall. Project all edges in world space at the floor pitch.
+    if(lane){
       c.beginPath();
-      for(const [i,[x,z]] of corners.entries()){
-        const at=project(x,z,.055);
-        if(i)c.lineTo(at.x,at.y);else c.moveTo(at.x,at.y);
+      for(const side of [0,1])for(let i=0;i<=10;i++){
+        const a=angle+(i/10-.5+side)*Math.PI;
+        const x=(side?t.ax:end.x)+Math.cos(a)*s.width;
+        const z=(side?t.az:end.z)+Math.sin(a)*s.width;
+        const v=project(x,z,.055);
+        c.lineTo(v.x,v.y);
       }
-      c.closePath();c.globalAlpha=reduced?.23:.16+progress*.25;c.fill();
-      c.globalAlpha=.88;c.setLineDash(t.kind==='bolt'?[5,4]:[]);c.stroke();c.setLineDash([]);
-      const tip=project(t.x,t.z,.10);
-      c.beginPath();c.arc(tip.x,tip.y,4,0,tau);c.fill();
-    } else {
-      groundCircle(c,t.x,t.z,s.width,project);
-      c.globalAlpha=reduced?.22:.17+progress*.22;c.fill();
-      c.globalAlpha=.83;c.stroke();
-      if(!reduced){
-        groundCircle(c,t.x,t.z,s.width*(.24+progress*.75),project);
-        c.setLineDash([4,3]);c.lineWidth=1.5;c.stroke();c.setLineDash([]);
+      c.closePath();
+    }else groundCircle(c,t.x,t.z,s.width,project);
+    c.globalAlpha=reduced?.18:.11+.17*progress;c.fill();
+    c.globalAlpha=.72;c.strokeStyle='#401734';c.lineWidth=4;c.stroke();
+    c.globalAlpha=.98;c.strokeStyle=color;c.lineWidth=2;
+    if(t.kind==='bolt')c.setLineDash([6,4]);
+    c.stroke();c.setLineDash([]);
+    if(lane){
+      const a=project(t.ax,t.az,.055),b=project(end.x,end.z,.055);
+      const length=Math.hypot(b.x-a.x,b.y-a.y);
+      const at=reduced?.68:.18+.72*progress;
+      if(length>16){
+        c.save();c.translate(a.x+(b.x-a.x)*at,a.y+(b.y-a.y)*at);
+        c.rotate(Math.atan2(b.y-a.y,b.x-a.x));
+        const size=Math.min(10,scale*s.width*.7);
+        c.beginPath();c.moveTo(-size,-size);c.lineTo(0,0);c.lineTo(-size,size);
+        c.lineWidth=3;c.strokeStyle='#fff8c9';c.stroke();c.restore();
       }
+    }else{
+      groundCircle(c,t.x,t.z,s.width*(.15+progress*.85),project);
+      c.strokeStyle='#fff3d5';c.lineWidth=1.5;c.setLineDash([5,4]);c.stroke();c.setLineDash([]);
     }
+  }
+  // Show the hero's collision footprint whenever even the edge is at risk.
+  if(danger){
+    groundCircle(c,hero.x,hero.z,hero.r,project);
+    c.globalAlpha=.96;c.strokeStyle='#721738';c.lineWidth=4;c.stroke();
+    c.strokeStyle='#fff5be';c.lineWidth=2;c.stroke();
   }
   for(const e of d.effects){
     if(e.kind!=='hex-impact'&&e.kind!=='quake-impact')continue;
@@ -55,7 +79,7 @@ export function drawHazards(c,d,project,scale,reduced){
     const a=project(b.x,b.z,.66),tail=project(b.x-b.dx*.09,b.z-b.dz*.09,.66);
     c.globalAlpha=.86;c.strokeStyle='#ffa74f';c.lineWidth=Math.max(2.4,scale*.10);c.lineCap='round';
     if(!reduced){c.beginPath();c.moveTo(tail.x,tail.y);c.lineTo(a.x,a.y);c.stroke();}
-    c.fillStyle='#fff6b8';c.beginPath();c.arc(a.x,a.y,Math.max(2.2,scale*.10),0,tau);c.fill();
+    c.fillStyle='#fff6b8';c.beginPath();c.arc(a.x,a.y,Math.max(2.2,scale*stance.bolt.width),0,tau);c.fill();
   }
   c.restore();
 }

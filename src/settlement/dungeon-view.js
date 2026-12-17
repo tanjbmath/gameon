@@ -1,8 +1,9 @@
 import * as T from 'three';
 import {buildStage} from './dungeon-stage.js';
-import {addPose,drawTrail,drawContact,drawCharge,drawFinisher,isClash,metalMoves} from './dungeon-contact.js';
+import {attackPose} from './dungeon-motion.js';
+import {addPose,drawDelivery,drawTrail,drawContact,drawCharge,drawFinisher,isClash,metalMoves} from './dungeon-contact.js';
 import {drawHazards,drawDungeonMap} from './dungeon-hazards-view.js';
-import {chargeSeconds,floorCount} from './dungeon.js';
+import {chargeSeconds,chargeHits,nearest,floorCount} from './dungeon.js';
 import './dungeon-view.css';
 
 const names={cave:'Crystal Cave',beach:'Pearl Coast',forest:'Fern Hollow'};
@@ -26,19 +27,35 @@ function overlay(c,d,stage,camera,w,h,reduced,trail) {
         drawCharge(c,project(at.x,at.z,at.y),scale,1-hero.charge/chargeSeconds,hero.style,reduced);
       }
     }
-    if(!reduced&&hero.hp>0&&hero.attack>0&&metalMoves.has(hero.move)&&actor) {
+    if(!reduced)for(const ally of d.party){
+      const pose=attackPose(ally);
+      if(!ally.hp||!pose||(!ally.windup&&!ally.charge))continue;
+      const target=ally.charge?nearest(ally,d.enemies):d.enemies.find(u=>u.id===ally.windup.targetId);
+      if(!target?.hp)continue;
+      const socket=stage.actors.get(ally.id).body.getObjectByName('handslotr');
+      const weapon=socket?.children.find(n=>n.userData.chargePoint);
+      const at=weapon?weapon.localToWorld(new T.Vector3(...weapon.userData.chargePoint)):
+        socket?.getWorldPosition(new T.Vector3());
+      if(!at)continue;
+      const enemy=stage.actors.get(target.id);
+      const height=enemy.body.position.y+Math.min(enemy.height*.53,1.15);
+      drawDelivery(c,pose.move,project(at.x,at.z,at.y),project(target.x,target.z,height),
+        scale,(pose.prepare-.34)/.66);
+    }
+    const pose=attackPose(hero);
+    if(!reduced&&hero.hp>0&&pose&&metalMoves.has(pose.move)&&actor) {
       const socket=actor.body.getObjectByName('handslotr');
       const weapon=socket?.children.find(n=>n.userData.strikeEdge);
       if(weapon){
         const [base,tip]=weapon.userData.strikeEdge.map(point=>weapon.localToWorld(new T.Vector3(...point)));
-        addPose(trail,d.time,hero.move,base,tip);
+        addPose(trail,d.time,pose.move,base,tip);
       }
     }
     if(!reduced)drawTrail(c,trail,project,d.time);
     const candidates=[...d.party,...d.enemies];
     for(const e of d.effects) {
       if(e.kind.endsWith('-impact') || drawFinisher(c,e,project,scale,reduced))continue;
-      const target=candidates.find(p=>Math.abs(p.x-e.x)<.34&&Math.abs(p.z-e.z)<.34&&(e.enemy?d.party.includes(p):!!p.kind));
+      const target=e.targetId?d.enemies.find(p=>p.id===e.targetId):candidates.find(p=>Math.abs(p.x-e.x)<.34&&Math.abs(p.z-e.z)<.34&&(e.enemy?d.party.includes(p):!!p.kind));
       const hit=target&&{r:target.r,height:stage.actors.get(target.id)?.height??1.2};
       drawContact(c,e,project,scale,{target:hit,clash:metalMoves.has(e.kind)&&d.effects.some(other=>isClash(e,other)),reduced});
     }
@@ -68,6 +85,15 @@ function overlay(c,d,stage,camera,w,h,reduced,trail) {
     c.beginPath();c.roundRect(x-width/2,top,width,7,4);c.fillStyle='#262237';c.fill();
     c.beginPath();c.roundRect(x-width/2+1.5,top+1.5,(width-3)*unit.hp/unit.maxHp,4,2);
     c.fillStyle=unit.hit>0?'#ffffff':enemy?'#ff7066':unit.hero?'#8aff71':'#6eeeff';c.fill();
+    if(unit.hero&&d.format===2){
+      const charged=unit.chargeHits===chargeHits,step=45/chargeHits;
+      c.fillStyle='#262237';
+      c.beginPath();c.roundRect(x-24,top+6,48,6,3);c.fill();
+      for(let i=0;i<chargeHits;i++){
+        c.fillStyle=charged?'#fff1a1':i<unit.chargeHits?'#ffc356':'#625771';
+        c.fillRect(x-22+i*step,top+7.5,step-1.2,3);
+      }
+    }
     if(unit.boss) {
       c.font='600 15px Fredoka, sans-serif';c.textAlign='center';c.lineWidth=4;c.strokeStyle='#351f39';
       c.strokeText(unit.name,x,top-5);c.fillStyle='#fff1b3';c.fillText(unit.name,x,top-5);
@@ -152,7 +178,7 @@ export function mountDungeon({assets,renderer,onExit,onNext,onLoot,onRetreat}) {
       const ratio=Math.min(devicePixelRatio,2);
       canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio);
       c.setTransform(ratio,0,0,ratio,0,0);
-      camera.right=Math.max(d.format===2?6.65:5.15,(d.format===2?9.2:7.9)*w/h);camera.left=-camera.right;
+      camera.right=Math.max(d.format===2?6.65:5.15,(d.format===2?8.1:7.9)*w/h);camera.left=-camera.right;
       camera.top=camera.right*h/w;camera.bottom=-camera.top;
       camera.updateProjectionMatrix();
     } else if(paused&&phase===d.phase)return;
@@ -169,7 +195,7 @@ export function mountDungeon({assets,renderer,onExit,onNext,onLoot,onRetreat}) {
     const k=cx===undefined||reduced?1:1-Math.exp(-dt*12);
     cx=T.MathUtils.lerp(cx??x,x,k);cz=T.MathUtils.lerp(cz??z,z,k);
     camera.position.set(cx,24,cz+18);camera.lookAt(cx,0,cz);
-    stage.tick(d,dt);
+    stage.tick(d,dt,reduced);
     renderer.render(stage.scene,camera);overlay(c,d,stage,camera,w,h,reduced,trail);
   }
   return {render,input,get paused(){return paused},destroy(){

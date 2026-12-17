@@ -360,7 +360,11 @@ function frame(now) {
     for(const job of game.step(dt,dt/multiplier))view.reveal(job.pose);
   }
   if(overlay&&run){
-    if(raw&&!finishingExpedition){const vector=overlay.input();for(let tail=raw;tail>.0001;tail-=.05)stepDungeon(run,Math.min(tail,.05),vector);}
+    // Keep warnings visible across slow frames without slowing town income.
+    if(raw&&!finishingExpedition){
+      const vector=overlay.input();
+      for(let tail=Math.min(raw,.1);tail>.0001;tail-=.05)stepDungeon(run,Math.min(tail,.05),vector);
+    }
     overlay.render(run,Math.min(.08,raw));
   }else{
     input.flush();

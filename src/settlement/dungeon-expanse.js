@@ -8,7 +8,8 @@ const rngFrom=seed=>()=>{seed=(seed+0x9e3779b9)>>>0;return hash(seed)/4294967296
 export const floorCount=d=>d.format===2?4+hash(d.seed+29*d.index)%4:3;
 export const stance=Object.freeze({
   rush:{range:7.4,windup:.84,cooldown:2.05,width:1.15},
-  bolt:{range:9.4,windup:.65,cooldown:2.20,width:.48},
+  bolt:{range:9.4,windup:.65,cooldown:2.20,width:.20,speed:10.3,lifetime:1.15},
+  swipe:{windup:.36,cooldown:1.18,width:.72},
   hex:{range:8.6,windup:1.04,cooldown:2.60,width:1.55},
   quake:{range:6.2,windup:1.19,cooldown:2.37,width:3.35},
 });
@@ -93,6 +94,13 @@ export function lineEnd(map,e,x,z,length){
   }
   travel=Math.max(0,travel-.012);
   return {x:e.x+vx*travel,z:e.z+vz*travel};
+}
+
+// A spitter commits to a direction, not a homing target. Both the warning
+// and projectile stop at the same obstacle, far wall or range limit.
+export function boltEnd(map,tell){
+  const {width,speed,lifetime}=stance.bolt;
+  return lineEnd(map,{x:tell.ax,z:tell.az,r:width},tell.x,tell.z,speed*lifetime);
 }
 
 export function laneDistance(x,z,ax,az,bx,bz){

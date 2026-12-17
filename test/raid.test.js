@@ -100,7 +100,7 @@ async function loadRig(path) {
 test('soldiers change clothes on patrol, use period equipment, and clean up between attacks',async()=>{
   const {Scene}=await import('three');
   const {createBattleView}=await import('../src/settlement/battle-view.js');
-  const files=['forest/guardian','forest/keeper','forest/warden','forest/sentry','settlement/workAnimations'];
+  const files=['forest/hero','forest/guardian','forest/keeper','forest/warden','forest/sentry','settlement/workAnimations'];
   for(const [era,style] of Object.entries(raidStyles)){
     files.push('westwatch/'+era+'Watch');
     if(era!=='medieval')for(const key of [style.equipment,...style.foes])files.push('westwatch/'+key);
@@ -127,5 +127,23 @@ test('soldiers change clothes on patrol, use period equipment, and clean up betw
     s.realm.raid=null;
     draw(s);
     assert.equal(scene.children.filter(c=>c.visible).length,2);
+  }
+
+  const ids=['vale','rune','orla'];
+  s.realm.people=Object.fromEntries(ids.map(id=>[id,{sector:'watch',rest:0,gear:{}}]));
+  s.time=10.5;
+  for(const [era,style] of Object.entries(raidStyles)){
+    s.realm.raid={era,start:0,ids,count:2,foes:style.foes,resolved:false};
+    for(const weapon of [null,'briar','surf','ember']){
+      s.realm.people.vale.gear.weapon=weapon;
+      draw(s);
+      let tips=0;
+      scene.traverseVisible(n=>{
+        if(n.userData.chargePoint)tips++;
+        assert.ok(!/^(Knife|1H_Sword|2H_Staff)/.test(n.name));
+        if(style.equipment)assert.notEqual(n.name,style.equipment);
+      });
+      assert.equal(tips,ids.length);
+    }
   }
 });
