@@ -63,10 +63,23 @@ document.body.insertAdjacentHTML('beforeend',`
 <aside><button data-act="in" aria-label="Zoom in">+</button><button data-act="home" aria-label="Town centre">${icon('home')}</button><button data-act="out" aria-label="Zoom out">−</button></aside>
 <div id="alerts"><button id="alarm" data-act="battle" hidden></button><button id="visitor" data-act="visitor" hidden></button><button id="dungeon" data-act="gate" hidden></button></div>
 <div id="bottom">
-<button id="news" class="plate" data-act="news"></button>
-<nav class="plate">${entries(tabs,(k,[name,glyph])=>`<button data-act="${k}">${icon(glyph)}${name}</button>`)}</nav>
+  <div class="bottom-status">
+    <button id="news" class="plate" data-act="news"></button>
+    <button id="town-controls-toggle" class="plate" type="button" data-act="toggle-town-controls" aria-controls="town-controls" aria-expanded="true" aria-label="Collapse town controls" title="Collapse town controls"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+  </div>
+<nav class="plate" id="town-controls" aria-label="Town controls">${entries(tabs,(k,[name,glyph])=>`<button data-act="${k}">${icon(glyph)}${name}</button>`)}</nav>
 </div>
 <dialog aria-labelledby="caption"><div id="title"><h1 id="caption"></h1><button data-act="close" aria-label="Close">×</button></div><div id="sheet"></div><div id="foot"></div></dialog>`);
+const controlsKey='gameon:alderbrook:controls-collapsed';
+function setTownControls(collapsed,persist=false){
+  const toggle=$('#town-controls-toggle'), label=collapsed?'Expand town controls':'Collapse town controls';
+  $('#town-controls').hidden=collapsed;
+  toggle.setAttribute('aria-expanded',String(!collapsed));
+  toggle.setAttribute('aria-label',label);
+  toggle.title=label;
+  if(persist)try{localStorage.setItem(controlsKey,collapsed?'1':'0');}catch{}
+}
+try{setTownControls(localStorage.getItem(controlsKey)==='1');}catch{}
 $('#warning').textContent=warning;
 const dialog=$('dialog'),sheet=$('#sheet');
 let dungeonArt;
@@ -259,6 +272,7 @@ document.body.addEventListener('click',e=>{
   if(tabs[act]||act==='party')return open(act);
   switch(act) {
     case 'close':dialog.close();break;
+    case 'toggle-town-controls':setTownControls(!$('#town-controls').hidden,true);break;
     case 'watch':watch(id);break;
     case 'visit':dialog.close();centre(...districts[id].badge,id==='watch'?16:22);break;
     case 'event':dialog.close();centre(...r.log[id].location);break;
