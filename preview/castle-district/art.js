@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {districtLayout,keep} from './layout.js';
+import {landmarkArtists} from './landmarks.js';
 
 // Code-native concept kit. Reuse the same batches across the wall, gate and
 // great hall so the preview need not ship a separate model for every bend.
@@ -9,14 +10,14 @@ const trim='#d7cbb2',shadow='#556268',slate='#4c6574',slateLight='#637d88',slate
   wood='#654531',banner='#8f3c42',gold='#e3b979';
 const color=new T.Color();
 
-export function placeCastleDistrict(scene,height,points,stage='finished'){
+export function placeCastleDistrict(scene,height,points,stage='finished',landmark='hall'){
   const geometries=[];
-  function sculpt(p,artist){
+  function sculpt(p,artist,scaleX=1,scaleZ=1){
     const floor=height(p.x,p.z)+.045;
     const unjoin=(src,tint,x,y,z,rot=0)=>{
       const g=src.index?src.toNonIndexed():src;
       if(g!==src)src.dispose();
-      g.deleteAttribute('uv');g.rotateY(rot);g.translate(x,y,z);g.rotateY(p.angle);g.translate(p.x,floor,p.z);
+      g.deleteAttribute('uv');g.rotateY(rot);g.translate(x,y,z);g.scale(scaleX,1,scaleZ);g.rotateY(p.angle);g.translate(p.x,floor,p.z);
       const rgb=new Float32Array(g.attributes.position.count*3);
       color.set(tint);
       for(let i=0;i<rgb.length;i+=3)color.toArray(rgb,i);
@@ -27,7 +28,7 @@ export function placeCastleDistrict(scene,height,points,stage='finished'){
     function solid(points,d,c,x,y,z,rot){
       const shape=new T.Shape();points.forEach(([u,v],i)=>i?shape.lineTo(u,v):shape.moveTo(u,v));
       shape.closePath();
-      unjoin(new T.ExtrudeGeometry(shape,{depth:d,bevelEnabled:false}),c,x,y,z-d/2,rot);
+      unjoin(new T.ExtrudeGeometry(shape,{depth:d,bevelEnabled:false}).translate(0,0,-d/2),c,x,y,z,rot);
     }
     let seq=0;
     const stone=()=>palette[(seq++*7+Math.round(p.x*19+p.z*13)+6000)%palette.length];
@@ -50,9 +51,10 @@ export function placeCastleDistrict(scene,height,points,stage='finished'){
       solid([[-.29,.40],[.29,.40],[.29,-.08],[.18,-.24],[0,-.39],[-.18,-.24],[-.29,-.08]],.055,banner,x,y,z,rot);
       solid([[0,.26],[.13,.12],[0,-.07],[-.13,.12]],.065,gold,x,y,z,rot);
     }
-    function roof(x,y,z,w,d,h,rot=0){
+    function roof(x,y,z,w,d,h,rot=0,colors=[slate,slateLight,slateDark]){
+      const [low,high,dark]=colors;
       // A wide pitched roof with visible overlapping bands and dark ends.
-      solid([[-w/2,0],[0,h],[w/2,0]],d,slateDark,x,y,z,rot);
+      solid([[-w/2,0],[0,h],[w/2,0]],d,dark,x,y,z,rot);
       const a=Math.atan2(h,w/2),r=Math.hypot(h,w/2);
       for(const side of [-1,1]){
         for(let k=0;k<5;k++){
@@ -60,10 +62,10 @@ export function placeCastleDistrict(scene,height,points,stage='finished'){
           const geo=new T.BoxGeometry(r/5+.045,.074,d+.18);
           geo.rotateZ(side===-1?a:-a);
           const tx=x+Math.cos(rot)*side*w/2*(1-t),tz=z-Math.sin(rot)*side*w/2*(1-t);
-          unjoin(geo,k%2?slate:slateLight,tx,y+t*h+.01,tz,rot);
+          unjoin(geo,k%2?low:high,tx,y+t*h+.01,tz,rot);
         }
       }
-      cube(x,y+h,z,.145,.15,d+.24,slateDark,rot);
+      cube(x,y+h,z,.145,.15,d+.24,dark,rot);
     }
     function tower(x,z,r,h,round,cap='battles'){
       const n=round?8:4,rot=round?Math.PI/8:Math.PI/4;
@@ -163,7 +165,7 @@ export function placeCastleDistrict(scene,height,points,stage='finished'){
       flag(1.63,9.34,-1.71,.20,true);
       shield(-.62,1.74,front+.10);
       shield(1.57,5.65,-.77);
-    });
+    },.87,.91);
   }
   const {pieces,gates}=districtLayout(points);
   pieces.forEach((p,i)=>{
@@ -174,10 +176,19 @@ export function placeCastleDistrict(scene,height,points,stage='finished'){
       if(i%3===1)flag(0,3.80,0,i*.25);
     });else gate(p,p.type==='gatehouse');
   });
-  if(stage!=='works')greatHall();
+  const landmarkStart=geometries.length;
+  if(stage!=='works'){
+    if(Object.hasOwn(landmarkArtists,landmark))sculpt(keep,landmarkArtists[landmark]);
+    else greatHall();
+  }
+  const landmarkBox=new T.Box3();
+  for(const g of geometries.slice(landmarkStart)){
+    g.computeBoundingBox();
+    landmarkBox.union(g.boundingBox);
+  }
   const mesh=new T.Mesh(mergeGeometries(geometries),new T.MeshStandardMaterial({roughness:.96,vertexColors:true,side:T.DoubleSide}));
   mesh.name='Castle district concept';
   mesh.castShadow=true;mesh.receiveShadow=true;
   scene.add(mesh);geometries.forEach(g=>g.dispose());
-  return {mesh,gates};
+  return {mesh,gates,landmarkBox};
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {decodeRealm} from '../../src/settlement/realm.js';
-import {box,districtLayout,gateShoulders,keep,layoutReview,footprintsOverlap} from './layout.js';
+import {box,districtLayout,gateShoulders,interior,keep,layoutReview,footprintsOverlap} from './layout.js';
 import {makeNavigation,entrance,fieldSpots,footprint} from '../../src/settlement/layout.js';
 import {buildings} from '../../src/settlement/definitions.js';
 
@@ -32,3 +32,20 @@ for(const gate of gates){
   assert.ok(after.lineClear(...sides),'the entrance does not actually pass through '+gate.type);
 }
 console.log('17 existing buildings in 3 districts wholly inside the walls; no overlaps; 5 open road crossings; no existing doorway or crop route lost.');
+
+const {Scene}=await import('three');
+const {landmarks}=await import('./landmarks.js');
+const {placeCastleDistrict}=await import('./art.js');
+for(const id of Object.keys(landmarks)){
+  const scene=new Scene();
+  const {mesh,landmarkBox}=placeCastleDistrict(scene,()=>0,undefined,'finished',id);
+  assert.ok(landmarkBox.min.x>=keep.x-keep.width/2&&landmarkBox.max.x<=keep.x+keep.width/2,id+' exceeds lot width');
+  assert.ok(landmarkBox.min.z>=keep.z-keep.depth/2&&landmarkBox.max.z<=keep.z+keep.depth/2,id+' exceeds lot depth');
+  for(const [x,z] of [[landmarkBox.min.x,landmarkBox.min.z],[landmarkBox.max.x,landmarkBox.min.z],[landmarkBox.min.x,landmarkBox.max.z],[landmarkBox.max.x,landmarkBox.max.z]]){
+    assert.ok(interior({x,z}),id+' crosses the enclosure');
+  }
+  assert.equal(scene.children.length,1);
+  console.log(id,mesh.geometry.attributes.position.count/3,'triangles including walls and gates; fits the landmark lot');
+  mesh.geometry.dispose();
+  mesh.material.dispose();
+}
