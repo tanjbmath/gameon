@@ -82,7 +82,7 @@ bindTownControls($('#town-controls-toggle'),$('#town-controls'));
 $('#warning').textContent=warning;
 const dialog=$('dialog'),sheet=$('#sheet');
 let dungeonArt;
-const view=await createSettlementView(world,s,game.village,{showPlayerAvatar:false,extension:frontier(s,data=>{dungeonArt=data;})});
+const view=await createSettlementView(world,s,game.village,{showPlayerAvatar:false,painterlyDaylight:true,extension:frontier(s,data=>{dungeonArt=data;})});
 let sheetMarkup='',footMarkup='',report=null;
 let panel='',party=[],following='',speed=1,paused=false,news,gateIndex;
 let expeditionView, openingExpedition=false,finishingExpedition=false,townElements=[];

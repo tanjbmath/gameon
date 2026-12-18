@@ -1,3 +1,4 @@
+import {createTownDaylight,paintTownTerrain} from './town-daylight.js';
 import {createFlowerWorld} from './flower-world.js';
 import { lookForSeason } from './seasons.js';
 import { canopyAt, canopyDuration, isDeciduous, seasonVisual, treeSeasonKey } from './seasonal-canopy.js';
@@ -97,7 +98,7 @@ const tentPalettes = {
   nursery: ['#bfdc99','#b4dca9','#d1e5ad'],
 };
 
-export async function createSettlementView(container, state, village, {extension,showPlayerAvatar=true,onWorldSound,onWorldSoundTrack,showReview=false,trafficPreview=null,keepFrame=false,cameraHeadroom=0,dressGround,groundReviewTint,settledSeason=false}={}) {
+export async function createSettlementView(container, state, village, {extension,showPlayerAvatar=true,onWorldSound,onWorldSoundTrack,showReview=false,trafficPreview=null,keepFrame=false,cameraHeadroom=0,dressGround,groundReviewTint,settledSeason=false,painterlyDaylight=false}={}) {
   // keepFrame keeps the drawing buffer after a frame composites, which is what lets
   // a preview page read back the pixels it just drew. Off by default: the game
   // never reads its own frames.
@@ -161,7 +162,11 @@ export async function createSettlementView(container, state, village, {extension
   sun.shadow.bias = -0.00032;
   sun.shadow.normalBias = .055;
   scene.add(sun,sun.target,hemi);
-  const water = addLandscape(scene,dressGround);
+  const water = addLandscape(scene,painterlyDaylight?ground=>{
+    paintTownTerrain(ground);
+    dressGround?.(ground);
+  }:dressGround);
+  const townDaylight=painterlyDaylight?createTownDaylight(scene,hemi,sun):null;
   const roads=installEraRoads(scene);
   const decor = landscapeDecor().filter(item=>!extension?.clear(item));
   const doorstepLanes=installLocalLaneVisual(scene,decor,elevation,roads);
@@ -2339,6 +2344,7 @@ export async function createSettlementView(container, state, village, {extension
       :groundBase.copy(groundTint(previous)).lerp(groundTint(current),blend).lerp(coldGround,frost*.55));
     sun.position.y = 61*(1+THREE.MathUtils.lerp(previous.lift??0,current.lift??0,blend));
     hemi.intensity *= 1-Math.max(cold,frost)*.22;
+    townDaylight?.(daylight,cold,frost);
     water.time.value = baseTime;
     water.light.value = .64 + daylight * .36;
     const medievalDistricts = new Set(state.realm ? Object.keys(state.districts) : state.buildings.filter(eraModel).map(pose=>pose.sector));
