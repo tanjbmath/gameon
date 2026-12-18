@@ -362,7 +362,7 @@ const districtPose=(pose,sector,x,z,angle)=>{
   return {...original,sector,x,z,angle,...(tier?{reserve:tier}:{})};
 };
 
-function districtSite(state,item,preferred,placements,turns,spacing,range) {
+function districtSite(state,item,preferred,placements,turns,spacing,range,allowed) {
   const open=reserveTier(state,item.sector);
   const areas=districtReserves[item.sector]??[];
   const first=range==='next'?open+1:0;
@@ -371,7 +371,7 @@ function districtSite(state,item,preferred,placements,turns,spacing,range) {
     const target=tier ? reservePose(item,tier) : item;
     const candidates=tier?[areas[tier-1].site]:preferred;
     for(const angle of turns){
-      const pose=findPlacement(target,candidates,placements,state.ownedPlots,angle,spacing,state.reserveTiers);
+      const pose=findPlacement(target,candidates,placements,state.ownedPlots,angle,spacing,state.reserveTiers,allowed);
       if(pose)return pose;
     }
   }
@@ -379,15 +379,15 @@ function districtSite(state,item,preferred,placements,turns,spacing,range) {
 }
 
 // The autonomous town and classic rewards use the same legal plots.
-export function discoverySite(state,build) {
+export function discoverySite(state,build,allowed) {
   const {plots,extraPlots}=sectors[build.sector];
   const preferred=[...extraPlots,...plots],placements=occupied(state);
-  return districtSite(state,build,preferred,placements,[0,Math.PI/2],1.6,'open')
-    ?? districtSite(state,build,preferred,placements,[0,Math.PI/2],.64,'open')
-    ?? districtSite(state,build,preferred,placements,[0,Math.PI/2],.64,'next');
+  return districtSite(state,build,preferred,placements,[0,Math.PI/2],1.6,'open',allowed)
+    ?? districtSite(state,build,preferred,placements,[0,Math.PI/2],.64,'open',allowed)
+    ?? districtSite(state,build,preferred,placements,[0,Math.PI/2],.64,'next',allowed);
 }
 
-export function developmentOptions(state, sector) {
+export function developmentOptions(state, sector, allowed) {
   const builds = occupied(state);
   const { plots, extraPlots, developments, mature } = sectors[sector];
   const catalog = forestProgress(state).stageIndex >= townshipMilestone ? [...developments,mature] : developments;
@@ -397,18 +397,21 @@ export function developmentOptions(state, sector) {
   const placement=(kind,range) => {
     const item={id,kind,sector};
     const preferred=kind===mature?[...extraPlots,...plots]:[...plots,...extraPlots];
-    const choose=spacing=>districtSite(state,item,preferred,builds,[0,Math.PI/2],spacing,range);
+    const choose=spacing=>districtSite(state,item,preferred,builds,[0,Math.PI/2],spacing,range,allowed);
     return choose(1.6) ?? (kind===mature || range==='next' ? choose(.64) : null);
   };
   const open=picks.map(kind=>placement(kind,'open')).filter(Boolean);
   if(open.length)return open;
-  const tight=picks.map(kind=>districtSite(state,{id,kind,sector},[...plots,...extraPlots],builds,[0,Math.PI/2,Math.PI,-Math.PI/2],.64,'open')).filter(Boolean);
+  const tight=picks.map(kind=>districtSite(state,{id,kind,sector},[...plots,...extraPlots],builds,[0,Math.PI/2,Math.PI,-Math.PI/2],.64,'open',allowed)).filter(Boolean);
   return tight.length ? tight : picks.map(kind=>placement(kind,'next')).filter(Boolean);
 }
 
-function findPlacement(item,preferred,placements,ownedPlots,angle=0,spacing=1.6,reserveTiers) {
+function findPlacement(item,preferred,placements,ownedPlots,angle=0,spacing=1.6,reserveTiers,allowed) {
   const pose = (x,z) => ({...item,x,z,angle,level:1});
-  const fits = (x,z) => !placementProblem(pose(x,z),placements,ownedPlots,reserveTiers);
+  const fits = (x,z) => {
+    const p=pose(x,z);
+    return (!allowed||allowed(p))&&!placementProblem(p,placements,ownedPlots,reserveTiers);
+  };
   for (const [x,z] of preferred) {
     if (fits(x,z)) return pose(x,z);
   }
