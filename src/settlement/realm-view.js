@@ -1,3 +1,4 @@
+import {createCastleView} from './medieval-castle-view.js';
 import {rebuildStructure} from './construction-view.js';
 import {createOpeningView} from './opening-view.js';
 import {createVisitorView} from './visitor-view.js';
@@ -66,6 +67,7 @@ export function frontier(s,onReady) {
     const battle=createBattleView(scene,assets,walkingHeight,traveller,reduced);
     const visitor=createVisitorView(scene,assets,walkingHeight,reduced);
     const opening=createOpeningView(scene,walkingHeight);
+    const castle=createCastleView(scene,assets,walkingHeight);
     onReady?.({assets,renderer});
     return ()=>{
       const t=s.time;
@@ -86,6 +88,7 @@ export function frontier(s,onReady) {
         aura.position.y+=.08;
         aura.material.opacity=.58+.35*Math.sin(t*3);
       }
+      castle(s);
       visitor(s);
       opening(s);
       battle(s);

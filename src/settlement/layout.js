@@ -53,7 +53,7 @@ function project(box, [x, z]) {
   return box.half.reduce((sum, length, i) => sum + length * Math.abs(box.axes[i][0] * x + box.axes[i][1] * z), 0);
 }
 
-function overlaps(a, b) {
+export function footprintsOverlap(a, b) {
   return [...a.axes, ...b.axes].every(axis =>
     Math.abs((a.x - b.x) * axis[0] + (a.z - b.z) * axis[1]) < project(a, axis) + project(b, axis));
 }
@@ -122,8 +122,8 @@ const indexAt = (i, j) => j * columns + i;
 const coordinate = id => ({ x: left + id % columns * step, z: top + Math.floor(id / columns) * step });
 const inBounds = ({x,z}) => x >= left && x <= right && z >= top && z <= bottom;
 
-export function makeNavigation(placements, ownedPlots = [], padding=clearance) {
-  const boxes = obstacles(placements);
+export function makeNavigation(placements, ownedPlots = [], padding=clearance, extraBoxes=[]) {
+  const boxes = obstacles(placements).concat(extraBoxes);
   const lockedPlots = Object.entries(landPlots).filter(([id])=>!ownedPlots.includes(id)).map(([,plot])=>plot.bounds);
   const walkable = point => ((point.z>-23)||ridgeGrade(point.x,point.z)<1.57) && clear(point,boxes,padding) && !lockedPlots.some(([left,right,top,bottom])=>
     point.x > left && point.x < right && point.z > top && point.z < bottom);
@@ -247,7 +247,7 @@ export function placementProblem(pose, placements, ownedPlots = []) {
   }
   const others = placements.filter(item => item.id !== pose.id);
   const spacingBox = footprint(pose,.26);
-  if (others.some(item => overlaps(spacingBox,footprint(item,.26)))
+  if (others.some(item => footprintsOverlap(spacingBox,footprint(item,.26)))
     || Object.values(workSites).some(site => containsPoint(box, site, site.radius + 0.65))) {
     return 'Leave room around the buildings and work sites.';
   }

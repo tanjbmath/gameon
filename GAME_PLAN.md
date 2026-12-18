@@ -167,3 +167,10 @@ Keep all hero roles, recruitment, dungeon routes, loot and defense abilities ear
 Confirm the developer account, target API, testing requirements and audience in [Play Console](https://play.google.com/console/). Prepare the privacy policy, Data safety, rating, access instructions, ads declaration, store art and actual gameplay captures. If accounts ship, test isolated rules, ownership, deletion and recovery. Defer visits until privacy and reconnect checks pass.
 
 Produce a signed AAB with protected signing material. Complete internal and applicable closed testing, resolve pre-launch findings and stage rollout. Pause rollout for save loss, billing errors or crash regressions. Launch the free experience first and enable the tested cosmetic offer after validating return play and commercial readiness.
+
+
+### Medieval town-square castle (review build)
+
+At the midpoint of Medieval (currently 13.5 foreground hours on the 1× progression clock), townsfolk carry stone, put up scaffolding, and lay eight wall runs, four corner towers and four open street arches. The castle is a civic spectacle, not a separate purchase, unlock requirement, or raid buff. Sections never finish while away, and reloads preserve the current delivery and masonry progress. Older layouts keep occupied lots and routes, so some sections may remain open; a town already in a later era never gets retroactive construction.
+
+Forest and Medieval site searches keep the perimeter clear on new maps. Later builds look for a legal spot that preserves the old walls first, including ordinary reserve lots. If no such site fits, only the sections blocking the selected new site come down during its clearing stage. Surviving sections keep their original stonework into later eras.

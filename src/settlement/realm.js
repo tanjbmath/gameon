@@ -1,3 +1,4 @@
+import {castlePlacement,clearCastleFor,validCastle,validCastleClearance,stepCastle,castlePieces,castleMilestone} from './medieval-castle.js';
 import {specialty,practiceLimit,townNeeds,townProduction,onMoraleBreak} from './realm-economy.js';
 import {chapterTimeMet,newClock,restoreClock,checkpoint,idleRate} from './realm-idle.js';
 import {createDungeon,advanceDungeon,claimDungeon,validateDungeon} from './dungeon.js';
@@ -131,6 +132,9 @@ export function decodeRealm(raw) {
   }
   restoreClock(s);
   r.buildQuietUntil??=0;
+  if(!validCastle(r.castle)||s.jobs.some(j=>j.castleClearance!==undefined&&
+    (!validCastleClearance(j.castleClearance)||j.upgrade||!j.castleClearance.every(id=>r.castle?.openings.includes(id)))))
+    throw Error('Invalid castle checkpoint');
   if(r.pacing!==1||!validNumber(r.buildQuietUntil))throw Error('Invalid town pacing');
   for(const p of Object.values(r.people)){
     if(p.practice!==undefined&&(!p.practice||typeof p.practice!=='object'||Array.isArray(p.practice)||
@@ -399,6 +403,7 @@ export function planSite(s,id,rng=Math.random,people=[]) {
     const [p,era]=conversion;
     return {pose:{...p,era,level:p.level+1},upgrade:true};
   }
+  const eraNow=battleEra(s),allowed=castlePlacement(s,eraNow);
   // Use the existing district catalogues. These sites are optional and
   // never replace an ordinary plot needed for an era threshold.
   const discovery=modernDiscoveryProgress(s,id);
@@ -406,10 +411,12 @@ export function planSite(s,id,rng=Math.random,people=[]) {
   for(const reward of [...(discovery?[discovery]:[]),...landmarks]){
     const era=reward===discovery?'modern':'space';
     if(!chapterTimeMet(s,era)||(!reward.guaranteed&&rng()>=.18))continue;
-    const pose=discoverySite(s,{id:'building-'+s.nextId,kind:reward.kind,sector:id,era});
+    const item={id:'building-'+s.nextId,kind:reward.kind,sector:id,era};
+    const pose=discoverySite(s,item,allowed)??(allowed&&eraNow!=='medieval'&&eraNow!=='forest'?discoverySite(s,item):null);
     if(pose)return {pose,upgrade:false};
   }
-  const options=developmentOptions(s,id);
+  let options=developmentOptions(s,id,allowed);
+  if(!options.length&&allowed&&eraNow!=='medieval'&&eraNow!=='forest')options=developmentOptions(s,id);
   if(options.length) return {pose:pick(options,rng),upgrade:false};
   // A full district can improve its finishes once. Don't demolish the
   // same houses indefinitely while the next chapter is still locked.
@@ -428,7 +435,7 @@ export function planSite(s,id,rng=Math.random,people=[]) {
     const kinds=sectors[id].developments.filter(k=>!s.buildings.some(p=>p.sector===id&&p.kind===k));
     for(const kind of [...kinds,old.kind]) {
       const pose={...old,kind,id:'building-'+s.nextId,level:old.level+1,finish:((old.finish??0)+1)%buildingFinishes.length};
-      if(!placementProblem(pose,others,s.ownedPlots,s.reserveTiers)) return {pose,upgrade:false,demolish:old};
+      if((!allowed||(eraNow!=='medieval'&&eraNow!=='forest')||allowed(pose))&&!placementProblem(pose,others,s.ownedPlots,s.reserveTiers)) return {pose,upgrade:false,demolish:old};
     }
   }
   return null;
@@ -571,7 +578,13 @@ export function townLife(s,rng=Math.random) {
     if(demolish) s.buildings.splice(s.buildings.indexOf(demolish),1);
     if(pose.reserve>(s.reserveTiers[id]??0)) s.reserveTiers[id]=pose.reserve;
     clearTownTreesAt(s,pose);
-    s.jobs.push({id:'project-'+s.nextId++,pose,upgrade,elapsed:0,duration,cozyRate:true,...(demolish?{previous:demolish}:{})});
+    const job={id:'project-'+s.nextId++,pose,upgrade,elapsed:0,duration,cozyRate:true,...(demolish?{previous:demolish}:{})};
+    const cleared=clearCastleFor(s,job,battleEra(s));
+    if(cleared.length){
+      job.castleClearance=cleared;
+      record(s,'Old castle walls','The crew is clearing a section for '+buildingName(pose)+'.',[pose.x,pose.z]);
+    }
+    s.jobs.push(job);
     village.rebuild();
     if(demolish)register();
     let message=(upgrade?'Renovating ':'Building ')+buildingName(pose);
@@ -608,6 +621,8 @@ export function townLife(s,rng=Math.random) {
       }
     }
     village.step(dt);
+    if(r.clock.active>=castleMilestone&&r.castle?.cursor!==castlePieces.length&&
+        stepCastle(s,village,r.castle?null:battleEra(s),dt,record,village.wallInaccessible()))village.rebuild();
     events(s,rng);
     gather(s,village.people,completed,rng,record);
     if(r.study) {
