@@ -86,7 +86,7 @@ function lotCandidates(template,placed){
   }
   return result.sort((a,b)=>Math.hypot(a.x-keep.x,a.z-keep.z)-Math.hypot(b.x-keep.x,b.z-keep.z)).slice(0,5);
 }
-export function surveyCastle(s){
+export function surveyCastle(s,permitPassages=false){
   const placed=occupied(s);
   const before=makeNavigation(placed,s.ownedPlots);
   const home=before.project({x:0,z:0});
@@ -101,21 +101,42 @@ export function surveyCastle(s){
     const blocked=t.pieces.filter(p=>(!gate(p)&&!onLand(p))||placed.some(b=>interferes(p,b)));
     // Old saves can have a handful of gaps rather than losing an existing lot.
     if(blocked.length>Math.floor(t.pieces.length*.28))continue;
-    const sectionBoxes=t.pieces.filter(p=>!blocked.includes(p)).flatMap(blockedBy);
+    const available=t.pieces.filter(p=>!blocked.includes(p));
     const enclosed=placed.filter(p=>interior(p,t.points)).length;
     if(enclosed<4)continue;
     for(const lot of lotCandidates(t,placed)){
-      const nav=makeNavigation(placed,s.ownedPlots,undefined,[...sectionBoxes,...blockedBy(lot)]);
-      const gates=t.pieces.filter(p=>gate(p)&&!blocked.includes(p));
-      if(!gates.every(p=>nav.lineClear(...[-1,1].map(sign=>({x:p.x+Math.sin(p.angle)*2.2*sign,z:p.z+Math.cos(p.angle)*2.2*sign}))))
-        ||!nav.reachable(home,[...gates,{x:lot.x,z:lot.z+lot.depth/2+.9},...access]).every(Boolean))continue;
+      const open=[...blocked];
+      const gates=available.filter(gate);
+      const ends=[...gates,{x:lot.x,z:lot.z+lot.depth/2+.9},...access];
+      const fixed=blockedBy(lot);
+      // Tight older layouts may need one or two pedestrian passages.
+      // Try removing only the nearest defensive run to each severed
+      // approach. Never downgrade the main gate or remove an existing lot.
+      let ok=false;
+      for(let pass=0;pass<=(permitPassages?3:0);pass++){
+        const sectionBoxes=available.filter(p=>!open.includes(p)).flatMap(blockedBy);
+        const nav=makeNavigation(placed,s.ownedPlots,undefined,[...sectionBoxes,...fixed]);
+        if(!gates.every(p=>nav.lineClear(...[-1,1].map(sign=>({x:p.x+Math.sin(p.angle)*2.2*sign,z:p.z+Math.cos(p.angle)*2.2*sign})))))break;
+        const canReach=nav.reachable(home,ends);
+        if(canReach.every(Boolean)){ok=true;break;}
+        if(pass===(permitPassages?3:0))break;
+        const missing=ends.filter((_,i)=>!canReach[i]);
+        const nearby=available.filter(p=>p.type==='wall'&&!open.includes(p)).map(p=>{
+          const b=castleBox(p);
+          return [p,Math.min(...missing.map(target=>Math.hypot(...b.axes.map(([x,z],i)=>
+            Math.max(0,Math.abs((target.x-b.x)*x+(target.z-b.z)*z)-b.half[i])))))];
+        }).sort((a,b)=>a[1]-b[1]);
+        if(!nearby.length||nearby[0][1]>6)break;
+        open.push(nearby[0][0]);
+      }
+      if(!ok)continue;
       choices.push({template,lot:{x:lot.x,z:lot.z},version:1,landmark:landmarkKeys[hash%landmarkKeys.length],
-        cursor:0,work:0,supplied:false,openings:blocked.map(p=>p.id),score:enclosed-blocked.length*5});
+        cursor:0,work:0,supplied:false,openings:open.map(p=>p.id),score:enclosed-open.length*5});
       break;
     }
   }
   choices.sort((a,b)=>b.score-a.score||((a.template+hash)%castleTemplates.length)-((b.template+hash)%castleTemplates.length));
-  if(!choices.length)return null;
+  if(!choices.length)return permitPassages?null:surveyCastle(s,true);
   const {score,...chosen}=choices[0];
   return chosen;
 }

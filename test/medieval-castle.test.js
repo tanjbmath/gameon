@@ -155,3 +155,13 @@ test('heritage replacement only considers strictly lower authored values, never 
   }
   assert.fail('could not find the legal test site');
 });
+
+test('a tight town opens a small pedestrian gap rather than blocking access or moving a home',()=>{
+  const s=decodeRealm(readFileSync(new URL('./fixtures/castle-tight-town.json',import.meta.url),'utf8'));
+  const old=structuredClone(s.buildings);
+  const plan=surveyCastle(s);
+  assert.ok(plan);
+  assert.equal(plan.openings.length,1);
+  assert.ok(castleLayout(plan).some(p=>p.type==='gatehouse'&&!plan.openings.includes(p.id)));
+  assert.deepEqual(s.buildings,old);
+});
