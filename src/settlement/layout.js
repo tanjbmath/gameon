@@ -53,7 +53,7 @@ function project(box, [x, z]) {
   return box.half.reduce((sum, length, i) => sum + length * Math.abs(box.axes[i][0] * x + box.axes[i][1] * z), 0);
 }
 
-function overlaps(a, b) {
+export function footprintsOverlap(a, b) {
   return [...a.axes, ...b.axes].every(axis =>
     Math.abs((a.x - b.x) * axis[0] + (a.z - b.z) * axis[1]) < project(a, axis) + project(b, axis));
 }
@@ -122,8 +122,8 @@ const indexAt = (i, j) => j * columns + i;
 const coordinate = id => ({ x: left + id % columns * step, z: top + Math.floor(id / columns) * step });
 const inBounds = ({x,z}) => x >= left && x <= right && z >= top && z <= bottom;
 
-export function makeNavigation(placements, ownedPlots = [], padding=clearance) {
-  const boxes = obstacles(placements);
+export function makeNavigation(placements, ownedPlots = [], padding=clearance, extraBoxes=[]) {
+  const boxes = obstacles(placements).concat(extraBoxes);
   const lockedPlots = Object.entries(landPlots).filter(([id])=>!ownedPlots.includes(id)).map(([,plot])=>plot.bounds);
   const walkable = point => ((point.z>-23)||ridgeGrade(point.x,point.z)<1.57) && clear(point,boxes,padding) && !lockedPlots.some(([left,right,top,bottom])=>
     point.x > left && point.x < right && point.z > top && point.z < bottom);
@@ -204,7 +204,28 @@ export function makeNavigation(placements, ownedPlots = [], padding=clearance) {
     }
     return null;
   }
-  return { route, lineClear, clear: point => inBounds(point) && walkable(point), project: point => {
+  // Check a whole survey in one traversal, rather than finding a path to
+  // each door and crop row separately.
+  function reachable(from,targets){
+    const start=nearest(from);
+    const ends=targets.map(p=>lineClear(from,p)?-2:nearest(p));
+    const wanted=new Set(ends.filter(i=>i>=0));
+    if(start<0||!wanted.size)return ends.map(i=>i===-2);
+    const seen=new Uint8Array(nodes), queue=new Int32Array(nodes);
+    let at=0,tail=1;
+    queue[0]=start;seen[start]=1;wanted.delete(start);
+    while(at<tail&&wanted.size){
+      const current=queue[at++],x=current%columns,z=Math.floor(current/columns);
+      for(const [dx,dz] of neighborMoves){
+        const i=x+dx,j=z+dz,next=indexAt(i,j);
+        if(i<0||j<0||i>=columns||j>=rowsInGrid||seen[next]||!cellClear(next))continue;
+        if(dx&&dz&&(!cellClear(indexAt(i,z))||!cellClear(indexAt(x,j))))continue;
+        seen[next]=1;queue[tail++]=next;wanted.delete(next);
+      }
+    }
+    return ends.map(i=>i===-2||i>=0&&seen[i]===1);
+  }
+  return { route, reachable, lineClear, clear: point => inBounds(point) && walkable(point), project: point => {
     if (inBounds(point) && walkable(point)) return point;
     let closest = null, best = Infinity;
     for (let i = 0; i < nodes; i++) {
@@ -247,7 +268,7 @@ export function placementProblem(pose, placements, ownedPlots = []) {
   }
   const others = placements.filter(item => item.id !== pose.id);
   const spacingBox = footprint(pose,.26);
-  if (others.some(item => overlaps(spacingBox,footprint(item,.26)))
+  if (others.some(item => footprintsOverlap(spacingBox,footprint(item,.26)))
     || Object.values(workSites).some(site => containsPoint(box, site, site.radius + 0.65))) {
     return 'Leave room around the buildings and work sites.';
   }

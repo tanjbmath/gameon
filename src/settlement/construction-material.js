@@ -31,7 +31,7 @@ export function releaseConstructionMaterial(job, elapsed) {
 // All stages, including the visible roofline, are derived from the saved job.
 export function constructionPhase(job) {
   const elapsed=Math.min(1,job.elapsed/job.duration);
-  const start=job.previous ? .2 : 0;
+  const start=job.previous||job.castleClearance ? .2 : 0;
   if(elapsed<start)return {stage:-1,label:'Clearing',height:1-elapsed/start};
   const progress=(elapsed-start)/(1-start);
   const stage=Math.min(2,Math.floor(progress*3));

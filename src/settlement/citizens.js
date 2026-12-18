@@ -6,6 +6,7 @@ import {findTownTreeSite,finishTownTreePlanting,maxTownTrees,plantingPhases} fro
 import {plotWalkName,plotWalkStations} from './plot-walk.js';
 import { constructionMaterial, constructionReleaseTime, releaseConstructionMaterial } from './construction-material.js';
 import { buildings, buildAreas, distance, freightRail, healthClinic, isPlotShelter, orchardTrees, tuning, workSites as sites } from './definitions.js';
+import {castleApproach,castleJob,castleObstacles} from './medieval-castle.js';
 import { entrance, fieldSpots, makeNavigation } from './layout.js';
 import { deliver, energize, healthcareConditions, occupied, townBonuses } from './simulation.js';
 import { exportsByRole, freightYard, marketHasRoom, stockMarket } from './trade.js';
@@ -122,7 +123,7 @@ export function validRecord(record) {
 }
 
 export function createCitizens(state, random = Math.random) {
-  let nav = makeNavigation(occupied(state),state.ownedPlots);
+  let nav = makeNavigation(occupied(state),state.ownedPlots,undefined,castleObstacles(state));
   let millFrontages = new WeakMap(), walkStations=new Map();
   const walkStation=id=>{
     if(!state.ownedPlots.includes(id))return null;
@@ -190,10 +191,20 @@ export function createCitizens(state, random = Math.random) {
   }
   welcomeTownshipCitizens();
   welcomeRecruits();
+  const civicProject = id => {
+    const job=castleJob(state);
+    return job?.id===id?job:null;
+  };
+  const projectById = id => state.jobs.find(job=>job.id===id)??civicProject(id);
+  let failedWall=null;
+  const wallInaccessible=()=>failedWall!==null&&failedWall===castleJob(state)?.id;
   const activeProject = person => {
     const available = state.jobs.filter(job => !people.some(other => other !== person && !other.away && other.projectId === job.id));
     const principal = people.find(other => other.id === 'ash');
-    return available[person.depot && !principal.away && !principal.projectId ? 1 : 0];
+    const district=available[person.depot && !principal.away && !principal.projectId ? 1 : 0];
+    if(district||!person.depot||person.discontent||person.projectId)return district;
+    const wall=castleJob(state);
+    return wall&&!people.some(other=>!other.away&&other.projectId===wall.id)?wall:null;
   };
 
   const originalJobs=new WeakMap(), assignments=new WeakMap();
@@ -447,8 +458,8 @@ export function createCitizens(state, random = Math.random) {
 
   function stepPerson(person, dt) {
     const t = table(person), { role } = person;
-    const project = role === 'builder' ? activeProject(person) : null;
-    const job = person.projectId && state.jobs.find(entry => entry.id === person.projectId);
+    const project = role === 'builder' && !person.projectId ? activeProject(person) : null;
+    const job = person.projectId && projectById(person.projectId);
     const work = role === 'chop' || role === 'mine';
     const isBuilder = role === 'builder';
     const local = ['study','trade','tend'].includes(role)
@@ -766,7 +777,11 @@ export function createCitizens(state, random = Math.random) {
       }
       case 'carry': {
         const target = isBuilder ? job.pose : role === 'trade' ? namedPlace : role === 'farm' ? (t.mill ?? { x: -6.1, z: 3.7 }) : t.shop;
-        const point = isBuilder || role === 'trade' ? entrance(target) : delivery(person,t);
+        let point=isBuilder||role==='trade'?entrance(target):delivery(person,t);
+        if(isBuilder&&job.wall&&!person.path){
+          point=castleApproach(nav,job.wall,nav.project(person));
+          if(!point){failedWall=job.id;finish(person);break;}
+        }
         if (move(person,point,dt)) {
           face(person,target);
           if (role==='trade' && startModernWork(person,namedPlace)) break;
@@ -776,7 +791,7 @@ export function createCitizens(state, random = Math.random) {
         break;
       }
       case 'drop':
-        if (isBuilder) releaseConstructionMaterial(job,person.elapsed);
+        if (isBuilder && releaseConstructionMaterial(job,person.elapsed) && job.castle) job.castle.supplied=true;
         if (!ready) break;
         if (isBuilder) phase(person, 'build', 12);
         else {
@@ -1011,7 +1026,7 @@ export function createCitizens(state, random = Math.random) {
     state.trade.staffed = people.some(person => !person.away && person.role === 'trade' && !patientPhases.has(person.phase));
   }
   function rebuild(movedId) {
-    nav = makeNavigation(occupied(state),state.ownedPlots);
+    nav = makeNavigation(occupied(state),state.ownedPlots,undefined,castleObstacles(state));
     millFrontages = new WeakMap();
     walkStations = new Map();
     bonuses = townBonuses(state);
@@ -1107,7 +1122,7 @@ export function createCitizens(state, random = Math.random) {
     const carry = Boolean(modernCargo) || serviceCrate || feedLog || (mode==='millPick'&&time>millTimes.pick*.62) || fishingWithCargo(mode,time) || (mode==='sawPick'&&time>.62) || mode==='barrowFetch' || (mode==='barrowLoad'&&time<.6) || (smithPayload(mode) && (mode!=='smithDrop'||time<.55)) || mode === 'carry' || mode === 'exportCarry' || mode === 'exportDrop'
       || mode === 'treeCarry' || mode === 'leaveField' || (mode === 'drop' && time < constructionReleaseTime)
       || (['pick','harvest'].includes(mode) && time > 0.62);
-    const project = role==='builder' && carry ? state.jobs.find(job=>job.id===person.projectId) : null;
+    const project = role==='builder' && carry ? projectById(person.projectId) : null;
     const payload = { chop: 'wood', joiner: 'wood', mine: 'flint', farm: 'sack', builder: project ? constructionMaterial(project).asset : 'crate', trade: 'crate' }[role];
     let motion = person.moving ? (role === 'builder' && !carry && !strollPhases.has(mode) ? 'run' : 'walk') : 'idle';
     let tool = carry ? (millWorker && !feedLog ? 'woodPlankStack' : payload) : null;
@@ -1181,7 +1196,7 @@ export function createCitizens(state, random = Math.random) {
     const place = byId(person.placeId);
     const placeName = buildingName(place);
     const millwright = role==='joiner' && isIndustrialOrLater(workplace(person)?.era);
-    const job = person.projectId && state.jobs.find(entry => entry.id === person.projectId);
+    const job = person.projectId && projectById(person.projectId);
     const district = buildAreas[patientPhases.has(mode) ? 'healthcare' : job?.pose.sector
       ?? (strollPhases.has(mode)?person.placeId:isPlotShelter(place) ? place.sector : person.sector)];
     if(person.discontent&&['idle','rest','social'].includes(mode)){
@@ -1211,7 +1226,7 @@ export function createCitizens(state, random = Math.random) {
       case 'drop': activity = `Unloading ${goods[role]}`; break;
       case 'exportCarry': activity = `Carrying ${goods[role]} to Coppercross`; break;
       case 'exportDrop': activity = `Unloading ${goods[role]} at Coppercross`; break;
-      case 'build': activity = 'Working on a surprise project'; break;
+      case 'build': activity = job?.wall?'Laying castle masonry':'Working on a surprise project'; break;
       case 'social':
         activity = place?.era===spaceEra ? 'Watching the constellation lights'
           : isModernOrLater(place?.era) ? 'Enjoying a show at the community court'
@@ -1277,5 +1292,5 @@ export function createCitizens(state, random = Math.random) {
     const fern=people.find(p=>p.id==='fern');
     return Boolean(fern?.phase==='idle'&&beginFlowerWork(fern));
   };
-  return {originalJob,setCareer,resumeCareer, people, step, snapshot, rebuild, visual, details, canReachFernBed, offerFlowerWork, followPoint, wakeDistrict, tapCitizen, millFrontOpen, get bonuses() { return bonuses; }, get barrowPlan(){return barrowPlan;}, get fishPlan(){return fishPlan;} };
+  return {wallInaccessible,originalJob,setCareer,resumeCareer, people, step, snapshot, rebuild, visual, details, canReachFernBed, offerFlowerWork, followPoint, wakeDistrict, tapCitizen, millFrontOpen, get bonuses() { return bonuses; }, get barrowPlan(){return barrowPlan;}, get fishPlan(){return fishPlan;} };
 }

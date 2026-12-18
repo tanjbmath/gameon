@@ -167,3 +167,10 @@ Keep all hero roles, recruitment, dungeon routes, loot and defense abilities ear
 Confirm the developer account, target API, testing requirements and audience in [Play Console](https://play.google.com/console/). Prepare the privacy policy, Data safety, rating, access instructions, ads declaration, store art and actual gameplay captures. If accounts ship, test isolated rules, ownership, deletion and recovery. Defer visits until privacy and reconnect checks pass.
 
 Produce a signed AAB with protected signing material. Complete internal and applicable closed testing, resolve pre-launch findings and stage rollout. Pause rollout for save loss, billing errors or crash regressions. Launch the free experience first and enable the tested cosmetic offer after validating return play and commercial readiness.
+
+
+### Medieval castle district and heritage
+
+At 13.5 foreground hours, while the town is Medieval, masons survey an irregular enclosure that can cross district boundaries. They find a clear signature plot and check existing door and crop approaches, the main bridge-road gatehouse and smaller road crossings. Crowded existing layouts retain their buildings; a few conflicting wall sections may be omitted, or the survey deferred if there is no safe layout. A town that already passed Medieval does not get retroactive construction. The chosen outline, open sections, foundation and one of four signature landmarks are saved. Workers deliver stone, set up scaffolds and build the walls and landmark in stages. Away time does not advance the build.
+
+In later eras prefer wall-free sites including reserves. Clear only the old stonework that conflicts with the selected project. The signature building and other heritage sites do not convert on an era change or make way for ordinary projects. For ranked wonders only, a higher authored historical value can retire a lower one on a fitting site after other legal sites were exhausted. The old record remains in storage as a discovery. Equal and unranked heritage remains protected. Heritage values are independent of cost and era.
