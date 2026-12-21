@@ -1,3 +1,4 @@
+import {riverCatchCount,riverFishName} from './resident-fishing.js';
 import {avatarDefaults,avatarGoods,restoreAvatar} from './avatar-profile.js';
 import {homeCatalog,personalLand,purchaseHomeDecoration} from './resident-home.js';
 import {jobsInDistrict,residentDistrictName,residentSkill,residentSkills,residentShopRank,residentWork} from './resident-jobs.js';
@@ -56,6 +57,9 @@ export function mountResidentPersonalUI({store,player,state,preview,changed,cust
       item.append(element('strong',skill.name+' · Lv '+skill.level),element('small',residentDistrictName(district)+' · '+(skill.toNext?skill.toNext+' jobs to next level':'Max level')));
       skills.append(item);
     }
+    const catches=element('li');
+    catches.append(element('strong','Fishing · '+riverCatchCount(state)+' caught'),element('small',riverFishName));
+    skills.append(catches);
     preview(portrait,residentLook(state));
   }
   function drawStore(restoreKey=''){

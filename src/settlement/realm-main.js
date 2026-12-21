@@ -1,3 +1,5 @@
+import {advanceRiverLine,castRiverLine,countRiverCatch,reelRiverFish,riverCastTarget,riverFishName} from './resident-fishing.js';
+import {waterHeight} from './fishing.js';
 import {claimVisitWork,visitWorkKey} from './resident-visit-work.js';
 import {classroomSeat} from './resident-class.js';
 import {makeClassPanel} from './resident-class-panel.js';
@@ -117,6 +119,7 @@ document.body.insertAdjacentHTML('beforeend',`
   <span class="plate" id="coop-visit-note" role="status" hidden></span>
   <span class="plate" id="pov-personal-gold"></span>
   <div class="plate" id="resident-job-guide" role="status" hidden></div>
+  <p class="plate" id="resident-fishing-guide" role="status" hidden></p>
   <div class="plate" id="pov-raid-cue" role="status" hidden></div>
   <div class="plate" id="pov-lantern-guide" hidden><span id="pov-lantern-arrow" aria-hidden="true">↑</span><span id="pov-lantern-label" role="status"></span></div>
   <div id="pov-target" aria-hidden="true" hidden><i></i><span></span></div>
@@ -307,7 +310,7 @@ function updateLookMode(mode){
 }
 const obscured=()=>[world,...document.querySelectorAll('body > :is(header,aside,#alerts,#bottom,#pins)')];
 const heroPOV=createHeroPOV({surface:$('#pov-surface'),joystick:$('#pov-stick'),state:s,
-  sensitivity:()=>preferences.sensitivity/100,canControl:()=>!!povHero&&!restingAtHome&&!classSession&&!controlsOpen&&!homeMenuDialog.open&&!personalStoreDialog.open&&!document.hidden&&rotatePanel.hidden,lookMode:updateLookMode,changed:()=>view.invalidate(),leave:()=>homePlacement?cancelHomePlacement():cottageInside&&!povStatus?dismissPOVDialogue():exitHeroView(),interact:usePOVInteraction});
+  sensitivity:()=>preferences.sensitivity/100,canControl:()=>!!povHero&&!restingAtHome&&!classSession&&!controlsOpen&&!homeMenuDialog.open&&!personalStoreDialog.open&&!document.hidden&&rotatePanel.hidden,lookMode:updateLookMode,changed:()=>view.invalidate(),leave:()=>riverLine?stopResidentFishing():homePlacement?cancelHomePlacement():cottageInside&&!povStatus?dismissPOVDialogue():exitHeroView(),interact:usePOVInteraction});
 
 const parcel=createParcelHUD({state:s,village:game.village,hero:heroPOV,view,$,
   take:id=>{const changed=startParcelFavor(s,id);if(changed)void save();return changed;},
@@ -342,7 +345,7 @@ function offerJobs(person,name,district){
 let jobRouteKey='',jobRouteNext=0,jobRoute=null;
 function updateJobGuide(){
   const eye=heroPOV.pose,nav=heroPOV.navigation;
-  const target=!cottageInside&&eye&&residentJobTarget(s,nav);
+  const target=!cottageInside&&!riverLine&&eye&&residentJobTarget(s,nav);
   jobGuide.hidden=!target;
   if(!target)return;
   const dx=target.stand.x-eye.x,dz=target.stand.z-eye.z,dist=Math.hypot(dx,dz);
@@ -410,10 +413,48 @@ function confirmHomePlacement(){
   cancelHomePlacement();view.invalidate();void save();updatePOVInteractions();
 }
 
+let riverLine=null,riverNoticeUntil=0;
+const riverGuide=$('#resident-fishing-guide');
+function fishMessage(text){
+  riverGuide.hidden=false;
+  setText(riverGuide,text);
+}
+function stopResidentFishing(text=''){
+  if(riverLine)view.setResidentFishing(null);
+  riverLine=null;
+  riverGuide.classList.remove('bite');
+  riverNoticeUntil=text?performance.now()+3600:0;
+  if(text)fishMessage(text);
+  else riverGuide.hidden=true;
+}
+function canFishHere(){
+  return !!povHero&&!povStatus&&!cottageInside&&!cottageOpening&&!homePlacement&&!controlsOpen
+    &&!personalStoreDialog.open&&!homeMenuDialog.open&&rotatePanel.hidden&&!document.hidden;
+}
+function updateResidentFishing(dt,now){
+  if(!canFishHere()){
+    if(riverLine||!riverGuide.hidden)stopResidentFishing();
+    return;
+  }
+  if(!riverLine){
+    if(riverNoticeUntil&&now>=riverNoticeUntil)stopResidentFishing();
+    return;
+  }
+  const phase=advanceRiverLine(riverLine,dt,heroPOV.pose);
+  if(phase==='left'||phase==='landed'){stopResidentFishing(phase==='landed'?riverGuide.textContent:'');return;}
+  if(phase==='missed'){stopResidentFishing('It got away. Cast again!');return;}
+  if(phase==='wait')fishMessage('Watch the float…');
+  if(phase==='bite'){
+    riverGuide.classList.add('bite');
+    fishMessage('Bite! Reel it in!');
+  }
+  view.setResidentFishing(riverLine);
+}
+
 function currentPOVTarget(){
   if(!povHero||povStatus||cottageOpening||controlsOpen||homeMenuDialog.open||personalStoreDialog.open||classSession||!rotatePanel.hidden)return null;
   const eye=heroPOV.pose,nav=heroPOV.navigation;
-  if(!eye||!nav)return null;
+  if(!eye||!nav||riverLine)return null;
   const targets=[];
   const add=(kind,label,point,lift,resident)=>targets.push({kind,label,point,lift,resident});
   if(cottageInside){
@@ -442,6 +483,8 @@ function currentPOVTarget(){
       const focus=near?{x:eye.x+Math.sin(eye.yaw),z:eye.z+Math.cos(eye.yaw)}:work.focus;
       add('job-step',work.label,focus,1.05,work);
     }
+    const water=riverCastTarget(eye,nav);
+    if(water)add('fish','Cast line',water,waterHeight-view.homeTerrainHeight(water.x,water.z)+.12);
     if(market)add('market','Deliver parcel',market,1.35);
     const watch=townFrontier.watchResidents();
     const phase=lanternPhase(s);
@@ -477,7 +520,14 @@ function updatePOVInteractions(now=performance.now()){
     targetMarker.hidden=true;povButton.hidden=false;setText(povButton,'Get up');
     return;
   }
+  if(riverLine){
+    targetMarker.hidden=true;
+    povButton.hidden=riverLine.phase!=='bite';
+    if(!povButton.hidden)setText(povButton,'Reel in');
+    return;
+  }
   const target=currentPOVTarget();
+  if(target?.kind==='fish')view.setResidentFishing(null,true);
   targetMarker.hidden=povButton.hidden=!target;
   if(target){
     // Keep the right-thumb action fixed, while the mark follows the exact
@@ -493,7 +543,7 @@ function updatePOVInteractions(now=performance.now()){
 }
 function updateLanternGuide(now){
   const eye=heroPOV.pose,nav=heroPOV.navigation,phase=lanternPhase(s);
-  const show=!residentWork(s).job&&!cottageInside&&!povStatus&&!controlsOpen&&rotatePanel.hidden&&eye&&nav;
+  const show=!residentWork(s).job&&!riverLine&&!cottageInside&&!povStatus&&!controlsOpen&&rotatePanel.hidden&&eye&&nav;
   let label='',target=null,key='';
   if(show){
     if(now<lanternThanksUntil) label='Westwatch lantern lit. Thank you!';
@@ -533,6 +583,7 @@ function cottageHeader(){
 }
 function leaveCottage(){
   if(!cottageInside)return;
+  stopResidentFishing();
   cancelHomePlacement();
   if(classSession)classDialog.close();
   restAtHome(false);cottageInside=false;personalInside=false;townInterior=null;dismissPOVDialogue();
@@ -560,10 +611,25 @@ document.addEventListener('keydown',event=>{
 function usePOVInteraction(){
   if(homePlacement){confirmHomePlacement();return;}
   if(restingAtHome){restAtHome(false);return;}
+  if(riverLine){
+    if(!canFishHere()||!reelRiverFish(riverLine))return;
+    const count=countRiverCatch(s);
+    riverGuide.classList.remove('bite');
+    fishMessage('Caught a '+riverFishName.toLowerCase()+'! · '+count+' caught');
+    view.setResidentFishing(riverLine);
+    void save();return;
+  }
   const target=currentPOVTarget();
   if(!target)return;
   const eye=heroPOV.pose;
-  if(target.kind==='job-lead'){
+  if(target.kind==='fish'){
+    if(!canFishHere())return;
+    dismissPOVDialogue();
+    riverLine=castRiverLine(eye,target.point);
+    riverNoticeUntil=0;
+    fishMessage('Casting…');
+    view.setResidentFishing(riverLine);
+  }else if(target.kind==='job-lead'){
     const person=target.resident,info=r.people[person.id];
     offerJobs(person,info?.name??person.name,info?.sector);
   }else if(target.kind==='job-step'){
@@ -709,6 +775,7 @@ function enterResidentView(pointer){
 }
 function exitHeroView(){
   if(!povHero)return;
+  stopResidentFishing();
   cancelHomePlacement();
   if(classSession)classDialog.close();
   restAtHome(false);
@@ -1006,7 +1073,8 @@ function frame(now) {
       lastWalking=(heroWalk?.distance??0)>.002;
     }else input.flush();
     if(now<lanternThanksUntil)view.invalidate();
-    view.setResidentCarry(povHero&&!cottageInside?residentJobCarry(residentWork(s).job):null);
+    if(povHero)updateResidentFishing(elapsed,now);
+    view.setResidentCarry(povHero&&!cottageInside&&!riverLine?residentJobCarry(residentWork(s).job):null);
     view.render(delta,!!povHero||input.active(),Math.min(.25,delta),heroWalk);
     if(povHero){if(!cottageInside&&!povStatus)parcel.sync(now);updateLanternGuide(now);updateJobGuide();updatePOVInteractions(now);$('#resident-home-decor').hidden=Boolean(homePlacement)||restingAtHome||!(personalInside||(!cottageInside&&atHomeGarden(s,heroPOV.pose)));}
     coopHost?.draw(coopEye());
@@ -1019,7 +1087,7 @@ function frame(now) {
   if(now>=nextSave){save();nextSave=now+3500;}
   requestAnimationFrame(frame);
 }
-document.addEventListener('visibilitychange',()=>{last=performance.now();presence(document.hidden);});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopResidentFishing();last=performance.now();presence(document.hidden);});
 window.addEventListener('pagehide',()=>presence(true));
 window.addEventListener('pageshow',()=>{last=performance.now();presence(document.hidden);});
 

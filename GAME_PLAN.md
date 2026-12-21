@@ -260,3 +260,8 @@ The bed in the private cottage is optional first-person furniture: approach it a
 ### Aim-to-place décor
 - Open Decorate in the cottage or garden, choose an owned item and aim down. A green footprint means the item fits; a red footprint is blocked. Confirm places it at that coordinate and Cancel does not move anything.
 - Floor, garden ground and reachable flat furniture surfaces are supported. A raised spot must fit the full footprint without overhang; tall items also need vertical clearance. Keep walls, fixed furniture, other décor, doors and the garden gate clear. Move or store items freely without repurchasing. Save both old fitted slots and new positions; navigation uses current solid decorations.
+
+### Resident riverbank fishing
+
+- In the main campaign, walk to an open riverbank in first person and look toward the water. **Cast line** uses the existing tap/E action; the float splashes and bobs, and **Reel in** appears on a bite. Walking away or switching view puts the rod away. The town continues as normal.
+- First version: only river perch, with a personal catch count in **Player**. No rod purchase, bait, wages, skill changes, quests, or guest fishing. Repeat as often as desired; missing a bite has no penalty. Assets reuse the existing town fishing rod, float and fish. Nothing new loads until the player looks at a usable bank.
