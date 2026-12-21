@@ -201,3 +201,5 @@ If the selected hero is called to Westwatch, the camera moves to the actual defe
 ### Townsfolk conversations preview
 
 Use **Interact** near an awake outdoor resident or an off-duty Westwatch guard. Each resident has short lines based on their current job and activity, with named voices, seasonal or district-era lines, and no immediate repetition. Mira has several cottage greetings. Use everyday words and one or two short sentences per bubble, with light jokes that children can understand. Keep the market directions explicit. Conversations do not pause the simulation or change resources. After a greeting, a resident may offer the existing market parcel. The same button asks the player to **Take parcel** explicitly, so ordinary conversation never assigns a chore.
+
+Keep all player-facing spoken lines, advice, and town event stories friendly to kids: simple words, short sentences, and the next action stated plainly. Apply the same care in English, Malay, and Chinese where Rowan already supports those languages. Keep names, requirements, rewards, and gameplay facts intact.

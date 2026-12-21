@@ -3,34 +3,34 @@ import { marketFull, marketOpen } from './trade.js';
 
 const lines = {
   agriculture: {
-    en: ['Empty lunch baskets make for slow feet. Wake Sunmeadow and help the farm grow!', 'Even the busiest hands stop for lunch. Give Sunmeadow a little attention.'],
-    ms: ['Bakul bekal dah kosong. Mari ke Sunmeadow dan bantu ladang berkembang!', 'Pekerja perlukan bekal juga. Jom bantu ladang di Sunmeadow!'],
-    zh: ['午餐篮空空的，大家走路都慢了。去叫醒阳光田吧！', '忙碌的小手也需要吃午饭。去看看阳光田吧！'],
+    en: ['The lunch baskets are empty. Tap Sunmeadow to help grow more food!', 'Everyone needs lunch. Let’s help the farm at Sunmeadow.'],
+    ms: ['Bakul bekal sudah kosong. Ketik Sunmeadow untuk bantu tanam makanan!', 'Semua orang perlu makan. Jom bantu di ladang Sunmeadow!'],
+    zh: ['午餐篮空了。点一下阳光田，帮大家多种些食物吧！', '大家都要吃午饭。去阳光田帮帮忙吧！'],
   },
   residential: {
-    en: ['Our workshop has more jobs than hands. Help Hearthside make room for more neighbours.', 'Timberworks is busy! Hearthside could use another pair of helping hands.'],
-    ms: ['Bengkel perlukan lebih ramai pekerja. Bantu Hearthside sediakan ruang untuk jiran baharu.', 'Timberworks sedang sibuk! Mari bantu Hearthside menyambut jiran baharu.'],
-    zh: ['工坊活儿多，人手少。帮炉火村给新邻居腾个地方吧。', '木工坊忙得转圈了！去炉火村帮帮忙吧。'],
+    en: ['The workshop needs more helpers. Build more homes in Hearthside.', 'Timberworks is busy! More homes mean more people can help.'],
+    ms: ['Bengkel perlukan bantuan. Bina lebih banyak rumah di Hearthside.', 'Timberworks sibuk! Jika ada rumah lagi, lebih ramai jiran boleh membantu.'],
+    zh: ['工坊缺人手。去炉火村多盖几间房吧。', '木工坊好忙！多盖几间房，就会有更多邻居来帮忙。'],
   },
   entertainment: {
-    en: ['Even the hammers need a holiday! Give the village a place to play at Lantern Green.', 'Our workers look tired. A little fun at Lantern Green would do wonders.'],
-    ms: ['Tukul pun perlukan cuti! Jom sediakan tempat bermain di Lantern Green.', 'Pekerja nampak letih. Mari bergembira seketika di Lantern Green.'],
+    en: ['Even hammers need a rest! Let’s make a place to play at Lantern Green.', 'Our workers look tired. A bit of fun at Lantern Green will help.'],
+    ms: ['Tukul pun perlukan cuti! Jom sediakan tempat bermain di Lantern Green.', 'Pekerja nampak letih. Jom bermain di Lantern Green!'],
     zh: ['连小锤子也想放假啦！去灯笼草地给大家找点乐子吧。', '大家有点累了。在灯笼草地玩一会儿，精神就回来啦！'],
   },
   healthcare: {
-    en: ['Some neighbours are feeling under the weather. Sage has a warm drink waiting at Willowrest.', 'Busy workshops mean more people need rest. Growing Willowrest helps the whole village stay well.'],
-    ms: ['Ada jiran yang kurang sihat. Sage sudah sediakan minuman hangat di Willowrest.', 'Apabila bengkel sibuk, lebih ramai jiran perlu berehat. Mari majukan Willowrest untuk menjaga kesihatan kampung.'],
-    zh: ['有些邻居不太舒服。塞奇在柳荫诊所准备了热饮。', '工坊越忙，需要休息的邻居就越多。发展柳荫诊所，让大家保持健康。'],
+    en: ['Some neighbours feel sick. Sage has a warm drink for them at Willowrest.', 'Some workers need a rest. A bigger clinic can help more people.'],
+    ms: ['Ada jiran yang kurang sihat. Sage sudah sediakan minuman hangat di Willowrest.', 'Ada pekerja yang perlu berehat. Klinik yang lebih besar boleh bantu lebih ramai jiran.'],
+    zh: ['有些邻居不太舒服。塞奇在柳荫诊所准备了热饮。', '有些工人需要休息。把柳荫诊所建大一点，就能照顾更多人。'],
   },
   commerce: {
-    en: ['There are goods waiting at Coppercross. Tap the market badge so the cart can take them away.', 'The market has gone quiet. Wake Coppercross to send out the next shipment.'],
-    ms: ['Barang sudah menunggu di Coppercross. Ketik lencana pasar supaya pedati boleh membawanya pergi.', 'Pasar sudah sunyi. Aktifkan Coppercross untuk menghantar barang seterusnya.'],
-    zh: ['铜十字集市有货物在等着。点一下集市徽标，让货车把货物运走。', '集市安静下来了。唤醒铜十字集市，就能继续发货。'],
+    en: ['The boxes are ready at Coppercross. Tap the market icon to send them.', 'The market is quiet. Wake Coppercross to send the next load.'],
+    ms: ['Barang sudah siap di Coppercross. Ketik ikon pasar untuk hantar barang.', 'Pasar sunyi. Kejutkan Coppercross untuk hantar barang lagi.'],
+    zh: ['货物准备好了。点一下铜十字集市的图标，把货送出去吧！', '集市安静了。叫醒铜十字集市，就能送出下一批货。'],
   },
   welcome: {
-    en: ['Hello, I’m Rowan! Tap a district to wake its citizens and watch them work.', 'Try watching the woodcutters at Timberworks. Follow the logs to see where they go!'],
-    ms: ['Hai, saya Rowan! Ketik sebuah kawasan untuk membangunkan penduduk dan lihat mereka bekerja.', 'Lihat penebang kayu di Timberworks. Ke mana agaknya mereka bawa kayu itu?'],
-    zh: ['你好，我是罗文！点一点村里的片区，叫醒居民，看看他们在忙什么。', '去看看木工坊吧。猜猜砍下来的木头会送到哪里？'],
+    en: ['Hello, I’m Rowan! Tap a district to wake the people there. Watch them get to work.', 'Visit the woodcutters at Timberworks. Where do the logs go?'],
+    ms: ['Hai, saya Rowan! Ketik satu kawasan. Lihat penduduk bangun dan mula bekerja.', 'Lihat penebang kayu di Timberworks. Ke mana agaknya mereka bawa kayu itu?'],
+    zh: ['你好，我是罗文！点一下村里的一个地方，看看大家怎么工作。', '去看看木工坊吧。猜猜砍下来的木头会送到哪里？'],
   },
 };
 

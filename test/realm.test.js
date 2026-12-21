@@ -144,7 +144,7 @@ test('watch funding trains soldiers, active residents level up, and the injured 
   tick(g,62);
   assert.equal(s.realm.watch,1);
   assert.ok(s.realm.people.moss.level>1);
-  assert.match(s.realm.report.text,/Wounded/);
+  assert.match(s.realm.report.text,/Hurt and resting/);
   assert.equal(status(s,'watch-0'),'Recovering');
   const t=decodeRealm(JSON.stringify(s));
   tick(townLife(t,()=>.2),180);

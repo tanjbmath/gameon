@@ -41,14 +41,14 @@ export function rowanPathLine({sector,era,missing},lang){
   const joins={en:[' and ',' or '],ms:[' dan ',' atau '],zh:['和','或']}[language];
   const places=missing.map(group=>group.map(districtLabel).join(joins[0])).join(joins[1]);
   if(language==='ms')return places
-    ? `Untuk membawa ${place} ke ${label}, siapkan binaan pertama era itu di ${places} dahulu.`
-    : `${place} sedia untuk ${label}. Cuba cabaran biasa di sana!`;
+    ? `Bina semula satu bangunan di ${places} dalam ${label} dahulu. Kemudian ${place} boleh ikut.`
+    : `${place} sudah sedia untuk ${label}. Cuba cabaran biasa di sana.`;
   if(language==='zh')return places
-    ? `要让 ${place} 进入${label}，先在 ${places} 完成这个时代的第一项改建。`
-    : `${place} 已准备好进入${label}。去完成那里的挑战吧！`;
+    ? `先在 ${places} 完成一项${label}的改建。然后 ${place} 就能跟上了。`
+    : `${place} 准备好进入${label}了。去试试平常的挑战吧！`;
   return places
-    ? `Before ${place} can go ${label}, finish a ${label} rebuild in ${places}.`
-    : `${place} is ready for its first ${label} rebuild. Try its usual challenge!`;
+    ? `Finish a ${label} rebuild in ${places} first. Then ${place} can move on.`
+    : `${place} is ready for ${label}. Try the usual challenge there!`;
 }
 
 // A single next step inside Rowan, never a badge or a preview of the reward.
@@ -61,9 +61,9 @@ export function rowanChapterLine(state,focus,lang){
   for(const id of ids){
     if(!state.landmarkBlueprints?.some(plan=>landmarkPlanSpec(plan.kind)?.sector===id))continue;
     const label=districtLabel(id);
-    return {en:`A blueprint for ${label} is safe in Building Storage. Build it when you have room.`,
-      ms:`Pelan binaan untuk ${label} ada dalam Simpanan Bangunan. Bina apabila ada ruang.`,
-      zh:`${label}的蓝图已存入建筑仓库。腾出空间后就能建造。`}[language];
+    return {en:`The plans for ${label} are in Building Storage. Build when there’s room.`,
+      ms:`Pelan untuk ${label} ada dalam Simpanan Bangunan. Bina bila ada ruang.`,
+      zh:`${label}的图纸在建筑仓库里。有地方就可以盖。`}[language];
   }
   // Do not divert a global hint from an actionable era entry just to promote
   // a milestone. Show this only when a child asks about a particular district.
@@ -72,9 +72,9 @@ export function rowanChapterLine(state,focus,lang){
     const goal=chapterRebuildGoal(state,focus,era);
     if(!goal?.older||goal.current!==chapterShowGoal-1||goal.status)continue;
     const label=districtLabel(focus);
-    return {en:`One more rebuild in ${label} will give the neighbours something to show you.`,
-      ms:`Siapkan satu lagi pembinaan semula di ${label}. Penduduk ada kejutan untuk kamu.`,
-      zh:`在${label}再完成一项改建，居民就会给你带来惊喜。`}[language];
+    return {en:`Rebuild one more place in ${label}. The neighbours have a surprise for you!`,
+      ms:`Bina semula satu lagi tempat di ${label}. Jiran ada kejutan untuk kamu!`,
+      zh:`在${label}再改建一个地方。邻居有个惊喜要给你！`}[language];
   }
   return '';
 }

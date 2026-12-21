@@ -86,5 +86,5 @@ test('every Rowan era hint labels the district and its role without renaming dis
     assert.ok(rowanPathLine(hint,'en').includes(`${sectors[sector].name} (${english[i]})`));
   }
   const hint={sector:'industry',era:'modern',missing:[['residential']]};
-  assert.equal(rowanPathLine(hint,'en'),'Before Timberworks (Industry) can go Modern, finish a Modern rebuild in Hearthside (Housing).');
+  assert.equal(rowanPathLine(hint,'en'),'Finish a Modern rebuild in Hearthside (Housing) first. Then Timberworks (Industry) can move on.');
 });
