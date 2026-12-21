@@ -1,3 +1,6 @@
+import * as THREE from 'three';
+import {prepareAsset} from '../src/view/models.js';
+import {createCoopAvatar} from '../src/settlement/realm-coop-avatar.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
@@ -112,4 +115,19 @@ test('declining an invite never shares a scene or allows a late acceptance',asyn
     await wait(()=>guest.status().stage==='idle'&&host.status().stage==='hosting');
     assert.match(cause,/declined/);
   }finally{guest.stop();host.stop();}
+});
+
+
+test('a remote avatar starts in an animated idle pose even when its host town is paused',()=>{
+  const rig=new THREE.Group();
+  const hand=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshBasicMaterial());
+  hand.name='GuestArm';rig.add(hand);
+  const idle=new THREE.AnimationClip('Idle',1,[new THREE.NumberKeyframeTrack('GuestArm.rotation[z]',[0,1],[.6,.6])]);
+  const mesh=prepareAsset({scene:rig,animations:[idle]});
+  const scene=new THREE.Scene(),avatar=createCoopAvatar(scene,{guardian:mesh,workAnimations:{animations:[]}},()=>0,{matches:false});
+  avatar.set({hero:'orla',x:0,z:0,yaw:0,moving:false});
+  avatar.draw();
+  assert.ok(Math.abs(scene.getObjectByName('GuestArm').rotation.z-.6)<.001);
+  avatar.set(null);
+  assert.equal(scene.children.length,0);
 });

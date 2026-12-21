@@ -5,10 +5,10 @@ const models={vale:'hero',rune:'keeper',orla:'guardian'};
 // A single presentation-only remote character, not part of the citizen
 // roster, homes, collisions, workloads, raids or save state.
 export function createCoopAvatar(scene,assets,ground,reduced){
-  let root=null,model=null,target=null,mixer=null,working='',tracks={},last=0,lastInMotion=0;
+  let root=null,model=null,target=null,mixer=null,working='',tracks={},last=0,lastInMotion=0,animationUntil=0;
   function clear(){
     if(root){mixer.stopAllAction();mixer.uncacheRoot(root);root.removeFromParent();}
-    root=model=target=mixer=null;tracks={};working='';lastInMotion=0;
+    root=model=target=mixer=null;tracks={};working='';lastInMotion=0;animationUntil=0;
   }
   function set(pose){
     if(!pose){if(root)clear();return;}
@@ -49,8 +49,15 @@ export function createCoopAvatar(scene,assets,ground,reduced){
     root.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*a;
     const motion=!reduced.matches&&(distance>.045||target.moving&&now-lastInMotion<250)?'walk':'idle';
     if(motion!==working){
-      tracks[working]?.fadeOut(.10);
-      tracks[motion]?.reset().setEffectiveWeight(1).fadeIn(.10).play();
+      const previous=tracks[working],next=tracks[motion];
+      if(previous&&next&&!reduced.matches){
+        previous.fadeOut(.10);
+        next.reset().setEffectiveWeight(1).fadeIn(.10).play();
+        animationUntil=now+145;
+      }else{
+        previous?.stop();
+        next?.reset().setEffectiveWeight(1).play();
+      }
       working=motion;
     }
     mixer.update(dt);
@@ -61,6 +68,6 @@ export function createCoopAvatar(scene,assets,ground,reduced){
     const turn=target.yaw-root.rotation.y;
     return Math.hypot(target.x-root.position.x,target.z-root.position.z)>.006
       ||Math.abs(Math.atan2(Math.sin(turn),Math.cos(turn)))>.006
-      ||performance.now()-lastInMotion<275;
+      ||performance.now()-lastInMotion<275||performance.now()<animationUntil;
   }};
 }
