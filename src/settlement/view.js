@@ -902,7 +902,7 @@ export async function createSettlementView(container, state, village, {extension
   function drawResidentFishing(){
     if(residentFishing&&!residentFishingArt&&residentFishingAssets.every(name=>extras.has(name))){
       residentFishingArt=makeResidentFishingArt(scene,extraObject,walkingHeight,(p,phase)=>{
-        particles.emit(new THREE.Vector3(p.x,waterHeight+.04,p.z),'#c5f1ff',phase==='bite'?7:5);
+        particles.emit(new THREE.Vector3(p.x,waterHeight+.04,p.z),'#c5f1ff',phase==='bite'?5:3);
       });
     }
     residentFishingArt?.draw(residentFishing,eye,reduceMotion.matches);

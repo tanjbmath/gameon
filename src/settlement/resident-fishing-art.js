@@ -12,9 +12,7 @@ export function makeResidentFishingArt(scene,asset,ground,splash){
   const staticLine=rod.getObjectByName('fishing_rod_line');
   if(staticLine)staticLine.visible=false;
   const reel=rod.getObjectByName('fishing_rod_reelhandle');
-  const tip=new THREE.Object3D();
-  tip.position.set(0,2.1714325,.96443367);
-  rod.add(tip);
+  const tip=staticLine??rod;
   const float=asset('fishingFloat',.25,stage);
   const fish=asset('riverFish',.76,stage);
   const ribbon=new THREE.BufferAttribute(new Float32Array(9),3);
@@ -25,29 +23,29 @@ export function makeResidentFishingArt(scene,asset,ground,splash){
   const ring=new THREE.Mesh(new THREE.RingGeometry(.51,.55,24).rotateX(-Math.PI/2),
     new THREE.MeshBasicMaterial({color:'#b4f4ff',transparent:true,depthWrite:false}));
   stage.add(ring);
-  const from=new THREE.Vector3(),to=new THREE.Vector3();
+  const from=new THREE.Vector3(),to=new THREE.Vector3(),destination=new THREE.Vector3();
   let previous=null,lastPhase='';
   function draw(session,eye,reduced){
     stage.visible=Boolean(session&&eye);
     if(!stage.visible){previous=null;lastPhase='';return;}
     const {water,yaw,age,phase}=session;
     const face=Math.sin(eye.yaw-yaw)*.32;
-    const handX=eye.x+Math.sin(yaw)*.54-Math.cos(yaw)*(.35+face);
-    const handZ=eye.z+Math.cos(yaw)*.54+Math.sin(yaw)*(.35+face);
+    const handX=eye.x+Math.sin(yaw)*.54-Math.cos(yaw)*(.40+face);
+    const handZ=eye.z+Math.cos(yaw)*.54+Math.sin(yaw)*(.40+face);
     const y=ground(eye.x,eye.z);
     const motion=phase==='bite'?{reach:1,pitch:1.09,height:reduced?-.06:-.10+Math.sin(age*9)*.105,reel:0}:
       fishingMotion({cast:'fishCast',wait:'fishWait',reel:'fishReel'}[phase],age,
         {cast:castSeconds,wait:session.wait,reel:reelSeconds}[phase]);
-    rod.position.set(handX,y+1.17,handZ);
+    rod.position.set(handX,y+1.055,handZ);
     rod.rotation.set(reduced&&phase==='wait'?1.2:motion.pitch,yaw,0,'YXZ');
     if(reel)reel.rotation.x=reduced?0:motion.reel;
     tip.getWorldPosition(from);
     if(phase==='cast'){
-      to.copy(from).lerp(new THREE.Vector3(water.x,waterHeight+.1,water.z),motion.reach);
+      to.copy(from).lerp(destination.set(water.x,waterHeight+.1,water.z),motion.reach);
       if(!reduced)to.y+=motion.height;
     }else if(phase==='reel'){
       const t=Math.min(1,age/reelSeconds);
-      to.set(water.x,waterHeight+.08,water.z).lerp(new THREE.Vector3(handX,y+1.10,handZ),t*.91);
+      to.set(water.x,waterHeight+.08,water.z).lerp(destination.set(handX,y+1.07,handZ),t*.91);
       if(!reduced)to.y+=Math.sin(t*Math.PI)*.64;
     }else to.set(water.x,waterHeight+.10+(reduced&&phase==='wait'?0:motion.height),water.z);
     ribbon.setXYZ(0,from.x,from.y,from.z);
