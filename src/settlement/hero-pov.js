@@ -43,11 +43,15 @@ export function heroGround(s){
   return makeNavigation(places,s.ownedPlots,.36,castleObstacles(s));
 }
 
-export function createHeroPOV({surface,joystick,state,canControl,changed,leave,interact}){
+export function createHeroPOV({surface,joystick,state,canControl,changed,leave,interact,lookMode=()=>{}}){
   const saved=new Map(),keys=new Set();
   let eye=null,nav=null,layout='',remaining=0,look=null,street=null;
   const allowed=()=>Boolean(eye&&canControl());
-  const stick=bindFloatingJoystick({world:surface,joystick,canStart:allowed});
+  let touchMode=false,lockDenied=false,lockPending=false;
+  const locked=()=>document.pointerLockElement===surface;
+  const lockSupported=()=>typeof surface.requestPointerLock==='function'&&!lockDenied;
+  const stick=bindFloatingJoystick({world:surface,joystick,canStart:()=>allowed()&&touchMode,
+    acceptPointer:event=>event.pointerType!=='mouse'});
   const walkingKeys=['KeyW','KeyA','KeyS','KeyD'];
   const turningKeys=['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'];
   function releaseLook(event){
@@ -57,10 +61,45 @@ export function createHeroPOV({surface,joystick,state,canControl,changed,leave,i
     if(p!=null&&surface.hasPointerCapture(p))surface.releasePointerCapture(p);
   }
   function reset(){keys.clear();stick.release();releaseLook();}
+  function announceLook(){
+    lookMode(touchMode?'touch':locked()?'locked':lockSupported()?'ready':'drag');
+  }
+  function unlock(){if(locked())document.exitPointerLock?.();}
+  function failLock(){
+    if(!lockPending)return;
+    lockPending=false;lockDenied=true;announceLook();
+  }
+  function captureMouse(){
+    if(!allowed()||touchMode||locked()||lockPending||!lockSupported())return false;
+    lockPending=true;
+    try{
+      const request=surface.requestPointerLock();
+      request?.catch(failLock);
+      return true;
+    }catch{
+      failLock();
+      return false;
+    }
+  }
+  document.addEventListener('pointerlockchange',()=>{
+    const isLocked=locked();
+    lockPending=false;
+    reset();
+    if(isLocked&&(!allowed()||touchMode)){unlock();return;}
+    if(eye)announceLook();
+  });
+  document.addEventListener('pointerlockerror',failLock);
+  document.addEventListener('mousemove',event=>{
+    if(!locked()||touchMode||!allowed())return;
+    const dx=clamp(event.movementX,-160,160),dy=clamp(event.movementY,-160,160);
+    if(turnHero(eye,dx,dy))changed();
+  });
   surface.addEventListener('pointerdown',event=>{
     if(!allowed()||look||event.button!==0)return;
+    if(touchMode&&event.pointerType==='mouse')return;
+    if(!touchMode&&(locked()||captureMouse()))return;
     const box=surface.getBoundingClientRect();
-    if(event.clientX<box.left+box.width/2)return;
+    if(touchMode&&event.clientX<box.left+box.width/2)return;
     look={pointer:event.pointerId,x:event.clientX,y:event.clientY};
     surface.setPointerCapture(event.pointerId);
     event.preventDefault();
@@ -74,14 +113,15 @@ export function createHeroPOV({surface,joystick,state,canControl,changed,leave,i
   surface.addEventListener('contextmenu',event=>event.preventDefault());
   document.addEventListener('keydown',event=>{
     if(!allowed()||event.altKey||event.ctrlKey||event.metaKey)return;
-    if(event.code==='Escape'){event.preventDefault();leave();return;}
+    if(event.code==='Escape'){event.preventDefault();if(locked()){reset();unlock();}else leave();return;}
     if(event.code==='KeyE'&&interact){event.preventDefault();if(!event.repeat)interact();return;}
     if(![...walkingKeys,...turningKeys].includes(event.code))return;
     event.preventDefault();keys.add(event.code);
   });
   document.addEventListener('keyup',event=>keys.delete(event.code));
-  window.addEventListener('blur',reset);
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)reset();});
+  function suspend(){reset();unlock();}
+  window.addEventListener('blur',suspend);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)suspend();});
   function refresh(){
     const signature=worldLayout(state);
     if(signature===layout&&nav)return;
@@ -95,11 +135,11 @@ export function createHeroPOV({surface,joystick,state,canControl,changed,leave,i
   return {
     get pose(){return eye;},
     get navigation(){return nav;},
-    enter(id){
-      reset();
+    enter(id,{touch=false}={}){
+      reset();touchMode=touch;lockDenied=false;lockPending=false;
       eye=saved.get(id)??{id,x:3.8,z:-.48,yaw:1.45,pitch:-.08};
       saved.set(id,eye);
-      layout='';remaining=.4;refresh();
+      layout='';remaining=.4;refresh();announceLook();
       return eye;
     },
     enterSpace(start,interiorNav){
@@ -114,7 +154,8 @@ export function createHeroPOV({surface,joystick,state,canControl,changed,leave,i
       layout='';remaining=.4;nav=null;refresh();
       changed();return eye;
     },
-    exit(){reset();eye=null;nav=null;street=null;layout='';},
+    captureMouse,suspend,
+    exit(){eye=null;nav=null;street=null;layout='';lockPending=false;suspend();},
     tick(seconds){
       if(!allowed()||!seconds)return null;
       const dt=Math.min(seconds,.075);

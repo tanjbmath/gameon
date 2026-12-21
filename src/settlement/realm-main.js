@@ -1,3 +1,4 @@
+import {usesTouchPOV,showRotatePrompt} from './pov-device.js';
 import {nearbyTownResident} from './town-favor.js';
 import {cottageRoom,cottageNavigation,cottageDoor,nearCottageExit,nearCottageResident} from './cottage-visit.js';
 import {createParcelHUD} from './town-favor-ui.js';
@@ -92,7 +93,15 @@ document.body.insertAdjacentHTML('beforeend',`
   <div id="pov-dialogue" class="plate" role="status" hidden><strong></strong><span></span></div>
   <button id="pov-interact" class="plate" type="button" data-act="pov-interact" hidden></button>
   <div id="pov-stick" aria-hidden="true"><i></i></div>
-  <p class="pov-tip" aria-hidden="true"><span class="pov-touch">Joystick to walk · Drag right side to look</span><span class="pov-keys">WASD to walk · Drag to look · E to interact</span></p>
+  <p class="pov-tip" id="pov-tip"></p>
+  <div id="pov-rotate" role="dialog" aria-modal="true" aria-labelledby="pov-rotate-title" hidden>
+    <div class="plate">
+      <svg width="55" height="42" viewBox="0 0 55 42" fill="none" aria-hidden="true"><rect x="12" y="14" width="37" height="24" rx="5" stroke="currentColor" stroke-width="3"/><path d="M5 15a12 12 0 0 1 15-12m-6-2 8 2-5 6M18 20v12" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <h2 id="pov-rotate-title">Turn your device sideways</h2>
+      <p>Left joystick to move. Drag the right side with your other finger to look around.</p>
+      <button type="button" data-act="pov-portrait">Continue in portrait</button>
+    </div>
+  </div>
 </section>
 <dialog aria-labelledby="caption"><div id="title"><h1 id="caption"></h1><button data-act="close" aria-label="Close">×</button></div><div id="sheet"></div><div id="foot"></div></dialog>`);
 bindTownControls($('#town-controls-toggle'),$('#town-controls'));
@@ -105,9 +114,35 @@ const shelves=groupedLandmarks();
 let storeShelf=shelves[0].id,storeReview='',storeNotice='';
 let panel='',party=[],following='',speed=1,paused=false,news,gateIndex;
 let povHero='',povRestoreFocus=null,cottageInside=false,cottageOpening=null,talkUntil=0;
+const rotatePanel=$('#pov-rotate'),povRoot=$('#hero-pov'),portrait=matchMedia('(orientation: portrait)');
+const coarsePointer=matchMedia('(pointer: coarse)');
+let touchPOV=false,continuedPortrait=false;
+function setRotatePanel(){
+  const show=!!povHero&&showRotatePrompt({touch:touchPOV,portrait:portrait.matches,continued:continuedPortrait});
+  if(show===!rotatePanel.hidden)return;
+  if(show)heroPOV.suspend();
+  rotatePanel.hidden=!show;
+  for(const el of povRoot.children)if(el!==rotatePanel)el.inert=show;
+  if(show)rotatePanel.querySelector('button').focus({preventScroll:true});
+  else if(povHero)$('#pov-name').focus({preventScroll:true});
+}
+portrait.addEventListener('change',setRotatePanel);
+rotatePanel.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){continuedPortrait=true;setRotatePanel();}
+  if(e.key==='Tab'){e.preventDefault();rotatePanel.querySelector('button').focus();}
+});
+function updateLookMode(mode){
+  povRoot.classList.toggle('pov-mouse',mode!=='touch');
+  $('#pov-tip').textContent={
+    touch:'Left joystick to move · Drag right side to look',
+    ready:'Click to capture mouse · WASD move · E interact',
+    locked:'WASD move · Mouse look · E interact · Esc release',
+    drag:'WASD move · Drag to look · E interact',
+  }[mode];
+}
 const obscured=()=>[world,...document.querySelectorAll('body > :is(header,aside,#alerts,#bottom,#pins)')];
 const heroPOV=createHeroPOV({surface:$('#pov-surface'),joystick:$('#pov-stick'),state:s,
-  canControl:()=>!!povHero&&!document.hidden,changed:()=>view.invalidate(),leave:()=>cottageInside?dismissPOVDialogue():exitHeroView(),interact:usePOVInteraction});
+  canControl:()=>!!povHero&&!document.hidden&&rotatePanel.hidden,lookMode:updateLookMode,changed:()=>view.invalidate(),leave:()=>cottageInside?dismissPOVDialogue():exitHeroView(),interact:usePOVInteraction});
 
 const parcel=createParcelHUD({state:s,village:game.village,hero:heroPOV,view,$,
   take:id=>{const changed=startParcelFavor(s,id);if(changed)void save();return changed;},
@@ -201,7 +236,7 @@ async function openCottage(){
   }
 }
 
-function enterHeroView(id){
+function enterHeroView(id,pointer){
   if(!isHero(id)||!r.people[id]||status(s,id)||expeditionView||povHero)return;
   povRestoreFocus=document.activeElement?.dataset.act==='hero-pov'?'heroes':'people';
   if(dialog.open)dialog.close();
@@ -210,13 +245,18 @@ function enterHeroView(id){
   document.body.classList.add('hero-pov-active');
   for(const el of obscured())el.inert=true;
   $('#hero-pov').hidden=false;
-  view.setHeroPOV(heroPOV.enter(id));
+  touchPOV=usesTouchPOV({pointer,coarse:coarsePointer.matches,touchPoints:navigator.maxTouchPoints,
+    platform:navigator.platform,agent:navigator.userAgent,mobile:navigator.userAgentData?.mobile});
+  continuedPortrait=false;
+  view.setHeroPOV(heroPOV.enter(id,{touch:touchPOV}));
   parcel.reset();
   $('[data-act="pov-exit"]').focus({preventScroll:true});
+  setRotatePanel();
+  if(!touchPOV)heroPOV.captureMouse();
 }
 function exitHeroView(){
   if(!povHero)return;
-  povHero='';
+  povHero='';setRotatePanel();
   cottageOpening=null;cottageInside=false;dismissPOVDialogue();povButton.hidden=true;
   view.setCottage(null);
   heroPOV.exit();
@@ -271,8 +311,8 @@ function centre(x,z,span=18) {
   view.stopFollowing(false);
   view.lookAt(x,z,span);
 }
-function watch(id) {
-  if(isHero(id)){enterHeroView(id);return;}
+function watch(id,pointer) {
+  if(isHero(id)){enterHeroView(id,pointer);return;}
   dialog.close();
   const p=game.village.people.find(v=>v.id===id);
   if(!p||r.people[id]?.sector==='watch'||status(s,id)) {
@@ -513,9 +553,10 @@ document.body.addEventListener('click',e=>{
       if(pose){dialog.close();centre(pose.x,pose.z,15);}
       break;
     }
-    case 'watch':watch(id);break;
-    case 'hero-pov':enterHeroView(id);break;
+    case 'watch':watch(id,e.pointerType);break;
+    case 'hero-pov':enterHeroView(id,e.pointerType);break;
     case 'pov-exit':exitHeroView();break;
+    case 'pov-portrait':continuedPortrait=true;setRotatePanel();break;
     case 'pov-interact':usePOVInteraction();break;
     case 'visit':dialog.close();centre(...districts[id].badge,id==='watch'?16:22);break;
     case 'event':dialog.close();centre(...r.log[id].location);break;

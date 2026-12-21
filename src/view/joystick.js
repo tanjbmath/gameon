@@ -1,6 +1,6 @@
 // The world owns the gesture; the joystick is a visual indicator only.
 // Keep its origin at the initial touch until that pointer is released.
-export function bindFloatingJoystick({ world, joystick, canStart }) {
+export function bindFloatingJoystick({ world, joystick, canStart, acceptPointer = () => true }) {
   const knob = joystick.querySelector('i');
   const vector = { x: 0, z: 0 };
   let pointer;
@@ -35,7 +35,7 @@ export function bindFloatingJoystick({ world, joystick, canStart }) {
   }
 
   world.addEventListener('pointerdown', event => {
-    if (pointer !== undefined || !canStart() || event.button !== 0) return;
+    if (pointer !== undefined || !canStart() || !acceptPointer(event) || event.button !== 0) return;
     const rect = world.getBoundingClientRect();
     if (event.clientX < rect.left || event.clientX >= rect.left + rect.width / 2 ||
         event.clientY < rect.top || event.clientY >= rect.bottom) return;
