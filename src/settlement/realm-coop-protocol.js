@@ -1,3 +1,4 @@
+import {cottageRoom,cottageNavigation,cottageDoor,nearCottageExit} from './cottage-visit.js';
 import {settlementBounds} from './definitions.js';
 import {seasons} from './seasons.js';
 import {validCastle} from './medieval-castle.js';
@@ -8,7 +9,7 @@ export const roomLabel='gameon-town-walk-v1';
 export const roomPeerId=code=>'gameon-town-walk-v1-'+code;
 export {normalizeCode};
 const maxPacket=256000;
-const types=new Set(['hello','accepted','declined','scene','pose','adjust','ping','bye']);
+const types=new Set(['hello','accepted','declined','scene','pose','adjust','door','ping','bye']);
 const heroIds=new Set(['vale','rune','orla']);
 const finite=(x,min,max)=>Number.isFinite(x)&&x>=min&&x<=max;
 const {left,right,top,bottom}=settlementBounds;
@@ -29,13 +30,17 @@ export function decodeWalkPacket(raw){
   }catch{return null;}
 }
 export function readWalkPose(raw){
-  if(!raw||!finite(raw.x,left,right)||!finite(raw.z,top,bottom)||!finite(raw.yaw,-7,7)||typeof raw.moving!=='boolean')return null;
-  return {x:raw.x,z:raw.z,yaw:raw.yaw,moving:raw.moving};
+  if(!raw||!finite(raw.yaw,-7,7)||typeof raw.moving!=='boolean')return null;
+  const space=raw.space??'town';
+  if(space==='town'){
+    if(!finite(raw.x,left,right)||!finite(raw.z,top,bottom))return null;
+  }else if(space!=='cottage'||!Number.isFinite(raw.x)||!Number.isFinite(raw.z)||!cottageNavigation.clear(raw))return null;
+  return {x:raw.x,z:raw.z,yaw:raw.yaw,moving:raw.moving,...(space==='cottage'?{space}:{})};
 }
-export function playerPose(eye,moving=false){
+export function playerPose(eye,moving=false,space='town'){
   const trim=n=>Math.round(n*1000)/1000;
   if(!eye)return null;
-  return readWalkPose({x:trim(eye.x),z:trim(eye.z),yaw:trim(eye.yaw),moving:!!moving});
+  return readWalkPose({x:trim(eye.x),z:trim(eye.z),yaw:trim(eye.yaw),moving:!!moving,space});
 }
 export function readHostAvatar(raw){
   const p=readWalkPose(raw);
@@ -50,10 +55,25 @@ export function spawnWalkGuest(nav){
 }
 export function acceptedGuestPose(raw,last,seconds,nav){
   const next=readWalkPose(raw);
-  if(!next||!last||!nav)return null;
+  if(!next||!last||!nav||next.space!==last.space)return null;
   const dt=Math.max(.08,Math.min(seconds,.65));
   if(Math.hypot(next.x-last.x,next.z-last.z)>dt*4.25+.1||!nav.clear(next)||!nav.lineClear(last,next))return null;
   return next;
+}
+
+// A door request only changes this visitor's in-memory pose. The host checks
+// the visitor's own accepted location, and never applies a game interaction.
+export function guestDoorTransition(state,remote,townNav,street,request){
+  if(!remote||!townNav||!request||!finite(request.yaw,-7,7)||!finite(request.pitch,-.62,.62))return null;
+  const eye={...remote,yaw:request.yaw,pitch:request.pitch};
+  if(remote.space==='cottage'){
+    if(!nearCottageExit(eye)||!street)return null;
+    return {pose:{...street,...townNav.project(street),moving:false},street:null};
+  }
+  const door=cottageDoor(state,eye,townNav);
+  if(!door)return null;
+  return {pose:{x:.64,z:cottageRoom.spawn.z,yaw:cottageRoom.spawn.yaw,moving:false,space:'cottage'},
+    street:{...eye,...door.door,moving:false}};
 }
 
 export function sharedTownFrame(state,village,running){

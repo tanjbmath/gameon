@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
 import {createRealmCoop} from '../src/settlement/realm-coop-network.js';
-import {acceptedGuestPose,decodeSharedTown,decodeWalkPacket,encodeWalkPacket,guestHero,playerPose,
+import {acceptedGuestPose,guestDoorTransition,decodeSharedTown,decodeWalkPacket,encodeWalkPacket,guestHero,playerPose,
   readHostAvatar,roomPeerId,sharedTownFrame,spawnWalkGuest} from '../src/settlement/realm-coop-protocol.js';
 import {newRealm,townLife} from '../src/settlement/realm.js';
 import {heroGround} from '../src/settlement/hero-pov.js';
@@ -130,4 +130,33 @@ test('a remote avatar starts in an animated idle pose even when its host town is
   assert.ok(Math.abs(scene.getObjectByName('GuestArm').rotation.z-.6)<.001);
   avatar.set(null);
   assert.equal(scene.children.length,0);
+});
+
+test('visitors can only cross the cottage door in person, without changing the host save',async()=>{
+  const {cottageRoom,cottageNavigation}=await import('../src/settlement/cottage-visit.js');
+  const {entrance}=await import('../src/settlement/layout.js');
+  const s=newRealm(()=>.5), nav=heroGround(s), save=JSON.stringify(s);
+  const site=s.buildings.find(p=>p.id==='home-west');
+  const stand=entrance(site,1.25),door=entrance(site,0);
+  const yaw=Math.atan2(door.x-stand.x,door.z-stand.z),request={yaw,pitch:0};
+  const remote={...stand,yaw,moving:false};
+  assert.equal(guestDoorTransition(s,spawnWalkGuest(nav),nav,null,request),null);
+  assert.equal(guestDoorTransition(s,remote,nav,null,{yaw:yaw+Math.PI,pitch:0}),null);
+  const entered=guestDoorTransition(s,remote,nav,null,request);
+  assert.equal(entered.pose.space,'cottage');
+  assert.ok(cottageNavigation.clear(entered.pose));
+  assert.equal(acceptedGuestPose(entered.pose,remote,.2,nav),null,'pose packets cannot change rooms');
+  assert.equal(acceptedGuestPose({...entered.pose,x:2.69},entered.pose,.65,cottageNavigation),null,'walls bound the room');
+  assert.equal(acceptedGuestPose({...entered.pose,x:1.53,z:-.12},entered.pose,.65,cottageNavigation),null,'furniture blocks the guest');
+  assert.ok(acceptedGuestPose({...entered.pose,x:.52,z:2.29},entered.pose,.1,cottageNavigation));
+  assert.equal(guestDoorTransition(s,{...entered.pose,x:0,z:0},nav,entered.street,{yaw:0,pitch:0}),null);
+  assert.equal(guestDoorTransition(s,{...entered.pose,...cottageRoom.exit},nav,entered.street,{yaw:Math.PI,pitch:0}),null);
+  const exited=guestDoorTransition(s,{...entered.pose,...cottageRoom.exit},nav,entered.street,{yaw:0,pitch:0});
+  assert.equal(exited.pose.space,undefined);
+  assert.ok(nav.clear(exited.pose));
+  assert.ok(Math.hypot(exited.pose.x-stand.x,exited.pose.z-stand.z)<.5);
+  assert.deepEqual(readHostAvatar({...entered.pose,hero:'vale'}),{...entered.pose,hero:'vale'});
+  assert.equal(JSON.stringify(s),save);
+  site.kind='longhouse';
+  assert.equal(guestDoorTransition(s,remote,nav,null,request),null,'unavailable cottage is not enterable');
 });

@@ -157,7 +157,11 @@ export async function createSettlementView(container, state, village, {extension
       .catch(error=>{roomAsset=null;throw error;});
   }
   function setCottage(room){
-    roomView=room;dirty=true;shadowDirty=true;
+    roomView=room;dirty=true;shadowDirty=true;coopPoint=null;
+    if(room){
+      roomCoop??=createCoopAvatar(room.scene,assets,()=>0,reduceMotion);
+      roomCoop.set(remoteCoop?.space==='cottage'?remoteCoop:null);
+    }else roomCoop?.set(null);
   }
   function resize() {
     const nextWidth = container.clientWidth, nextHeight = container.clientHeight;
@@ -1757,10 +1761,12 @@ export async function createSettlementView(container, state, village, {extension
 
   const people = village.people.map(person => makeActor(scene, person, assets));
   const coopAvatar=createCoopAvatar(scene,assets,walkingHeight,reduceMotion);
-  let coopPoint=null;
+  let coopPoint=null,roomCoop=null,remoteCoop=null;
   function setCoopAvatar(pose){
-    coopAvatar.set(pose);
-    if(!pose)coopPoint=null;
+    if(!pose||pose.space!==remoteCoop?.space)coopPoint=null;
+    remoteCoop=pose;
+    coopAvatar.set(!pose?.space?pose:null);
+    roomCoop?.set(roomView&&pose?.space==='cottage'?pose:null);
     dirty=true;
   }
   const playerWalk=showPlayerAvatar?createPlayerWalker(state):null;
@@ -2315,13 +2321,15 @@ export async function createSettlementView(container, state, village, {extension
   function render(dt, interacting = false, animationDt = dt, heroWalk = null) {
     if (playerWalk && dt) playerWalk.step(dt);
     if (followed && dt) updateFollow(dt);
-    if (!dt && !dirty && !coopAvatar.settling && !(eye && heroWalk?.dt && heroHands?.settling())) return;
+    if (!dt && !dirty && !(roomView&&!eye?.spectating?roomCoop?.settling:coopAvatar.settling) && !(eye && heroWalk?.dt && heroHands?.settling())) return;
     const activeDt=dt;
     dt=animationDt;
     updateCamera();
     dirty = false;
     if(eye&&roomView&&!eye.spectating){
       roomView.step(eye,animationDt,reduceMotion.matches);
+      const point=roomCoop?.draw();
+      coopPoint=point?{...point,space:'cottage'}:null;
       renderer.render(roomView.scene,heroCamera);
       heroHands?.draw(renderer,heroCamera,heroWalk,reduceMotion.matches);
       return;

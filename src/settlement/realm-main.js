@@ -162,7 +162,7 @@ coopButton.addEventListener('click',async()=>{
     coopHost=mountRealmCoopHost({button:coopButton,dialog:coopDialog,statusNote:$('#coop-visit-note'),marker:$('#coop-guest-tag'),
       view,state:s,village:game.village,isRunning:()=>!paused&&!expeditionView,
       hostHero:()=>povHero||Object.keys(heroes).find(id=>r.people[id]),
-      hostEye:()=>povHero&&!cottageInside&&!povStatus&&heroPOV.pose?{...heroPOV.pose,moving:lastWalking}:null});
+      hostEye:()=>povHero&&!povStatus&&heroPOV.pose?{...heroPOV.pose,moving:lastWalking,space:cottageInside?'cottage':undefined}:null});
   }catch{$('#coop-state').textContent='Co-op could not open. Reload the game to try again.';}
   finally{coopStarting=false;}
 });
@@ -852,7 +852,7 @@ function frame(now) {
     if(now<lanternThanksUntil)view.invalidate();
     view.render(delta,!!povHero||input.active(),Math.min(.25,delta),heroWalk);
     if(povHero){if(!cottageInside&&!povStatus)parcel.sync(now);updateLanternGuide(now);updatePOVInteractions(now);}
-    coopHost?.draw(povHero&&!cottageInside&&!povStatus?heroPOV.pose:null);
+    coopHost?.draw(povHero&&!povStatus?{...heroPOV.pose,space:cottageInside?'cottage':undefined}:null);
     const pin=$('#portal'),g=gates[r.gate?.index];
     const spot=!povHero&&g&&view.project(g.x,g.z,4);
     pin.hidden=!spot?.visible;

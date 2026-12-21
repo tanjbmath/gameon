@@ -23,3 +23,6 @@
 }
 .pov-spectator #coop-visit-note{display:none}
 @media(max-width:355px){.top-actions{gap:3px}}
+
+#guest-door-focus{position:absolute;inset:0 auto auto 0;width:19px;height:19px;margin:-9.5px;border-radius:50%;border:2px solid #ffe5a4;box-shadow:0 0 5px #492a15;pointer-events:none}
+#guest-door-note{position:absolute;left:50%;bottom:24%;transform:translateX(-50%);max-width:64%;text-align:center;padding:.4rem .75rem;pointer-events:none}

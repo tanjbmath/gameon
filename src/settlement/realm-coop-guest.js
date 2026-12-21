@@ -1,5 +1,6 @@
 import './realm.css';
 import './realm-coop.css';
+import {cottageRoom,cottageNavigation,cottageDoor,nearCottageExit} from './cottage-visit.js';
 import {createCitizens} from './citizens.js';
 import {createSettlementView} from './view.js';
 import {createHeroPOV} from './hero-pov.js';
@@ -36,7 +37,7 @@ document.body.insertAdjacentHTML('beforeend',`
   </main>
   <section id="hero-pov" aria-label="Guest first-person controls" hidden>
     <div id="pov-surface" aria-hidden="true"></div>
-    <div class="pov-head"><span class="plate">Guest · First person</span>
+    <div class="pov-head"><span id="guest-location" class="plate">Guest · First person</span>
       <div class="pov-actions"><button class="plate" id="guest-settings" aria-controls="pov-settings" aria-expanded="false">Look settings</button>
       <button class="plate" id="guest-exit">Leave visit</button></div></div>
     <div class="plate" id="pov-settings" hidden>
@@ -46,6 +47,9 @@ document.body.insertAdjacentHTML('beforeend',`
       <button id="guest-settings-done">Done</button>
     </div>
     <span class="plate" id="coop-visit-note" role="status" hidden></span>
+    <p class="plate" id="guest-door-note" role="status" hidden></p>
+    <span id="guest-door-focus" aria-hidden="true" hidden></span>
+    <button id="pov-interact" class="plate" type="button" hidden>Open door</button>
     <span class="plate coop-remote-tag" id="host-tag" aria-hidden="true" hidden>Host</span>
     <div id="pov-stick" aria-hidden="true"><i></i></div><p class="pov-tip" id="pov-tip"></p>
     <div id="pov-rotate" role="dialog" aria-modal="true" aria-labelledby="guest-rotate-title" hidden>
@@ -64,6 +68,7 @@ if(query.has('room')){
   query.delete('room');const clean=new URL(location.href);clean.search=query.toString();history.replaceState(null,'',clean.href);
 }
 let state=null,village=null,view=null,controller=null,latest=null,building=false,spawn=null,avatar='',active=false;
+let roomScene=null,inside=false,doorPending=null,doorTimer=null,requestId=0,doorNoteUntil=0;
 let remote=null,hostKnown=false,targets=new Map(),layout='',running=false,targetClock=0,lastFrame=0,lastPose='',sentAt=0,walking=false;
 let preference=loadPOVControls(),touch=false,settings=false,leaving=false,autoHome=null;
 const portrait=matchMedia('(orientation: portrait)'),rotate=el('pov-rotate'),settingsPanel=el('pov-settings');
@@ -71,6 +76,35 @@ const message=text=>{el('guest-state').textContent=text;};
 function leave(){
   leaving=true;clearTimeout(autoHome);
   session.stop();location.assign(path);
+}
+function doorTarget(){
+  if(!active||settings||!rotate.hidden||!controller?.pose)return null;
+  const eye=controller.pose;
+  if(inside)return nearCottageExit(eye)?cottageRoom.door:null;
+  return cottageDoor(state,eye,controller.navigation)?.focus??null;
+}
+function doorNotice(copy){
+  const note=el('guest-door-note');note.textContent=copy;note.hidden=!copy;
+  doorNoteUntil=performance.now()+3500;
+}
+async function openDoor(){
+  if(doorPending||!doorTarget())return;
+  const request=++requestId;
+  doorPending={request,sent:false};
+  doorNotice('Opening the door…');
+  try{
+    if(!inside)roomScene??=await view.prepareCottage();
+    const eye=controller?.pose;
+    if(!active||!eye||doorPending?.request!==request)return;
+    if(!doorTarget()){doorPending=null;doorNotice('Face the door and try again.');return;}
+    if(!session.door({request,yaw:eye.yaw,pitch:eye.pitch})){
+      doorPending=null;doorNotice('The door didn’t open. Try again.');return;
+    }
+    doorPending.sent=true;
+    doorTimer=setTimeout(()=>session.stop('The visit lost its connection at the door.'),10000);
+  }catch{
+    doorPending=null;doorNotice('This room couldn’t open. Try again.');
+  }
 }
 function showSettings(open){
   settings=open;settingsPanel.hidden=!open;
@@ -127,8 +161,8 @@ async function load(frame){
     if(latest!==frame)roster(latest);
     view.setCoopAvatar(remote);
     controller=createHeroPOV({surface:el('pov-surface'),joystick:el('pov-stick'),state,
-      canControl:()=>active&&!settings&&rotate.hidden&&!document.hidden,
-      changed:()=>view.invalidate(),leave,
+      canControl:()=>active&&!settings&&!doorPending&&rotate.hidden&&!document.hidden,
+      changed:()=>view.invalidate(),leave,interact:openDoor,
       sensitivity:()=>preference.sensitivity/100,lookMode});
     el('guest-start').hidden=false;
     message('Your host let you in. You’re ready to walk.');
@@ -155,7 +189,12 @@ function render(now){
   view.render(running?dt:0,active,dt,step);
   if(active){
     const other=view.coopPoint(),eye=controller.pose,nav=controller.navigation;
-    const pos=other&&eye&&nav&&Math.hypot(eye.x-other.x,eye.z-other.z)<18&&nav.lineClear(eye,other)
+    const door=doorTarget(),focus=el('guest-door-focus'),button=el('pov-interact');
+    const at=door&&!doorPending?view.projectPOV(door.x,door.z,1.32):null;
+    button.hidden=focus.hidden=!at?.visible;
+    if(!focus.hidden)focus.style.translate=Math.round(at.x)+'px '+Math.round(at.y)+'px';
+    if(!doorPending&&now>doorNoteUntil)el('guest-door-note').hidden=true;
+    const pos=other&&eye&&nav&&inside===(other.space==='cottage')&&Math.hypot(eye.x-other.x,eye.z-other.z)<18&&nav.lineClear(eye,other)
       ?view.projectPOV(other.x,other.z,2.04):null;
     const tag=el('host-tag');
     tag.hidden=!pos?.visible;
@@ -173,6 +212,7 @@ const session=createRealmCoop({
   ended(role,reason){
     if(leaving)return;
     const completed=Boolean(state||spawn);
+    clearTimeout(doorTimer);doorPending=null;inside=false;view?.setCottage(null);
     active=false;controller?.exit();hud.hidden=true;shell.hidden=false;
     el('guest-start').hidden=true;el('guest-join').hidden=completed;
     message(reason||(completed?'The visit ended. Returning to your town.':'Enter a room code to try again.'));
@@ -193,23 +233,48 @@ const session=createRealmCoop({
     else if(view)roster(decoded);
   },
   pose(payload){
-    const changed=!hostKnown||Boolean(remote)!==Boolean(payload.avatar);
+    const previous=remote;
     remote=payload.avatar===null?null:readHostAvatar(payload.avatar);
-    hostKnown=true;
-    if(changed){
+    if(Boolean(previous)!==Boolean(remote)||previous?.space!==remote?.space||!hostKnown){
+      hostKnown=true;
       const note=el('coop-visit-note');
-      note.textContent=remote?'':'Waiting for host to walk';
-      note.hidden=!!remote;
+      const copy=!remote?'Waiting for host to walk':remote.space==='cottage'&&!inside?'Host is inside Rowan Cottage':'';
+      note.textContent=copy;note.hidden=!copy;
     }
     view?.setCoopAvatar(remote);
   },
   adjust(payload){
-    const approved=readWalkPose(payload.pose),pose=controller?.pose;
-    if(approved&&pose){pose.x=approved.x;pose.z=approved.z;view.invalidate();}
+    const approved=readWalkPose(payload.pose);
+    let pose=controller?.pose;
+    if(!approved||!pose)return;
+    if(payload.request!==undefined){
+      if(doorPending?.request!==payload.request)return;
+      clearTimeout(doorTimer);doorPending=null;
+      if(!payload.opened){doorNotice('Move close and face the door to open it.');return;}
+      doorNotice('');
+    }
+    const nextInside=approved.space==='cottage';
+    const changed=nextInside!==inside;
+    if(changed){
+      if(nextInside&&!roomScene)return session.stop('This room couldn’t open.');
+      pose=nextInside?controller.enterSpace({...approved,pitch:cottageRoom.spawn.pitch},cottageNavigation):controller.leaveSpace();
+      if(!pose)return session.stop('This room couldn’t open.');
+      inside=nextInside;
+      view.setCottage(inside?roomScene:null);
+      view.setHeroPOV(pose);
+      el('guest-location').textContent=inside?'Guest · Rowan Cottage':'Guest · First person';
+      const note=el('coop-visit-note');
+      note.textContent=!remote?'Waiting for host to walk':remote.space==='cottage'&&!inside?'Host is inside Rowan Cottage':'';
+      note.hidden=!note.textContent;
+    }
+    pose.x=approved.x;pose.z=approved.z;
+    if(changed)pose.yaw=approved.yaw;
+    view.invalidate();
   },
   tick(now){
     if(!active)return;
-    const data=playerPose(controller.pose,walking);
+    if(doorPending?.sent)return;
+    const data=playerPose(controller.pose,walking,inside?'cottage':'town');
     const key=JSON.stringify(data);
     if(data&&(key!==lastPose||now-sentAt>1400)&&session.pose({avatar:data})){lastPose=key;sentAt=now;}
   }
@@ -237,6 +302,7 @@ rotate.onkeydown=e=>{
   if(e.key==='Tab'){e.preventDefault();el('guest-portrait').focus();}
 };
 portrait.addEventListener('change',syncRotate);
+el('pov-interact').onclick=()=>void openDoor();
 el('guest-exit').onclick=leave;
 el('guest-home').onclick=e=>{e.preventDefault();leave();};
 window.addEventListener('pagehide',()=>{leaving=true;session.stop();});
