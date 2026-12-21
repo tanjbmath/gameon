@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {newRealm,townLife,decodeRealm,depart} from '../src/settlement/realm.js';
-import {goods,resources,receive} from '../src/settlement/budget.js';
+import {newRealm,townLife,decodeRealm,projectCost} from '../src/settlement/realm.js';
+import {goods,resources,receive,payoutFunding} from '../src/settlement/budget.js';
 import {pace} from '../src/settlement/realm-pacing.js';
 import {travelTime} from '../src/settlement/trade.js';
 
@@ -10,7 +10,7 @@ function split(s,weights) {
 }
 const amounts=s=>goods(s.lumber,s.gold,s.stone);
 
-test('each work payment spends a fixed amount at current weights and never reallocates prior stock',()=>{
+test('starter work uses the original contribution and never reallocates prior stock',()=>{
   const s=newRealm(),game=townLife(s),r=s.realm;
   split(s,{industry:3,watch:1});
   for(let i=0;i<pace.workPayout;i++)game.step(1);
@@ -72,4 +72,49 @@ test('expedition hauls settle once and all resources balance, including small sh
   townLife(t).step(.2);
   assert.deepEqual(t.realm.budgets,budgets);
   assert.deepEqual(amounts(t),amounts(s));
+});
+
+
+test('wealthier towns route more new gold, without retroactively touching treasury or stock',()=>{
+  const s=newRealm(),r=s.realm,gross=goods(30,100,20);
+  split(s,{industry:3,watch:1});
+  r.clock.active=1800;
+  assert.deepEqual(payoutFunding(s,'work',gross),goods(6,3,4));
+  r.clock.active=3600;
+  assert.deepEqual(payoutFunding(s,'trade',goods(0,100,0)),goods(0,31.5,0));
+  r.clock.active=5400;
+  assert.deepEqual(payoutFunding(s,'trade',goods(0,100,0)),goods(0,60,0));
+  assert.deepEqual(payoutFunding(s,'dungeon',gross),goods(6,3,4));
+  assert.deepEqual(payoutFunding(s,'work',goods(1,2,0)),goods(1,2,0));
+  const before=s.gold;
+  r.budgets.watch.stock.gold=14;
+  const receipt=receive(s,'work',gross);
+  assert.deepEqual(receipt.spent,goods(6,60,4));
+  assert.equal(s.gold,before+40);
+  assert.equal(r.budgets.industry.stock.gold,45);
+  assert.equal(r.budgets.watch.stock.gold,29);
+  assert.deepEqual(payoutFunding(s,'idle',goods(45,150,30),1.5),goods(9,90,6));
+  split(s,{});
+  assert.deepEqual(receive(s,'work',gross).kept,gross);
+});
+
+test('mature fortifications actually spend more district gold, only once across reload',()=>{
+  const s=newRealm(()=>.4),r=s.realm;
+  r.watch=8;
+  split(s,{watch:100});
+  const cost=projectCost(s,'watch');
+  assert.equal(cost.gold,11);
+  r.clock.active=5400;
+  const mature=projectCost(s,'watch');
+  assert.deepEqual(mature,goods(cost.lumber,27,cost.stone));
+  assert.equal(projectCost(s,'education').gold,4);
+  r.budgets.watch.stock=goods(100,100,100);
+  r.nextBuild=0;
+  townLife(s,()=>.4).step(1);
+  assert.ok(r.training);
+  assert.equal(r.budgets.watch.stock.gold,73);
+  const saved=decodeRealm(JSON.stringify(s));
+  townLife(saved,()=>.4).step(1);
+  assert.ok(saved.realm.training);
+  assert.equal(saved.realm.budgets.watch.stock.gold,73);
 });
