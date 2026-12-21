@@ -1,3 +1,4 @@
+import {makeResidentFishingArt,residentFishingAssets} from './resident-fishing-art.js';
 import {createHomeSurfaceProbe} from './resident-surfaces.js';
 import {makeResidentJobArt} from './resident-job-art.js';
 import {createResidentHomeArt,dressResidentRoom} from './resident-home-art.js';
@@ -891,6 +892,20 @@ export async function createSettlementView(container, state, village, {extension
     }
     station.group.updateWorldMatrix(true,true);
     return station;
+  }
+  let residentFishing=null,residentFishingArt=null;
+  function setResidentFishing(session,near=false){
+    if(session||near)for(const asset of residentFishingAssets)wantExtra(asset);
+    if(residentFishing||session)dirty=true;
+    residentFishing=session;
+  }
+  function drawResidentFishing(){
+    if(residentFishing&&!residentFishingArt&&residentFishingAssets.every(name=>extras.has(name))){
+      residentFishingArt=makeResidentFishingArt(scene,extraObject,walkingHeight,(p,phase)=>{
+        particles.emit(new THREE.Vector3(p.x,waterHeight+.04,p.z),'#c5f1ff',phase==='bite'?7:5);
+      });
+    }
+    residentFishingArt?.draw(residentFishing,eye,reduceMotion.matches);
   }
   let fishing=null;
   const fishTip=new THREE.Vector3(), floatPoint=new THREE.Vector3(), handlePoint=new THREE.Vector3();
@@ -2710,6 +2725,7 @@ export async function createSettlementView(container, state, village, {extension
       if(distance){dirty=true;updateCamera();dirty=false;}
       step={distance,dt:seconds};
     }
+    drawResidentFishing();
     const drawTown=()=>renderer.render(scene,renderCamera());
     // The controllable hero also has an idle Westwatch rig. Hide the same
     // local body for every eye-camera draw, not just when a raid is tracked.
@@ -2959,7 +2975,7 @@ export async function createSettlementView(container, state, village, {extension
       .sort((a,b)=>b.radius-a.radius);
   }
   return { flowerPreview:flowersView.preview, blossomCrowns, loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, projectPOV, setCoopAvatar, coopPoint:()=>coopPoint, blossomAudit:()=>({...blossomAudit}), citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
-    resetCamera, lookToOwlcrest, setHeroPOV, showResident, residentPortrait, residentGesture:(cue,point,viewEye)=>{
+    resetCamera, lookToOwlcrest, setHeroPOV, setResidentFishing, showResident, residentPortrait, residentGesture:(cue,point,viewEye)=>{
       heroHands?.swingWork(cue.tool,cue.motion);
       if(cue.visual==='wood')lastChop=performance.now();
       if(point&&viewEye){

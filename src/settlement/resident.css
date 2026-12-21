@@ -80,3 +80,8 @@ button[data-act="find-home"],button[data-act="character"]{min-width:40px;min-hei
 #home-place-hud button{background:#f0d597;color:#382a21;border-radius:8px;padding:5px 8px;min-height:36px}
 #home-catalog article:has(button:nth-of-type(2)){grid-template-columns:minmax(0,1fr) auto auto auto}
 .home-placing #pov-interact:disabled{opacity:.65}
+
+#resident-fishing-guide{position:absolute;z-index:2;left:50%;translate:-50% 0;
+  bottom:max(96px,calc(env(safe-area-inset-bottom) + 88px));max-width:66%;
+  margin:0;padding:6px 13px;text-align:center;pointer-events:none;color:#ffedc1;background:#224639}
+#resident-fishing-guide.bite{color:#3f2a16;background:#ffdf88}
