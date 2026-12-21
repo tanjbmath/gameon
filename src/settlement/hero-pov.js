@@ -101,7 +101,7 @@ export function createHeroPOV({surface,joystick,state,canControl,changed,leave})
     },
     exit(){reset();eye=null;nav=null;layout='';},
     tick(seconds){
-      if(!allowed()||!seconds)return;
+      if(!allowed()||!seconds)return null;
       const dt=Math.min(seconds,.075);
       remaining-=dt;
       if(remaining<=0){remaining=.4;refresh();}
@@ -109,8 +109,10 @@ export function createHeroPOV({surface,joystick,state,canControl,changed,leave})
         z:stick.vector.z+Number(keys.has('KeyS'))-Number(keys.has('KeyW'))};
       const turned=turnHero(eye,145*dt*(Number(keys.has('ArrowRight'))-Number(keys.has('ArrowLeft'))),
         145*dt*(Number(keys.has('ArrowDown'))-Number(keys.has('ArrowUp'))));
+      const {x,z}=eye;
       const moved=moveHero(eye,v,dt,nav);
       if(turned||moved)changed();
+      return {distance:Math.hypot(eye.x-x,eye.z-z),dt};
     },
   };
 }

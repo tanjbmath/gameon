@@ -1,3 +1,4 @@
+import {stepHandSwing} from "../src/settlement/hero-hands.js";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {heroGround,moveHero,turnHero} from '../src/settlement/hero-pov.js';
@@ -48,4 +49,18 @@ test('game navigation blocks building interiors, water outside bridges and the m
   const insideJob={id:'test-hut',kind:'cottageBlue',sector:'residential',x:spawn.x,z:spawn.z,angle:0,level:1};
   s.jobs.push({pose:insideJob,upgrade:false});
   assert.equal(heroGround(s).clear(spawn),false);
+});
+
+test('first-person hands swing with distance, settle at rest and obey reduced motion',()=>{
+  const gait={phase:0,amount:0};
+  stepHandSwing(gait,.15,.05,false);
+  assert.ok(gait.phase>0&&gait.amount>0);
+  const phase=gait.phase,amount=gait.amount;
+  stepHandSwing(gait,0,.05,false);
+  assert.equal(gait.phase,phase);
+  assert.ok(gait.amount<amount);
+  for(let i=0;i<14;i++)stepHandSwing(gait,0,.05,false);
+  assert.equal(gait.amount,0);
+  stepHandSwing(gait,.15,.05,true);
+  assert.deepEqual(gait,{phase:0,amount:0});
 });

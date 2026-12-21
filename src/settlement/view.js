@@ -1,3 +1,4 @@
+import {createHeroHands} from './hero-hands.js';
 import {createFlowerWorld} from './flower-world.js';
 import { lookForSeason } from './seasons.js';
 import { canopyAt, canopyDuration, isDeciduous, seasonVisual, treeSeasonKey } from './seasonal-canopy.js';
@@ -117,7 +118,7 @@ export async function createSettlementView(container, state, village, {extension
   // Move the camera/clip/fog together so framing and atmosphere stay the same.
   scene.fog = new THREE.Fog(sky, 53+cameraHeadroom, 155+cameraHeadroom);
   const camera = new THREE.OrthographicCamera(-1,1,1,-1,0.1,200+cameraHeadroom);
-  let eye=null,heroCamera=null;
+  let eye=null,heroCamera=null,heroHands=null;
   const renderCamera=()=>eye?heroCamera:camera;
   const target = new THREE.Vector3(0,0,0.25);
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -144,6 +145,8 @@ export async function createSettlementView(container, state, village, {extension
   function setHeroPOV(pose){
     if(pose&&!heroCamera)heroCamera=new THREE.PerspectiveCamera(55,width/height,.10,88);
     eye=pose;
+    if(pose)heroHands??=createHeroHands(assets);
+    heroHands?.select(pose?.id);
     scene.fog.near=pose?19:53+cameraHeadroom;
     scene.fog.far=pose?72:155+cameraHeadroom;
     projectViewport();
@@ -2294,10 +2297,10 @@ export async function createSettlementView(container, state, village, {extension
     if(dt&&!task.walk&&before<strike&&action.time>=strike)worldSound('paving',task.x,task.z);
   }
 
-  function render(dt, interacting = false, animationDt = dt) {
+  function render(dt, interacting = false, animationDt = dt, heroWalk = null) {
     if (playerWalk && dt) playerWalk.step(dt);
     if (followed && dt) updateFollow(dt);
-    if (!dt && !dirty) return;
+    if (!dt && !dirty && !(eye && heroWalk?.dt && heroHands?.settling())) return;
     const activeDt=dt;
     dt=animationDt;
     updateCamera();
@@ -2544,6 +2547,7 @@ export async function createSettlementView(container, state, village, {extension
     renderer.render(scene,renderCamera());
     blossomAudit.calls=renderer.info.render.calls;
     blossomAudit.triangles=renderer.info.render.triangles;
+    if(eye)heroHands?.draw(renderer,heroCamera,heroWalk,reduceMotion.matches);
     // The flower cut is a distance from the camera, so it follows the camera. Rebuilding
     // only when the view has moved a few units keeps it off the per-frame path.
     if(seasonalView.season==='spring'&&blossomMesh?.visible

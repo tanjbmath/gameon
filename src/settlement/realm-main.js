@@ -510,11 +510,12 @@ function frame(now) {
     }
     overlay.render(run,Math.min(.08,raw));
   }else{
+    let heroWalk=null;
     if(povHero){
       if(status(s,povHero))exitHeroView();
-      else heroPOV.tick(elapsed);
+      else heroWalk=heroPOV.tick(elapsed);
     }else input.flush();
-    view.render(delta,!!povHero||input.active(),Math.min(.25,delta));
+    view.render(delta,!!povHero||input.active(),Math.min(.25,delta),heroWalk);
     const pin=$('#portal'),g=gates[r.gate?.index];
     const spot=!povHero&&g&&view.project(g.x,g.z,4);
     pin.hidden=!spot?.visible;
