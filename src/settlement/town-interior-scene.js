@@ -106,6 +106,15 @@ export function makeTownInterior(kind,assets){
     prop('berryBasket',.53,2.18,.80,-1.68);prop('sapling',.48,2.20,.8,-.91);prop('mug',.2,2.18,.8,-.35);
     shelf(f.rack,1.76);
     for(let i=0;i<4;i++)prop(i%2?'sack':'flowers',.27,1.07+i*.28,1.56,-2.88,i*.7);
+    // A drying line and a small green shutter distinguish the cottage from civic rooms.
+    box(1.96,.061,.08,1.27,2.41,-3.13,oak);
+    for(const x of [.61,1.04,1.53,1.91]){
+      box(.033,.24,.031,x,2.30,-3.07,oak);
+      for(const sign of [-1,1]){
+        const leaf=box(.14,.21,.04,x+.055*sign,2.17,-3.03,sign<0?accent:'#bad2ae');
+        leaf.rotation.z=sign*.38;
+      }
+    }
     return finish({step(eye,dt,reduced){flame.scale.y=reduced?1:.92+Math.sin((elapsed+=dt)*5)*.14;}});
   }
   if(kind==='workshop'){
@@ -118,6 +127,16 @@ export function makeTownInterior(kind,assets){
       box(.257,.094,1.32,b.x+i*.34,.053+level*.104,b.z+(i%2)*.08,level%2?timber:'#caa076');
     }
     box(.86,.05,1.43,b.x,.567,b.z,'#d9b58d');
+    // A wall rack makes the workshop readable from the doorway.
+    box(2.75,1.36,.11,0,1.92,-d/2+.085,timber);
+    for(const y of [1.34,2.40])box(2.86,.11,.15,0,y,-d/2+.15,oak);
+    for(let i=0;i<6;i++){
+      const x=-1.06+i*.40;
+      box(.052,.078,.155,x,2.13,-d/2+.24,iron);
+      const handle=box(.071,.52,.08,x,1.88,-d/2+.218,oak);
+      handle.rotation.z=(i%2 ? .16 : -.16);
+      box(i%2?.21:.16,i%2?.14:.23,.092,x+(i%2?.04:-.04),1.68,-d/2+.24,i%2?iron:brass);
+    }
     // Decorative saw behind a workbench. Its animation has no economy effects.
     box(.70,.19,.75,-2.37,.92,-1.31,oak);
     const blade=new THREE.Mesh(new THREE.CylinderGeometry(.23,.23,.03,20),new THREE.MeshStandardMaterial({color:'#84959b',metalness:.42,roughness:.54}));
@@ -147,14 +166,14 @@ export function makeTownInterior(kind,assets){
     box(2.61,1.21,.05,.06,1.98,-d/2+.25,'#375953');
     const chalkZ=-d/2+.283;
     function stroke(x,y,length,angle){const line=box(length,.017,.01,x,y,chalkZ,'#f4e7bc');line.rotation.z=angle;}
-    for(const x of [-.79,-.26,.53]){
-      stroke(x,2.21,.22,0);stroke(x-.11,2.09,.25,Math.PI/2);
-      stroke(x,1.97,.22,0);stroke(x+.11,2.09,.25,Math.PI/2);
-    }
-    stroke(-.52,2.09,.128,0);stroke(-.52,2.09,.128,Math.PI/2);
-    for(const y of [2.05,2.14])stroke(.12,y,.14,0);
-    stroke(.58,2.10,.22,0);
-    for(const x of [.77,.93])stroke(x,2.02,.22,Math.PI/2);
+    const numeral=(x,segments)=>{
+      const bars=[[0,.21,.20,0],[.11,.105,.18,Math.PI/2],[.11,-.105,.18,Math.PI/2],
+        [0,-.21,.20,0],[-.11,-.105,.18,Math.PI/2],[-.11,.105,.18,Math.PI/2],[0,0,.20,0]];
+      for(const i of segments){const [dx,dy,len,turn]=bars[i];stroke(x+dx,1.98+dy,len,turn);}
+    };
+    numeral(-.85,[0,1,6,4,3]);numeral(.0,[1,2]);numeral(.89,[0,1,6,2,3]);
+    stroke(-.46,1.98,.17,0);stroke(-.46,1.98,.17,Math.PI/2);
+    for(const y of [1.935,2.025])stroke(.47,y,.18,0);
     box(1.25,.076,.19,.06,1.31,chalkZ,timber);
     box(.12,.038,.035,.31,1.36,chalkZ,'#faf1cc');
     return finish();
@@ -177,6 +196,10 @@ export function makeTownInterior(kind,assets){
     mesh(new THREE.CylinderGeometry(.097,.103,.174,9),c,x,1.10,z);
     mesh(new THREE.CylinderGeometry(.073,.073,.043,9),timber,x,1.21,z);
   }
+  box(.96,.96,.092,.16,2.07,-d/2+.081,oak);
+  box(.83,.83,.026,.16,2.07,-d/2+.143,cream);
+  box(.54,.17,.031,.16,2.07,-d/2+.17,accent);
+  box(.17,.54,.031,.16,2.07,-d/2+.17,accent);
   prop('flowers',.47,2.72,0,1.63);prop('flowers',.30,-2.57,1.52,-3.15);
   return finish();
 

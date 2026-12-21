@@ -53,7 +53,8 @@ export function adjacentTownRooms(state,eye,nav){
     if(Math.abs(site.x-eye.x)>6||Math.abs(site.z-eye.z)>6)continue;
     const room=townRoomFor(site,state.jobs);
     if(!room)continue;
-    const access=entrance(site,.95),focus=entrance(site,0);
+    const side=site.kind==='workshop'?-.21:0;
+    const access=entrance(site,.95,side),focus=entrance(site,0,side);
     if(gap(access,eye)<1.75&&facingDoor(eye,focus)&&nav.clear(access)&&nav.lineClear(eye,access))
       result.push({site,room,focus});
   }
