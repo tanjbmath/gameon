@@ -238,3 +238,5 @@ The Co-op host panel and guest join form have an optional nickname, up to 20 cha
 - Keep the personal home and purchases on the resident save. No town treasury, money requirement for owning a home, or guest editing.
 
 Each district skill levels once per 10 completed jobs in that district. Repeating a job counts; separate job steps do not.
+
+The bed in the private cottage is optional first-person furniture: approach it and select **Lie down**, then **Get up** or press **E** to return to the same standing spot. Rest never advances or pauses the town clock, changes wages, or saves a sleeping position.

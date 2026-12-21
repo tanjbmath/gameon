@@ -2418,7 +2418,7 @@ export async function createSettlementView(container, state, village, {extension
       const point=sharedRoom?roomCoop?.draw():null;
       coopPoint=point?{...point,space:sharedRoom}:null;
       renderer.render(roomView.scene,heroCamera);
-      heroHands?.draw(renderer,heroCamera,heroWalk,reduceMotion.matches);
+      if(!eye.resting)heroHands?.draw(renderer,heroCamera,heroWalk,reduceMotion.matches);
       return;
     }
     baseTime = state.time;
@@ -2693,7 +2693,7 @@ export async function createSettlementView(container, state, village, {extension
     if (!dirty) return;
     if(eye){
       const {x,z,yaw,pitch}=eye;
-      const y=(eye.spectating?eye.eyeY:undefined)??((roomView&&!eye.spectating?0:walkingHeight(x,z))+1.62);
+      const y=(eye.spectating||eye.resting?eye.eyeY:undefined)??((roomView&&!eye.spectating?0:walkingHeight(x,z))+1.62);
       heroCamera.position.set(x,y,z);
       const flat=Math.cos(pitch);
       heroCamera.lookAt(x+Math.sin(yaw)*flat,y+Math.sin(pitch),z+Math.cos(yaw)*flat);

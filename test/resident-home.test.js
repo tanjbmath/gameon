@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import {decodeRealm,newRealm} from '../src/settlement/realm.js';
 import {heroGround} from '../src/settlement/hero-pov.js';
 import {entrance} from '../src/settlement/layout.js';
+import {interiorNavigation,townInteriors} from "../src/settlement/town-interiors.js";
 import {residentWork} from '../src/settlement/resident-jobs.js';
 import {castleObstacles} from '../src/settlement/medieval-castle.js';
-import {homeCottage,homeDecor,homeDoor,homeOrder,personalLand,personalLotClear,removeHomeDecoration,setUpHome} from '../src/settlement/resident-home.js';
+import {homeBedInReach,homeBedView,homeCottage,homeDecor,homeDoor,homeOrder,personalLand,personalLotClear,removeHomeDecoration,setUpHome} from '../src/settlement/resident-home.js';
 
 test('personal cottage has a walkable gate and a solid fence; the town keeps the lot clear',()=>{
   const s=newRealm(()=>.4);
@@ -39,4 +40,17 @@ test('decorations use personal wages only and stay owned across placement, stora
   assert.equal(homeDecor(copy,'interior')[0].id,'shelf-mug');
   assert.equal(homeDecor(copy,'garden')[0].id,'garden-flowers');
   assert.equal(residentWork(copy).gold,8);
+});
+
+test('getting to bed requires the clear aisle, and only the viewing pose moves onto the pillow',()=>{
+  const room=townInteriors.cabin,bed=room.fixtures.bed,nav=interiorNavigation(room);
+  const before={id:'resident',x:bed.x+1.22,z:bed.z,yaw:-Math.PI/2,pitch:-.44};
+  const original={...before};
+  assert.ok(homeBedInReach(before,nav,bed));
+  assert.equal(homeBedInReach(room.spawn,nav,bed),false);
+  assert.equal(homeBedInReach({...before,x:bed.x},nav,bed),false);
+  const view=homeBedView(bed,before.id);
+  assert.equal(view.resting,true);
+  assert.ok(view.eyeY<1.62);
+  assert.deepEqual(before,original);
 });

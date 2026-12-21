@@ -100,3 +100,15 @@ export function homeDoor(state,eye,nav){
   return Math.hypot(eye.x-curb.x,eye.z-curb.z)<1.65&&facingDoor(eye,focus)
     &&nav.clear(curb)&&nav.lineClear(eye,curb)?{focus,curb}:null;
 }
+
+// The pillow is at the north end of the cabin mattress. Keep the real
+// movement pose at the bed's edge; only the first-person camera lies down.
+export function homeBedInReach(eye,nav,bed){
+  if(!eye||!nav||!bed)return false;
+  const side=bed.x+bed.w/2;
+  const stand={x:side+.33,z:bed.z};
+  return eye.x>=side&&Math.hypot(eye.x-stand.x,eye.z-stand.z)<=1.25&&nav.lineClear(eye,stand);
+}
+export function homeBedView(bed,id){
+  return {id,x:bed.x,z:bed.z-bed.d*.32,yaw:Math.PI/2,pitch:.38,eyeY:.91,resting:true};
+}

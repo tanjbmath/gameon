@@ -42,3 +42,5 @@ button[data-act="find-home"],button[data-act="character"]{min-width:40px;min-hei
  #resident-walk{grid-column:1/-1;grid-row:3;min-height:36px}
  #resident-home-decor{position:fixed;right:max(9px,env(safe-area-inset-right));top:max(65px,calc(env(safe-area-inset-top) + 54px))}
 }
+
+#hero-pov.pov-resting #pov-stick{display:none}
