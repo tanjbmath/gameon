@@ -39,6 +39,7 @@ export function mountResidentPersonalUI({store,player,state,preview,changed,cust
     fields.replaceChildren();
     for(const slot of Object.keys(avatarDefaults)){
       const row=element('label',slots[slot]),sel=element('select');
+      sel.setAttribute('aria-label',slots[slot]);
       for(const id of avatar.owned.filter(id=>avatarGoods[id].slot===slot))sel.add(new Option(avatarGoods[id].name,id));
       sel.value=avatar.equipped[slot];
       sel.addEventListener('change',()=>{
