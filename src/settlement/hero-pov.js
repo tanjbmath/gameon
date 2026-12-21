@@ -45,7 +45,7 @@ export function heroGround(s){
 
 export function createHeroPOV({surface,joystick,state,canControl,changed,leave}){
   const saved=new Map(),keys=new Set();
-  let eye=null,nav=null,layout='',remaining=0,look=null;
+  let eye=null,nav=null,layout='',remaining=0,look=null,street=null;
   const allowed=()=>Boolean(eye&&canControl());
   const stick=bindFloatingJoystick({world:surface,joystick,canStart:allowed});
   const walkingKeys=['KeyW','KeyA','KeyS','KeyD'];
@@ -101,12 +101,23 @@ export function createHeroPOV({surface,joystick,state,canControl,changed,leave})
       layout='';remaining=.4;refresh();
       return eye;
     },
-    exit(){reset();eye=null;nav=null;layout='';},
+    enterSpace(start,interiorNav){
+      if(!eye||street||!interiorNav.clear(start))return null;
+      reset();street=eye;
+      eye={...start,id:street.id};nav=interiorNav;
+      changed();return eye;
+    },
+    leaveSpace(){
+      if(!street)return eye;
+      reset();eye=street;street=null;
+      layout='';remaining=.4;nav=null;refresh();
+      changed();return eye;
+    },
+    exit(){reset();eye=null;nav=null;street=null;layout='';},
     tick(seconds){
       if(!allowed()||!seconds)return null;
       const dt=Math.min(seconds,.075);
-      remaining-=dt;
-      if(remaining<=0){remaining=.4;refresh();}
+      if(!street){remaining-=dt;if(remaining<=0){remaining=.4;refresh();}}
       const v={x:stick.vector.x+Number(keys.has('KeyD'))-Number(keys.has('KeyA')),
         z:stick.vector.z+Number(keys.has('KeyS'))-Number(keys.has('KeyW'))};
       const turned=turnHero(eye,145*dt*(Number(keys.has('ArrowRight'))-Number(keys.has('ArrowLeft'))),

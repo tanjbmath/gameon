@@ -1,3 +1,4 @@
+import {cottageRoom,cottageNavigation,cottageDoor,nearCottageExit,nearCottageResident} from './cottage-visit.js';
 import {createParcelHUD} from './town-favor-ui.js';
 import {createHeroPOV} from './hero-pov.js';
 import {groupedLandmarks} from './landmark-catalog.js';
@@ -84,10 +85,12 @@ document.body.insertAdjacentHTML('beforeend',`
 </div>
 <section id="hero-pov" aria-label="First-person hero controls" hidden>
   <div id="pov-surface" aria-hidden="true"></div>
-  <div class="pov-head"><span class="plate" id="pov-name"></span><button class="plate" data-act="pov-exit">Town view</button></div>
+  <div class="pov-head"><span class="plate" id="pov-name"></span><button class="plate" data-act="cottage-leave" hidden>Leave cottage</button><button class="plate" data-act="pov-exit">Town view</button></div>
   <div id="parcel-guide" class="plate" hidden><span id="parcel-arrow" aria-hidden="true">↑</span><span id="parcel-guide-text" role="status"></span></div>
   <span id="parcel-pin" aria-hidden="true" hidden>${icon('envelope')}</span>
   <div id="parcel-action" class="plate" hidden><span id="parcel-line"></span><button type="button" data-act="parcel-interact"></button></div>
+  <div id="cottage-dialogue" class="plate" role="status" hidden><strong>Mira</strong><span>Come in! Mind the rug. I just put the kettle on.</span></div>
+  <div id="cottage-action" class="plate" hidden><span></span><button type="button" data-act="cottage-use"></button></div>
   <div id="pov-stick" aria-hidden="true"><i></i></div>
   <p class="pov-tip" aria-hidden="true"><span class="pov-touch">Joystick to walk · Drag right side to look</span><span class="pov-keys">WASD to walk · Drag right side or use arrow keys to look</span></p>
 </section>
@@ -101,22 +104,88 @@ let sheetMarkup='',footMarkup='',report=null;
 const shelves=groupedLandmarks();
 let storeShelf=shelves[0].id,storeReview='',storeNotice='';
 let panel='',party=[],following='',speed=1,paused=false,news,gateIndex;
-let povHero='',povRestoreFocus=null;
+let povHero='',povRestoreFocus=null,cottageInside=false,cottageOpening=null,cottageTalkUntil=0,cottageErrorUntil=0;
 const obscured=()=>[world,...document.querySelectorAll('body > :is(header,aside,#alerts,#bottom,#pins)')];
 const heroPOV=createHeroPOV({surface:$('#pov-surface'),joystick:$('#pov-stick'),state:s,
-  canControl:()=>!!povHero&&!document.hidden,changed:()=>view.invalidate(),leave:exitHeroView});
+  canControl:()=>!!povHero&&!document.hidden,changed:()=>view.invalidate(),leave:()=>cottageInside?leaveCottage():exitHeroView()});
 
 const parcel=createParcelHUD({state:s,village:game.village,hero:heroPOV,view,$,
   take:id=>{const changed=startParcelFavor(s,id);if(changed)void save();return changed;},
   deliver:point=>{const changed=finishParcelFavor(s,point);if(changed)void save();return changed;}
 });
 
+const cottageAction=$('#cottage-action'),cottageCaption=cottageAction.querySelector('span'),
+  cottageButton=cottageAction.querySelector('button'),cottageDialogue=$('#cottage-dialogue');
+function updateCottageHUD(now=performance.now()){
+  const eye=heroPOV.pose;
+  let caption='',verb='';
+  if(cottageInside&&eye){
+    if(nearCottageExit(eye)){caption='Back to Hearthside';verb='Step outside';}
+    else if(now>=cottageTalkUntil&&nearCottageResident(eye)){caption='Cottage caretaker';verb='Talk to Mira';}
+  }else if(cottageDoor(s,eye,heroPOV.navigation)){
+    caption=now<cottageErrorUntil?'Could not open the cottage. Try again.':'Rowan Cottage';
+    verb=cottageOpening?'Opening…':'Open door';
+  }
+  cottageAction.hidden=!verb;
+  if(cottageCaption.textContent!==caption)cottageCaption.textContent=caption;
+  if(cottageButton.textContent!==verb)cottageButton.textContent=verb;
+  cottageButton.disabled=!!cottageOpening;
+  cottageDialogue.hidden=!cottageInside||now>=cottageTalkUntil;
+  return !!verb;
+}
+function cottageHeader(){
+  $('#pov-name').textContent=cottageInside?'Rowan Cottage':r.people[povHero].name+' · First person';
+  $('[data-act="pov-exit"]').hidden=cottageInside;
+  $('[data-act="cottage-leave"]').hidden=!cottageInside;
+}
+function leaveCottage(){
+  if(!cottageInside)return;
+  cottageInside=false;cottageTalkUntil=0;
+  view.setCottage(null);
+  view.setHeroPOV(heroPOV.leaveSpace());
+  cottageHeader();
+  $('[data-act="pov-exit"]').focus({preventScroll:true});
+  updateCottageHUD();
+}
+async function useCottage(){
+  if(!povHero)return;
+  const eye=heroPOV.pose;
+  if(cottageInside){
+    if(nearCottageExit(eye))leaveCottage();
+    else if(nearCottageResident(eye)){
+      eye.yaw=Math.atan2(cottageRoom.mira.x-eye.x,cottageRoom.mira.z-eye.z);
+      eye.pitch=-.19;
+      cottageTalkUntil=performance.now()+8000;
+      view.invalidate();updateCottageHUD();
+    }
+    return;
+  }
+  if(cottageOpening||!cottageDoor(s,eye,heroPOV.navigation))return;
+  const pending=Symbol();cottageOpening=pending;updateCottageHUD();
+  try{
+    const room=await view.prepareCottage();
+    if(cottageOpening!==pending||heroPOV.pose!==eye||!cottageDoor(s,eye,heroPOV.navigation))return;
+    const localEye=heroPOV.enterSpace(cottageRoom.spawn,cottageNavigation);
+    if(!localEye)return;
+    cottageInside=true;
+    parcel.reset();
+    view.setCottage(room);view.setHeroPOV(localEye);
+    cottageHeader();
+    $('[data-act="cottage-leave"]').focus({preventScroll:true});
+  }catch(error){
+    if(cottageOpening===pending)cottageErrorUntil=performance.now()+6000;
+    console.warn('Could not open cottage',error);
+  }finally{
+    if(cottageOpening===pending){cottageOpening=null;updateCottageHUD();}
+  }
+}
+
 function enterHeroView(id){
   if(!isHero(id)||!r.people[id]||status(s,id)||expeditionView||povHero)return;
   povRestoreFocus=document.activeElement?.dataset.act==='hero-pov'?'heroes':'people';
   if(dialog.open)dialog.close();
   povHero=id;
-  $('#pov-name').textContent=r.people[id].name+' · First person';
+  cottageHeader();
   document.body.classList.add('hero-pov-active');
   for(const el of obscured())el.inert=true;
   $('#hero-pov').hidden=false;
@@ -127,6 +196,8 @@ function enterHeroView(id){
 function exitHeroView(){
   if(!povHero)return;
   povHero='';
+  cottageOpening=null;cottageInside=false;cottageTalkUntil=0;cottageErrorUntil=0;
+  view.setCottage(null);
   heroPOV.exit();
   view.setHeroPOV(null);
   $('#hero-pov').hidden=true;
@@ -424,6 +495,8 @@ document.body.addEventListener('click',e=>{
     case 'watch':watch(id);break;
     case 'hero-pov':enterHeroView(id);break;
     case 'pov-exit':exitHeroView();break;
+    case 'cottage-use':void useCottage();break;
+    case 'cottage-leave':leaveCottage();break;
     case 'parcel-interact':if(povHero)parcel.interact();break;
     case 'visit':dialog.close();centre(...districts[id].badge,id==='watch'?16:22);break;
     case 'event':dialog.close();centre(...r.log[id].location);break;
@@ -527,7 +600,7 @@ function frame(now) {
       else heroWalk=heroPOV.tick(elapsed);
     }else input.flush();
     view.render(delta,!!povHero||input.active(),Math.min(.25,delta),heroWalk);
-    if(povHero)parcel.sync(now);
+    if(povHero){const doorPrompt=updateCottageHUD(now);if(!cottageInside)parcel.sync(now,doorPrompt);}
     const pin=$('#portal'),g=gates[r.gate?.index];
     const spot=!povHero&&g&&view.project(g.x,g.z,4);
     pin.hidden=!spot?.visible;

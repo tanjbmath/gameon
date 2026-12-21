@@ -118,7 +118,7 @@ export async function createSettlementView(container, state, village, {extension
   // Move the camera/clip/fog together so framing and atmosphere stay the same.
   scene.fog = new THREE.Fog(sky, 53+cameraHeadroom, 155+cameraHeadroom);
   const camera = new THREE.OrthographicCamera(-1,1,1,-1,0.1,200+cameraHeadroom);
-  let eye=null,heroCamera=null,heroHands=null;
+  let eye=null,heroCamera=null,heroHands=null,roomView=null,roomAsset=null;
   const renderCamera=()=>eye?heroCamera:camera;
   const target = new THREE.Vector3(0,0,0.25);
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -150,6 +150,13 @@ export async function createSettlementView(container, state, village, {extension
     scene.fog.near=pose?19:53+cameraHeadroom;
     scene.fog.far=pose?72:155+cameraHeadroom;
     projectViewport();
+  }
+  function prepareCottage(){
+    return roomAsset??=import('./cottage-scene.js').then(m=>m.makeCottageScene(assets))
+      .catch(error=>{roomAsset=null;throw error;});
+  }
+  function setCottage(room){
+    roomView=room;dirty=true;shadowDirty=true;
   }
   function resize() {
     const nextWidth = container.clientWidth, nextHeight = container.clientHeight;
@@ -2305,6 +2312,12 @@ export async function createSettlementView(container, state, village, {extension
     dt=animationDt;
     updateCamera();
     dirty = false;
+    if(eye&&roomView){
+      roomView.step(eye,animationDt,reduceMotion.matches);
+      renderer.render(roomView.scene,heroCamera);
+      heroHands?.draw(renderer,heroCamera,heroWalk,reduceMotion.matches);
+      return;
+    }
     baseTime = state.time;
     syncBuildings();
     renderTownTrees(dt);
@@ -2561,7 +2574,7 @@ export async function createSettlementView(container, state, village, {extension
     if (!dirty) return;
     if(eye){
       const {x,z,yaw,pitch}=eye;
-      const y=walkingHeight(x,z)+1.62;
+      const y=(roomView?0:walkingHeight(x,z))+1.62;
       heroCamera.position.set(x,y,z);
       const flat=Math.cos(pitch);
       heroCamera.lookAt(x+Math.sin(yaw)*flat,y+Math.sin(pitch),z+Math.cos(yaw)*flat);
@@ -2781,7 +2794,7 @@ export async function createSettlementView(container, state, village, {extension
       .sort((a,b)=>b.radius-a.radius);
   }
   return { flowerPreview:flowersView.preview, blossomCrowns, loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, blossomAudit:()=>({...blossomAudit}), citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
-    resetCamera, lookToOwlcrest, setHeroPOV, setSelection, setBuildableAreas, setPreview, touchesPreview, buildingAt, previewAnchor, reveal,
+    resetCamera, lookToOwlcrest, setHeroPOV, prepareCottage, setCottage, setSelection, setBuildableAreas, setPreview, touchesPreview, buildingAt, previewAnchor, reveal,
     playerAvatar:()=>playerWalk?.person, setVisitorAvatar, santaVisitor:()=>santaWalk?.person, santaGiftVisual,
     lostDuckling:()=>duckActor?duck:null, travellingFiddler:()=>fiddleActor?fiddler:null, fiddlerInFocus:()=>followed===fiddler,
     cancelEventCamera:(restore=true)=>{if(followed===duck||followed===fiddler)stopFollowing(restore);} };

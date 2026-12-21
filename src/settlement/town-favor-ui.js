@@ -27,7 +27,7 @@ export function createParcelHUD({state,village,hero,view,$,take,deliver}){
     pin.hidden=false;
     pin.style.transform=`translate(${Math.round(projected.x)}px,${Math.round(projected.y)}px) translate(-50%,-50%)`;
   }
-  function sync(now=performance.now()){
+  function sync(now=performance.now(),quiet=false){
     const eye=hero.pose,nav=hero.navigation;
     if(!eye||!nav)return;
     const stage=state.realm.parcelFavor?.stage;
@@ -63,7 +63,7 @@ export function createParcelHUD({state,village,hero,view,$,take,deliver}){
     mark(eye,nav,close ? null : nearby,1.72);
     present(now<hintUntil?'No clear path to the market yet.':'',
       close?`${state.realm.people[nearby.id]?.name??nearby.name}: Could you take this to the market?`:'',
-      close?'Take parcel':null);
+      close&&!quiet?'Take parcel':null);
   }
   function interact(){
     const eye=hero.pose,nav=hero.navigation;

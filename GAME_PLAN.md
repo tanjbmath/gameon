@@ -188,3 +188,7 @@ Open **Heroes**, then **First-person view** on a recruited hero who is available
 ### First-person resident favor preview
 
 One optional delivery per town. Approach an outdoor resident showing the envelope marker and take their parcel. Follow the direction indicator to Coppercross Market and hand it over outside. The Journal records the thank-you once; no timer, resource rewards, job interruptions, or progression gate. Going back to town or reloading keeps the parcel. Existing saves open without the favor field.
+
+### Rowan Cottage interior preview
+
+In a Forest-era town, walk to the original red Rowan Cottage in first person and use **Open door**. This loads one furnished room on demand. Walk around the furniture and approach Mira to talk. The inside door and **Leave cottage** both return the hero to their previous spot in the street. First-person controls and the hero's hands are unchanged. The cottage is a local prototype: room position is not saved, and other houses, co-op visits, town jobs and parcels are unchanged.
