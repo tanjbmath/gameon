@@ -184,3 +184,7 @@ Forest keeps its organic lots. From Medieval, new builds prefer positions facing
 ### Recruited hero first-person town view
 
 Open **Heroes**, then **First-person view** on a recruited hero who is available in town. Use the left-side floating joystick to walk and drag the right side to look. Desktop also supports WASD and arrow-key look. **Town view** or Escape restores the map camera. Walking respects building footprints, visible castle walls, bridges, owned plots, and town limits. If a new building closes the current spot, the camera resumes from a nearby safe point. The hero’s own sleeves and hands swing low in view while walking, settle when still, and stay steady with reduced motion enabled. The camera does not bob. No camera data is saved. The mode reuses the town renderer, runs at normal walking speed regardless of town speed, and does not add combat, change hero gear, or modify dungeon controls.
+
+### First-person resident favor preview
+
+One optional delivery per town. Approach an outdoor resident showing the envelope marker and take their parcel. Follow the direction indicator to Coppercross Market and hand it over outside. The Journal records the thank-you once; no timer, resource rewards, job interruptions, or progression gate. Going back to town or reloading keeps the parcel. Existing saves open without the favor field.

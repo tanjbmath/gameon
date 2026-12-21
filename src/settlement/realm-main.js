@@ -1,3 +1,4 @@
+import {createParcelHUD} from './town-favor-ui.js';
 import {createHeroPOV} from './hero-pov.js';
 import {groupedLandmarks} from './landmark-catalog.js';
 import {goldStore} from './definitions.js';
@@ -23,7 +24,7 @@ import {settlementStorage} from './persistence.js';
 import {buildingName} from './building-eras.js';
 import {carvedSymbol} from './carved-icons.js';
 import {resources,districts,heroes,studies,gates,resumeTown,newRealm,decodeRealm,townLife,level,share,
-  hire,research,researchLock,economy,status,stats,canPay,depart,isHero,descend,collectExpedition,retireExpedition} from './realm.js';
+  startParcelFavor,finishParcelFavor,hire,research,researchLock,economy,status,stats,canPay,depart,isHero,descend,collectExpedition,retireExpedition} from './realm.js';
 
 const art={
   pause:'<path fill="#ffe4a2" d="M5 4h5v16H5zm9 0h5v16h-5z"/>',
@@ -84,6 +85,9 @@ document.body.insertAdjacentHTML('beforeend',`
 <section id="hero-pov" aria-label="First-person hero controls" hidden>
   <div id="pov-surface" aria-hidden="true"></div>
   <div class="pov-head"><span class="plate" id="pov-name"></span><button class="plate" data-act="pov-exit">Town view</button></div>
+  <div id="parcel-guide" class="plate" hidden><span id="parcel-arrow" aria-hidden="true">↑</span><span id="parcel-guide-text" role="status"></span></div>
+  <span id="parcel-pin" aria-hidden="true" hidden>${icon('envelope')}</span>
+  <div id="parcel-action" class="plate" hidden><span id="parcel-line"></span><button type="button" data-act="parcel-interact"></button></div>
   <div id="pov-stick" aria-hidden="true"><i></i></div>
   <p class="pov-tip" aria-hidden="true"><span class="pov-touch">Joystick to walk · Drag right side to look</span><span class="pov-keys">WASD to walk · Drag right side or use arrow keys to look</span></p>
 </section>
@@ -102,6 +106,11 @@ const obscured=()=>[world,...document.querySelectorAll('body > :is(header,aside,
 const heroPOV=createHeroPOV({surface:$('#pov-surface'),joystick:$('#pov-stick'),state:s,
   canControl:()=>!!povHero&&!document.hidden,changed:()=>view.invalidate(),leave:exitHeroView});
 
+const parcel=createParcelHUD({state:s,village:game.village,hero:heroPOV,view,$,
+  take:id=>{const changed=startParcelFavor(s,id);if(changed)void save();return changed;},
+  deliver:point=>{const changed=finishParcelFavor(s,point);if(changed)void save();return changed;}
+});
+
 function enterHeroView(id){
   if(!isHero(id)||!r.people[id]||status(s,id)||expeditionView||povHero)return;
   povRestoreFocus=document.activeElement?.dataset.act==='hero-pov'?'heroes':'people';
@@ -112,6 +121,7 @@ function enterHeroView(id){
   for(const el of obscured())el.inert=true;
   $('#hero-pov').hidden=false;
   view.setHeroPOV(heroPOV.enter(id));
+  parcel.reset();
   $('[data-act="pov-exit"]').focus({preventScroll:true});
 }
 function exitHeroView(){
@@ -414,6 +424,7 @@ document.body.addEventListener('click',e=>{
     case 'watch':watch(id);break;
     case 'hero-pov':enterHeroView(id);break;
     case 'pov-exit':exitHeroView();break;
+    case 'parcel-interact':if(povHero)parcel.interact();break;
     case 'visit':dialog.close();centre(...districts[id].badge,id==='watch'?16:22);break;
     case 'event':dialog.close();centre(...r.log[id].location);break;
     case 'news':if(following){following='';view.stopFollowing(true);}else if(news.title==='Welcome back')open('journal');else centre(...news.location);break;
@@ -516,6 +527,7 @@ function frame(now) {
       else heroWalk=heroPOV.tick(elapsed);
     }else input.flush();
     view.render(delta,!!povHero||input.active(),Math.min(.25,delta),heroWalk);
+    if(povHero)parcel.sync(now);
     const pin=$('#portal'),g=gates[r.gate?.index];
     const spot=!povHero&&g&&view.project(g.x,g.z,4);
     pin.hidden=!spot?.visible;

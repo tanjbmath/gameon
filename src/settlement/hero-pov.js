@@ -92,6 +92,8 @@ export function createHeroPOV({surface,joystick,state,canControl,changed,leave})
     changed();
   }
   return {
+    get pose(){return eye;},
+    get navigation(){return nav;},
     enter(id){
       reset();
       eye=saved.get(id)??{id,x:3.8,z:-.48,yaw:1.45,pitch:-.08};
