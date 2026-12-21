@@ -155,6 +155,15 @@ export async function createSettlementView(container, state, village, {extension
     return roomAsset??=import('./cottage-scene.js').then(m=>m.makeCottageScene(assets))
       .catch(error=>{roomAsset=null;throw error;});
   }
+  const interiorAssets=new Map();
+  function prepareInterior(kind){
+    if(!interiorAssets.has(kind)){
+      interiorAssets.set(kind,import('./town-interior-scene.js')
+        .then(m=>m.makeTownInterior(kind,assets))
+        .catch(error=>{interiorAssets.delete(kind);throw error;}));
+    }
+    return interiorAssets.get(kind);
+  }
   function setCottage(room){
     roomView=room;dirty=true;shadowDirty=true;
   }
@@ -2812,7 +2821,7 @@ export async function createSettlementView(container, state, village, {extension
       .sort((a,b)=>b.radius-a.radius);
   }
   return { flowerPreview:flowersView.preview, blossomCrowns, loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, projectPOV, blossomAudit:()=>({...blossomAudit}), citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
-    resetCamera, lookToOwlcrest, setHeroPOV, prepareCottage, setCottage, setSelection, setBuildableAreas, setPreview, touchesPreview, buildingAt, previewAnchor, reveal,
+    resetCamera, lookToOwlcrest, setHeroPOV, prepareCottage, prepareInterior, setCottage, setSelection, setBuildableAreas, setPreview, touchesPreview, buildingAt, previewAnchor, reveal,
     playerAvatar:()=>playerWalk?.person, setVisitorAvatar, santaVisitor:()=>santaWalk?.person, santaGiftVisual,
     lostDuckling:()=>duckActor?duck:null, travellingFiddler:()=>fiddleActor?fiddler:null, fiddlerInFocus:()=>followed===fiddler,
     cancelEventCamera:(restore=true)=>{if(followed===duck||followed===fiddler)stopFollowing(restore);} };

@@ -5,6 +5,7 @@ import {usesTouchPOV,showRotatePrompt} from './pov-device.js';
 import {townResidentsInReach} from './town-favor.js';
 import {loadPOVControls,storePOVControls,povControlPreferences,pickPOVTarget,povRaidCue} from './pov-focus.js';
 import {lanternPickup,lanternPhase,lanternKeeper,lanternInReach,takeLantern} from './lantern-favor.js';
+import {adjacentTownRooms,interiorNavigation,nearInteriorExit,townRoomFor} from './town-interiors.js';
 import {cottageRoom,cottageNavigation,cottageDoor,nearCottageExit,nearCottageResident} from './cottage-visit.js';
 import {createParcelHUD} from './town-favor-ui.js';
 import {createHeroPOV} from './hero-pov.js';
@@ -130,7 +131,7 @@ let sheetMarkup='',footMarkup='',report=null;
 const shelves=groupedLandmarks();
 let storeShelf=shelves[0].id,storeReview='',storeNotice='';
 let panel='',party=[],following='',speed=1,paused=false,news,gateIndex;
-let povHero='',povRestoreFocus=null,cottageInside=false,cottageOpening=null,talkUntil=0,povStatus='',povLookMode='touch';
+let povHero='',povRestoreFocus=null,cottageInside=false,townInterior=null,cottageOpening=null,talkUntil=0,povStatus='',povLookMode='touch';
 const rotatePanel=$('#pov-rotate'),povRoot=$('#hero-pov'),portrait=matchMedia('(orientation: portrait)');
 const coarsePointer=matchMedia('(pointer: coarse)');
 let touchPOV=false,continuedPortrait=false;
@@ -217,11 +218,18 @@ function currentPOVTarget(){
   const targets=[];
   const add=(kind,label,point,lift,resident)=>targets.push({kind,label,point,lift,resident});
   if(cottageInside){
-    if(nearCottageExit(eye))add('exit','Open door',cottageRoom.door,1.32);
-    if(nearCottageResident(eye))add('mira','Talk to Mira',cottageRoom.mira,1.46);
+    if(townInterior){
+      if(nearInteriorExit(eye,townInterior.room))add('exit','Open door',townInterior.room.door,1.32);
+    }else{
+      if(nearCottageExit(eye))add('exit','Open door',cottageRoom.door,1.32);
+      if(nearCottageResident(eye))add('mira','Talk to Mira',cottageRoom.mira,1.46);
+    }
   }else{
     const door=cottageDoor(s,eye,nav),market=parcel.deliveryPoint();
     if(door)add('enter','Open door',door.focus,1.28);
+    for(const candidate of adjacentTownRooms(s,eye,nav)){
+      add('town-interior','Open door',candidate.focus,1.28,candidate);
+    }
     if(market)add('market','Deliver parcel',market,1.35);
     const watch=townFrontier.watchResidents();
     const phase=lanternPhase(s);
@@ -286,12 +294,12 @@ function updateLanternGuide(now){
 }
 function cottageHeader(){
   const name=r.people[povHero].name;
-  $('#pov-name').textContent=povStatus?name+' · '+povStatus:cottageInside?'Rowan Cottage':name+' · First person';
+  $('#pov-name').textContent=povStatus?name+' · '+povStatus:cottageInside?(townInterior?.room.name??'Rowan Cottage'):name+' · First person';
   $('[data-act="pov-exit"]').hidden=cottageInside&&!povStatus;
 }
 function leaveCottage(){
   if(!cottageInside)return;
-  cottageInside=false;dismissPOVDialogue();
+  cottageInside=false;townInterior=null;dismissPOVDialogue();
   view.setCottage(null);
   view.setHeroPOV(heroPOV.leaveSpace());
   cottageHeader();
@@ -303,6 +311,7 @@ function usePOVInteraction(){
   if(!target)return;
   const eye=heroPOV.pose;
   if(target.kind==='enter')void openCottage();
+  else if(target.kind==='town-interior')void openTownInterior(target.resident);
   else if(target.kind==='exit')leaveCottage();
   else if(target.kind==='mira'){
     sayInPOV('Mira',townTalk.next({id:'mira',role:'Housekeeper',sector:'residential',season:s.season}));
@@ -366,6 +375,33 @@ async function openCottage(){
   }
 }
 
+async function openTownInterior(candidate){
+  const eye=heroPOV.pose;
+  const pending=Symbol();cottageOpening=pending;updatePOVInteractions();
+  try{
+    const scene=await view.prepareInterior(candidate.site.kind);
+    if(cottageOpening!==pending||heroPOV.pose!==eye)return;
+    const valid=adjacentTownRooms(s,eye,heroPOV.navigation).find(c=>c.site.id===candidate.site.id&&c.room===candidate.room);
+    if(!valid)return;
+    const localEye=heroPOV.enterSpace(valid.room.spawn,interiorNavigation(valid.room));
+    if(!localEye)return;
+    townInterior=valid;cottageInside=true;dismissPOVDialogue();parcel.reset();
+    view.setCottage(scene);view.setHeroPOV(localEye);
+    cottageHeader();$('#pov-name').focus({preventScroll:true});
+  }catch(error){
+    if(cottageOpening===pending)sayInPOV(candidate.room.name,'The door didn’t open. Try again.');
+    console.warn('Could not open town interior',error);
+  }finally{
+    if(cottageOpening===pending){cottageOpening=null;updatePOVInteractions();}
+  }
+}
+function syncTownInterior(){
+  if(!townInterior||povStatus)return;
+  const original=townInterior.site, current=s.buildings.find(site=>site.id===original.id);
+  if(townRoomFor(current,s.jobs)!==townInterior.room||
+      current.x!==original.x||current.z!==original.z||current.angle!==original.angle)leaveCottage();
+}
+
 function syncHeroAssignment(){
   if(!povHero)return;
   if(!r.people[povHero]){exitHeroView();return;}
@@ -407,7 +443,7 @@ function exitHeroView(){
   if(!povHero)return;
   povHero='';povStatus='';returnedUntil=0;updateLookMode(povLookMode);setRotatePanel();
   if(controlsOpen)showPreferences(false);
-  cottageOpening=null;cottageInside=false;dismissPOVDialogue();povButton.hidden=true;
+  cottageOpening=null;cottageInside=false;townInterior=null;dismissPOVDialogue();povButton.hidden=true;
   targetMarker.hidden=raidCue.hidden=lanternGuide.hidden=true;
   povRoot.classList.remove('pov-lantern-active');
   view.setCottage(null);
@@ -809,7 +845,7 @@ function frame(now) {
   }else{
     let heroWalk=null;
     if(povHero){
-      syncHeroAssignment();
+      syncHeroAssignment();syncTownInterior();
       heroWalk=heroPOV.tick(elapsed);
     }else input.flush();
     if(now<lanternThanksUntil)view.invalidate();
