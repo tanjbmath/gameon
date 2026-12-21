@@ -1,3 +1,4 @@
+import {createHeroPOV} from './hero-pov.js';
 import {groupedLandmarks} from './landmark-catalog.js';
 import {goldStore} from './definitions.js';
 import {cancelLandmark,orderLandmark,storeJob,storePlacement} from './realm-store.js';
@@ -80,6 +81,12 @@ document.body.insertAdjacentHTML('beforeend',`
   </div>
 <nav class="plate" id="town-controls" aria-label="Town controls">${entries(tabs,(k,[name,glyph])=>`<button data-act="${k}">${icon(glyph)}${name}</button>`)}</nav>
 </div>
+<section id="hero-pov" aria-label="First-person hero controls" hidden>
+  <div id="pov-surface" aria-hidden="true"></div>
+  <div class="pov-head"><span class="plate" id="pov-name"></span><button class="plate" data-act="pov-exit">Town view</button></div>
+  <div id="pov-stick" aria-hidden="true"><i></i></div>
+  <p class="pov-tip" aria-hidden="true"><span class="pov-touch">Joystick to walk · Drag right side to look</span><span class="pov-keys">WASD to walk · Drag right side or use arrow keys to look</span></p>
+</section>
 <dialog aria-labelledby="caption"><div id="title"><h1 id="caption"></h1><button data-act="close" aria-label="Close">×</button></div><div id="sheet"></div><div id="foot"></div></dialog>`);
 bindTownControls($('#town-controls-toggle'),$('#town-controls'));
 $('#warning').textContent=warning;
@@ -90,6 +97,34 @@ let sheetMarkup='',footMarkup='',report=null;
 const shelves=groupedLandmarks();
 let storeShelf=shelves[0].id,storeReview='',storeNotice='';
 let panel='',party=[],following='',speed=1,paused=false,news,gateIndex;
+let povHero='',povRestoreFocus=null;
+const obscured=()=>[world,...document.querySelectorAll('body > :is(header,aside,#alerts,#bottom,#pins)')];
+const heroPOV=createHeroPOV({surface:$('#pov-surface'),joystick:$('#pov-stick'),state:s,
+  canControl:()=>!!povHero&&!document.hidden,changed:()=>view.invalidate(),leave:exitHeroView});
+
+function enterHeroView(id){
+  if(!isHero(id)||!r.people[id]||status(s,id)||expeditionView||povHero)return;
+  povRestoreFocus=document.activeElement?.dataset.act==='hero-pov'?'heroes':'people';
+  if(dialog.open)dialog.close();
+  povHero=id;
+  $('#pov-name').textContent=r.people[id].name+' · First person';
+  document.body.classList.add('hero-pov-active');
+  for(const el of obscured())el.inert=true;
+  $('#hero-pov').hidden=false;
+  view.setHeroPOV(heroPOV.enter(id));
+  $('[data-act="pov-exit"]').focus({preventScroll:true});
+}
+function exitHeroView(){
+  if(!povHero)return;
+  povHero='';
+  heroPOV.exit();
+  view.setHeroPOV(null);
+  $('#hero-pov').hidden=true;
+  document.body.classList.remove('hero-pov-active');
+  for(const el of obscured())el.inert=false;
+  if(povRestoreFocus)$('[data-act="'+povRestoreFocus+'"]')?.focus({preventScroll:true});
+  povRestoreFocus=null;
+}
 let expeditionView, openingExpedition=false,finishingExpedition=false,townElements=[];
 function leaveExpedition(){
   expeditionView?.destroy();
@@ -110,6 +145,7 @@ async function finishExpedition(collect){
   }finally{finishingExpedition=false;}
 }
 async function openExpedition(){
+  if(povHero)exitHeroView();
   if(!r.trip?.dungeon||expeditionView||openingExpedition)return;
   openingExpedition=true;
   try {
@@ -134,6 +170,7 @@ function centre(x,z,span=18) {
   view.lookAt(x,z,span);
 }
 function watch(id) {
+  if(isHero(id)){enterHeroView(id);return;}
   dialog.close();
   const p=game.village.people.find(v=>v.id===id);
   if(!p||r.people[id]?.sector==='watch'||status(s,id)) {
@@ -235,7 +272,7 @@ function cards(isHero) {
       return `<article><h2>${icon(isHero?'crown':'guide')}${item.name}</h2>
       <small>${isHero?item.role+' · Lv '+(done?.level??1)+' · Power '+statsNow.power+' · Guard '+statsNow.guard:(item.era?raidStyles[item.era].title+' · ':'')+item.duration+'s research'}</small>
       <p>${item.perk}</p><div class="buy">${goods(item.cost,!done&&!active)}
-      <button class="primary" data-act="${isHero?'hire':'study'}" data-id="${id}" ${disabled?'disabled':''}>${label}</button></div>${done&&isHero?heroGearMarkup(id,done,!!status(s,id)):''}</article>`;
+      <button class="primary" data-act="${isHero?'hire':'study'}" data-id="${id}" ${disabled?'disabled':''}>${label}</button></div>${done&&isHero?`<button class="hero-pov-button" data-act="hero-pov" data-id="${id}" aria-label="First-person view as ${item.name}" ${status(s,id)?'disabled':''}>${icon('compass')}${status(s,id)||'First-person view'}</button>`+heroGearMarkup(id,done,!!status(s,id)):''}</article>`;
     });
 }
 function people(select) {
@@ -245,9 +282,9 @@ function people(select) {
       const worker=game.village.people.find(w=>w.id===id);
       const rank=specialty(p);
       const note=worker&&!select&&!busy?game.village.details(worker).activity:'';
-      return `<button class="person" data-id="${esc(id)}" data-act="${select?'pick':'watch'}" ${select?'aria-pressed="'+selected+'"':''} ${select&&busy?'disabled':''}>
+      return `<button class="person" data-id="${esc(id)}" data-act="${select?'pick':'watch'}" ${select?'aria-pressed="'+selected+'"':''} ${(select||isHero(id))&&busy?'disabled':''}>
       ${icon(heroes[id]?'crown':districts[p.sector].icon)}<span>${esc(p.name)} · Lv ${p.level}<small>${rank.title?rank.title+' ':''}${esc(p.role)} · ${districts[p.sector].name}${rank.gain?' · +'+rank.gain*100+'%':''}</small>${note?'<small class="doing">'+esc(note)+'</small>':''}</span>
-      <b>${busy||(select?selected?'Ready':'+':'Watch ›')}</b></button>`;
+      <b>${busy||(select?selected?'Ready':'+':isHero(id)?'First person ›':'Watch ›')}</b></button>`;
     });
 }
 function journal() {
@@ -375,6 +412,8 @@ document.body.addEventListener('click',e=>{
       break;
     }
     case 'watch':watch(id);break;
+    case 'hero-pov':enterHeroView(id);break;
+    case 'pov-exit':exitHeroView();break;
     case 'visit':dialog.close();centre(...districts[id].badge,id==='watch'?16:22);break;
     case 'event':dialog.close();centre(...r.log[id].location);break;
     case 'news':if(following){following='';view.stopFollowing(true);}else if(news.title==='Welcome back')open('journal');else centre(...news.location);break;
@@ -448,13 +487,15 @@ function hud() {
   $('#news').innerHTML=p?`<strong>${esc(p.name)} · Lv ${p.level}</strong><span>${esc(activity||p.role)}</span> ×`:
     `${icon('leaf')}<span><strong>${esc(news.title)}</strong> ${esc(news.text)}</span> ›`;
   if(following&&status(s,following)){following='';view.stopFollowing(true);}
+  if(povHero&&status(s,povHero))exitHeroView();
   if(panel==='party'&&dialog.open) party=party.filter(id=>r.people[id]&&!status(s,id));
   renderPanel();
 }
 let last=performance.now(),nextSave=last,nextHud=0;
 function frame(now) {
   const overlay=expeditionView,run=r.trip?.dungeon;
-  const raw=document.hidden||(overlay?overlay.paused:paused)?0:Math.min(1,Math.max(0,(now-last)/1000));
+  const elapsed=document.hidden?0:Math.min(1,Math.max(0,(now-last)/1000));
+  const raw=(overlay?overlay.paused:paused)?0:elapsed;
   const multiplier=overlay?1:speed,delta=raw*multiplier;
   last=now;
   for(let left=delta;left>0;left-=.2) {
@@ -469,10 +510,13 @@ function frame(now) {
     }
     overlay.render(run,Math.min(.08,raw));
   }else{
-    input.flush();
-    view.render(delta,input.active(),Math.min(.25,delta));
+    if(povHero){
+      if(status(s,povHero))exitHeroView();
+      else heroPOV.tick(elapsed);
+    }else input.flush();
+    view.render(delta,!!povHero||input.active(),Math.min(.25,delta));
     const pin=$('#portal'),g=gates[r.gate?.index];
-    const spot=g&&view.project(g.x,g.z,4);
+    const spot=!povHero&&g&&view.project(g.x,g.z,4);
     pin.hidden=!spot?.visible;
     if(spot)pin.style.transform=`translate(${spot.x}px,${spot.y}px) translate(-50%,-100%)`;
   }

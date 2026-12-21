@@ -194,3 +194,19 @@ body.expedition-active>:is(header,aside,#alerts,#bottom,#pins,#warning){visibili
 .store-order button{min-height:44px;text-decoration:underline}
 @media(max-width:760px){#gold-store{width:44px;height:44px}.top-actions{gap:5px}}
 @media(max-height:550px){#gold-store{width:44px;height:42px}.top-actions{grid-column:3}}
+
+.hero-pov-button{margin:10px 0;min-height:44px;width:100%;border-radius:12px;border:1px solid #be9a5d;background:#f3d99e;color:#553f29}
+body.hero-pov-active>:is(header,aside,#alerts,#bottom,#pins){visibility:hidden}
+#hero-pov,#pov-surface{position:fixed;inset:0;touch-action:none}
+#hero-pov{z-index:3;pointer-events:none;color:var(--cream)}
+#pov-surface{pointer-events:auto;cursor:grab}
+#pov-surface:active{cursor:grabbing}
+.pov-head{position:absolute;top:max(11px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));display:flex;align-items:center;justify-content:space-between;gap:8px}
+.pov-head .plate{display:flex;align-items:center;min-height:44px;padding:4px 12px;font:var(--round)}
+.pov-head button{background:linear-gradient(#ffe3a0,#c79450);color:#533619}
+#pov-stick{position:absolute;left:max(22px,env(safe-area-inset-left));bottom:max(26px,env(safe-area-inset-bottom));width:88px;height:88px;border-radius:50%;display:grid;place-items:center;border:2px solid #fff0c9b3;background:#183b376e;box-shadow:inset 0 0 0 7px #102e2a20;pointer-events:none}
+#pov-stick i{width:33px;height:33px;border:2px solid #fff3d1a0;border-radius:50%;background:#f1d899c9;box-shadow:0 2px 4px #18322f80;display:block}
+.pov-tip{position:absolute;right:max(14px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));max-width:calc(100vw - 137px);padding:5px 9px;border-radius:10px;background:#132f2aee;color:#fff4d6;font-size:12px;text-align:right}
+.pov-touch{display:none}
+@media(pointer:coarse){.pov-touch{display:inline}.pov-keys{display:none}}
+@media(max-height:440px){#pov-stick{width:74px;height:74px;bottom:max(13px,env(safe-area-inset-bottom))}}
