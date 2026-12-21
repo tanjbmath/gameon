@@ -1,5 +1,10 @@
 # Lumvee: Epochs — Development Rules
 
+## Resident campaign (latest direction)
+
+JB's resident play direction supersedes the older management sections below for standalone GameOn. Create one resident, walk in first person only as that character, or observe from above. No town treasury, resources, player budgets, purchased heroes or landmark store. Keep legacy balances inert and preserve existing saves, Classic and dormant dungeons. District leads offer optional short jobs with personal wages saved for future perks. Heroes join on their own; landmarks require high town-development milestones.
+
+
 Repository: `tanjbmath/gameon`
 
 Develop the standalone game here. Read [the owner notes](PLAYSTORE_ROADMAP.md) and [phase plan](GAME_PLAN.md) before changing progression. The approved direction is quiz-free play. Treat proposed mechanics, prices and launch decisions as experiments. The default town uses realm-main.js. The imported educational flow is isolated at /?classic and on existing profile links. Older sections about manual commissions, placement, lessons, chieftains and Design mode apply only to that imported flow. Keep the source repository, deployments, credentials and player data isolated. Use a fresh guest profile or local emulators for testing.

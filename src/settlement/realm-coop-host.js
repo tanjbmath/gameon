@@ -1,3 +1,4 @@
+import {residentLookDefaults} from './resident-profile.js';
 import {nickname,readVisitName,saveVisitName} from './realm-coop-name.js';
 import {resolveSharedRoom} from './realm-coop-rooms.js';
 import {heroGround,heroLayoutKey} from './hero-pov.js';
@@ -7,7 +8,8 @@ import {acceptedGuestPose,guestDoorTransition,guestHero,playerPose,readWalkPose,
 export function mountRealmCoopHost({button,dialog,statusNote,marker,view,state,village,hostEye,hostHero,isRunning}){
   const el=id=>dialog.querySelector('#'+id);
   let remote=null,guest=null,nav=null,lastGuest=0,lastCorrect=0,lastHost='',lastHostSent=0;
-  let hostName=readVisitName(),guestName='';
+  let hostName=readVisitName(),guestName='',guestLook=residentLookDefaults;
+  const guestAvatar=pose=>({...pose,hero:guest,...(guest==='resident'?{look:guestLook}:{})});
   el('coop-host-name').value=hostName;
   let street=null,lastDoor=-Infinity,guestRoom=null;
   let layout='',lastNavCheck=0,message='';
@@ -23,7 +25,7 @@ export function mountRealmCoopHost({button,dialog,statusNote,marker,view,state,v
     const texts={idle:message||'Invite one friend to walk around your town.',connecting:'Opening a private room…',
       'connecting-guest':'Connecting a guest…',handshake:'Connecting a guest…',declining:'Declining the request…',
       hosting:message||'Share this code with a friend.',approval:guestName?guestName+' wants to visit.':'A friend wants to visit.',
-      connected:(guestName||'Your guest')+' is visiting. Open Heroes to walk together.'};
+      connected:(guestName||'Your guest')+' is visiting. Choose Walk in first person to join them.'};
     el('coop-state').textContent=texts[stage]??'';
     el('coop-code').textContent=stage==='hosting'||stage==='approval'||stage==='connected'?code:'';
     el('coop-code').hidden=!el('coop-code').textContent;
@@ -41,7 +43,7 @@ export function mountRealmCoopHost({button,dialog,statusNote,marker,view,state,v
   }
   const session=createRealmCoop({
     status:refresh,
-    requested(name){guestName=name;marker.textContent=guestName||'Guest';},
+    requested(name,look){guestName=name;guestLook=look??residentLookDefaults;marker.textContent=guestName||'Guest';},
     ended(role,reason){
       guestName='';marker.textContent='Guest';
       remote=guest=street=guestRoom=null;view.setCoopAvatar(null);marker.hidden=true;message=reason||'';refresh();
@@ -51,7 +53,7 @@ export function mountRealmCoopHost({button,dialog,statusNote,marker,view,state,v
       guest=guestHero(hostHero());
       remote=spawnWalkGuest(path);lastGuest=performance.now();lastCorrect=0;lastDoor=-Infinity;
       lastHost='';lastHostSent=0;
-      view.setCoopAvatar({...remote,hero:guest});
+      view.setCoopAvatar(guestAvatar(remote));
       return {guest,spawn:remote,...(hostName?{name:hostName}:{})};
     },
     scene:()=>sharedTownFrame(state,village,isRunning()),
@@ -61,17 +63,17 @@ export function mountRealmCoopHost({button,dialog,statusNote,marker,view,state,v
         const site=resolveSharedRoom(state,remote.space)?.site;
         if(!site||!guestRoom||site.x!==guestRoom.x||site.z!==guestRoom.z||site.angle!==guestRoom.angle){
           ({pose:remote,street}=returnGuestToStreet(street,path));guestRoom=null;lastGuest=now;
-          view.setCoopAvatar({...remote,hero:guest});session.adjust({pose:remote});
+          view.setCoopAvatar(guestAvatar(remote));session.adjust({pose:remote});
         }
       }
       if(remote&&!remote.space&&!path.clear(remote)){
         const old=remote;
         remote={...old,...path.project(old),moving:false};
-        view.setCoopAvatar({...remote,hero:guest});session.adjust({pose:remote});
+        view.setCoopAvatar(guestAvatar(remote));session.adjust({pose:remote});
       }
       const pose=hostEye();
       const clean=playerPose(pose,pose?.moving,pose?.space);
-      const data=clean?{...clean,hero:pose.id}:null;
+      const data=clean?{...clean,hero:pose.id,...(pose.look?{look:pose.look}:{})}:null;
       const json=JSON.stringify(data);
       if((json!==lastHost||now-lastHostSent>1700)&&session.pose({avatar:data})){lastHost=json;lastHostSent=now;}
     },
@@ -83,7 +85,7 @@ export function mountRealmCoopHost({button,dialog,statusNote,marker,view,state,v
         if(now-lastCorrect>400){lastCorrect=now;session.adjust({pose:remote});}
         return;
       }
-      remote=next;lastGuest=now;view.setCoopAvatar({...remote,hero:guest});
+      remote=next;lastGuest=now;view.setCoopAvatar(guestAvatar(remote));
     },
     door(payload,now){
       if(!guest||!remote||!Number.isSafeInteger(payload.request)||payload.request<1)return;
@@ -92,7 +94,7 @@ export function mountRealmCoopHost({button,dialog,statusNote,marker,view,state,v
       if(next){
         ({pose:remote,street}=next);lastGuest=now;
         guestRoom=remote.space?{...resolveSharedRoom(state,remote.space)?.site}:null;
-        view.setCoopAvatar({...remote,hero:guest});
+        view.setCoopAvatar(guestAvatar(remote));
       }
       session.adjust({pose:remote,request:payload.request,opened:!!next});
     },

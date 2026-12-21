@@ -1,3 +1,5 @@
+import {makeAvatarVisual} from './avatar-visual.js';
+import {residentLookDefaults} from './resident-profile.js';
 import * as THREE from 'three';
 import {assetObject} from '../view/models.js';
 
@@ -5,13 +7,26 @@ const models={vale:'hero',rune:'keeper',orla:'guardian'};
 // A single presentation-only remote character, not part of the citizen
 // roster, homes, collisions, workloads, raids or save state.
 export function createCoopAvatar(scene,assets,ground,reduced){
-  let root=null,model=null,target=null,mixer=null,working='',tracks={},last=0,lastInMotion=0,animationUntil=0;
+  let root=null,model=null,target=null,mixer=null,resident=null,working='',tracks={},last=0,lastInMotion=0,animationUntil=0;
   function clear(){
-    if(root){mixer.stopAllAction();mixer.uncacheRoot(root);root.removeFromParent();}
+    if(resident){resident.dispose();resident=null;}
+    else if(root){mixer.stopAllAction();mixer.uncacheRoot(root);root.removeFromParent();}
     root=model=target=mixer=null;tracks={};working='';lastInMotion=0;animationUntil=0;
   }
   function set(pose){
     if(!pose){if(root)clear();return;}
+    if(pose.hero==='resident'){
+      const looks=pose.look??residentLookDefaults,name='resident:'+JSON.stringify(looks);
+      if(name!==model){
+        clear();model=name;
+        const p={id:'guest-resident',x:pose.x,z:pose.z,facing:pose.yaw,moving:false};
+        resident=makeAvatarVisual(scene,assets,p,looks);root=resident.group;
+        root.position.set(p.x,ground(p.x,p.z),p.z);last=performance.now();
+      }
+      target={...pose};
+      if(target.moving)lastInMotion=performance.now();
+      return;
+    }
     const name=models[pose.hero];
     if(!name)return;
     if(name!==model){
@@ -48,6 +63,11 @@ export function createCoopAvatar(scene,assets,ground,reduced){
     const turn=target.yaw-root.rotation.y;
     root.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*a;
     const motion=!reduced.matches&&(distance>.045||target.moving&&now-lastInMotion<250)?'walk':'idle';
+    if(resident){
+      Object.assign(resident.person,{x:root.position.x,z:root.position.z,facing:target.yaw,moving:motion==='walk'});
+      resident.draw(dt,true);root.position.y=ground(root.position.x,root.position.z);
+      return {x:root.position.x,z:root.position.z};
+    }
     if(motion!==working){
       const previous=tracks[working],next=tracks[motion];
       if(previous&&next&&!reduced.matches){

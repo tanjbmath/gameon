@@ -1,5 +1,12 @@
 # GameOn · An autonomous Alderbrook
 
+## Resident campaign prototype · 2026-12-21 MYT
+
+The player controls one customizable townsperson. First-person walking and the overhead town view are both available. The town uses crew capacity, time and era readiness rather than treasury stock or player allocation. Heroes join at active-time milestones; Owlcrest starts eligible studies on its own. Landmark construction begins no sooner than 16 active hours in Medieval or later with 36 combined civilian district levels. Further landmarks require successive four-hour and four-level thresholds, with more slots opening across eras. If there is no safe site, preserve existing structures.
+
+One optional job at a time starts by speaking to a district lead. Timberworks offers tree chopping and mining; other districts offer doorstep sweeping, harvesting, hanging bunting, sorting books, stocking the market, watering saplings, preparing care supplies and bridge patrol. Job progress and personal wages survive reload. No spending yet; these wages never fund the town. Preserve the town, doors, co-op and Classic. The older economy descriptions below are historical.
+
+
 > **Current scope (2026-12-21 MYT):** The campaign pauses dungeon expeditions and dungeon equipment. Keep existing run checkpoints, earned gear, and art/code intact. Prioritize the living town, heroes and Westwatch defense, and first-person town exploration. Expedition sections below document the retained feature, not active gameplay.
 
 

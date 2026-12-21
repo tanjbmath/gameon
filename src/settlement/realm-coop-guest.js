@@ -1,3 +1,4 @@
+import {readResidentAppearance} from './resident-profile.js';
 import './realm.css';
 import './realm-coop.css';
 import {nickname,readVisitName,saveVisitName} from './realm-coop-name.js';
@@ -68,6 +69,7 @@ const el=id=>document.getElementById(id),shell=el('coop-guest-intro'),hud=el('he
 const query=new URLSearchParams(location.search);
 const nameField=el('coop-guest-name');
 let ownName=readVisitName(),hostName='';
+const ownLook=readResidentAppearance();
 nameField.value=ownName;
 const room=el('coop-room'),path=new URL('.',location.href);
 room.value=normalizeCode(query.get('room'))??'';
@@ -224,7 +226,7 @@ function render(now){
   requestAnimationFrame(render);
 }
 const session=createRealmCoop({
-  guestName:()=>ownName,
+  guestName:()=>ownName,guestLook:()=>ownLook,
   status({stage}){
     el('guest-join').hidden=stage!=='idle';
     el('guest-cancel').hidden=!['connecting','waiting'].includes(stage);
@@ -319,7 +321,7 @@ el('guest-start').onclick=e=>{
   active=true;shell.hidden=true;hud.hidden=false;
   el('guest-location').textContent=(ownName||'Guest')+' · First person';
   const pose=controller.enter(avatar,{touch});
-  Object.assign(pose,{x:spawn.x,z:spawn.z,yaw:spawn.yaw,pitch:-.08});
+  Object.assign(pose,{x:spawn.x,z:spawn.z,yaw:spawn.yaw,pitch:-.08,look:ownLook});
   view.setHeroPOV(pose);syncRotate();
   if(!touch)controller.captureMouse();
 };

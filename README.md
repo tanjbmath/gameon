@@ -1,5 +1,10 @@
 # GameOn · Alderbrook
 
+## Resident mode preview
+
+Customize a townsperson, walk in first person, or switch to the overhead town view. Talk to a district lead to earn personal wages from short jobs. The town, heroes and landmark projects progress on their own. There are no town-management purchases or budget sliders. Classic is unchanged.
+
+
 Open `/` for a single-player 3D town that grows on its own. Start with the [development commands](#develop), [game and monetization plan](GAME_PLAN.md) or [owner notes](PLAYSTORE_ROADMAP.md). The main town is playable in a browser. Android packaging and real-money purchases remain planned.
 
 ## Play the autonomous town

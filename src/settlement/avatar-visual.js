@@ -61,7 +61,7 @@ function ribbon(group,outfit){
 
 // The KayKit materials use a colored atlas. Multiplying by a tint would leave
 // the green rogue hoods green; remap the cloth's hue while retaining its shading.
-function wardrobeDye(original,color) {
+export function wardrobeDye(original,color) {
   const material=original.clone();
   const dye=new THREE.Color(color);
   material.onBeforeCompile=shader=>{

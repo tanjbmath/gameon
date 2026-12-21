@@ -14,14 +14,14 @@ import {battleEra,raidStyles,restoreWave,wave,waveName} from './raid-catalog.js'
 import {forestProgress,districtEnteredEra,modernDiscoveryProgress,spaceLandmarkProgress} from './progression.js';
 import {isHeritage,preserveOrReplace} from './heritage.js';
 import {buildingName} from './building-eras.js';
-import {sectors, buildingFinishes} from './definitions.js';
+import {sectors, buildingFinishes,goldStore} from './definitions.js';
 import {createCitizens} from './citizens.js';
 import {recruitSite, recruitSpecs} from './recruits.js';
 import {newSettlement, decodeSettlement, stepSettlement, discoverySite, developmentOptions, nextConversion, storageBlockReason} from './simulation.js';
 import {clearTownTreesAt} from './town-trees.js';
 import {placementProblem} from './layout.js';
 
-import {resources,goods,receive,share,fundingMaturity} from './budget.js';
+import {resources,goods,receive,share,fundingMaturity,districtWeight,isResidentTown} from './budget.js';
 export {resources,share} from './budget.js';
 export const districts = {...sectors, watch:{name:'Westwatch',short:'Soldiers',icon:'shield',badge:[-39,0]}};
 const keys = Object.keys(districts);
@@ -232,7 +232,7 @@ function pay(stock,cost) {
 export const isHero=id=>Object.hasOwn(heroes,id);
 const hasRecruitedHero=r=>Object.keys(heroes).some(id=>Object.hasOwn(r.people,id));
 export function hire(s,id) {
-  if (!Object.hasOwn(heroes,id) || s.realm.people[id] || !pay(s,heroes[id].cost)) return false;
+  if (!Object.hasOwn(heroes,id) || s.realm.people[id] || (!isResidentTown(s)&&!pay(s,heroes[id].cost))) return false;
   const h=heroes[id],first=!hasRecruitedHero(s.realm);
   s.realm.people[id]=resident(h.name,h.role,'watch');
   ensureHeroGear(s.realm.people[id]);
@@ -248,7 +248,7 @@ export function researchLock(s,id) {
 }
 export function research(s,id) {
   const r=s.realm;
-  if (!Object.hasOwn(studies,id)||r.study||r.known.includes(id)||researchLock(s,id)||!pay(s,studies[id].cost)) return false;
+  if (!Object.hasOwn(studies,id)||r.study||r.known.includes(id)||researchLock(s,id)||(!isResidentTown(s)&&!pay(s,studies[id].cost))) return false;
   r.study={id,left:studies[id].duration};
   record(s,'Owlcrest','Owlcrest is learning about '+studies[id].name+'.',sectors.education.badge);
   return true;
@@ -381,7 +381,7 @@ function outcome(s,rng) {
     }
   }
   a.resolved=true;
-  const loss=held?0:Math.min(14,Math.floor(s.gold));
+  const loss=held||isResidentTown(s)?0:Math.min(14,Math.floor(s.gold));
   s.gold-=loss;
   record(s,held?'Westwatch held':'The bridge fell',
     waveName(a)+'. '+(lost.length?'We lost '+lost.join(', ')+'. ':'Everyone made it home. ')+(hurt.length?'Hurt and resting: '+hurt.join(', ')+'.':'No one was hurt.')+(loss?' Lost '+loss+' gold.':''),[-39,0]);
@@ -447,7 +447,7 @@ function income(s,idleSeconds=0) {
   for(const [rank,people] of promotions){
     const [first]=people;
     const who=people.length===1?first.name:first.name+' and '+(people.length-1)+' more';
-    record(s,'Career milestone',who+' reached '+rank.title+' rank. Their district makes '+rank.gain*100+'% more.',districts[first.sector].badge);
+    record(s,'Career milestone',who+' reached '+rank.title+' rank.'+(isResidentTown(s)?'':' Their district makes '+rank.gain*100+'% more.'),districts[first.sector].badge);
   }
   if(!idleSeconds)return receive(s,'work',production);
   const payouts=idleSeconds*idleRate/pace.workPayout;
@@ -456,7 +456,7 @@ function income(s,idleSeconds=0) {
 }
 export function resumeTown(s,now=Date.now()){
   const seconds=checkpoint(s.realm.clock,now,true);
-  if(!seconds)return null;
+  if(!seconds||isResidentTown(s))return null;
   const receipt=income(s,seconds);
   if(seconds>=60)record(s,'Welcome back',Math.floor(seconds/60)+' min away. The town kept working at 15%: '+
     resources.map(k=>Math.floor(receipt.gross[k])+' '+k).join(', ')+'. That includes the districts’ share.',[0,0]);
@@ -514,6 +514,18 @@ export function planSite(s,id,rng=Math.random,people=[]) {
   }
   return null;
 }
+
+export function residentLandmarkCandidate(s){
+    const r=s.realm;
+    const era=['forest','medieval','industrial','modern','space'].indexOf(battleEra(s));
+    if(era<1||r.clock.active<16*3600)return null;
+    const total=Object.keys(sectors).reduce((n,k)=>n+level(s,k),0);
+    const all=Object.keys(goldStore).sort((a,b)=>goldStore[a].price-goldStore[b].price||a.localeCompare(b));
+    const phase=Math.min(Math.floor((r.clock.active-16*3600)/(4*3600)),Math.floor((total-36)/4),(era-1)*4+3);
+    if(phase<0)return null;
+    return all.slice(0,phase+1).find(kind=>!s.buildings.some(p=>p.kind===kind)&&!s.jobs.some(j=>j.pose.kind===kind)&&
+      !s.storedBuildings?.some(p=>p.kind===kind)&&!s.unplacedLandmarks?.includes(kind))??null;
+  }
 
 export function townLife(s,rng=Math.random) {
   const village=createCitizens(s,rng),r=s.realm;
@@ -588,7 +600,7 @@ export function townLife(s,rng=Math.random) {
     }
     if(needs.people>=needs.capacity)return;
     const openings=Object.entries(sites).filter(([k,site])=>site&&!filled.has(site.id)&&share(s,k)>=.10).map(([k])=>k);
-    const id=choose(openings,k=>r.budgets[k].weight,rng);
+    const id=choose(openings,k=>districtWeight(s,k),rng);
     if(!id)return;
     s.recruits[id]=sites[id].id;
     village.rebuild();
@@ -617,12 +629,13 @@ export function townLife(s,rng=Math.random) {
   function crewSlots(){
     return Math.min(2,village.people.filter(p=>p.role==='builder'&&!p.away).length);
   }
-  function commission(){
-    if(!r.landmarkOrder||s.jobs.length>=crewSlots())return false;
-    const {kind}=r.landmarkOrder;
+  let milestoneCheck=0;
+  function commission(autoKind=null){
+    if((!r.landmarkOrder&&!autoKind)||s.jobs.length>=crewSlots())return false;
+    const kind=autoKind??r.landmarkOrder.kind;
     const site=planLandmark(s,kind,village.people);
     if(!site){
-      if(!s.jobs.length){
+      if(!s.jobs.length&&!isResidentTown(s)){
         cancelLandmark(s);
         record(s,'Landmark refunded','There’s no safe spot for '+buildingName({kind})+'. Gold returned.',[0,0]);
       }
@@ -630,7 +643,7 @@ export function townLife(s,rng=Math.random) {
     }
     const {pose,demolish}=site;
     if(demolish)s.buildings.splice(s.buildings.indexOf(demolish),1);
-    delete r.landmarkOrder;
+    if(!autoKind)delete r.landmarkOrder;
     clearTownTreesAt(s,pose);
     s.jobs.push({id:'project-'+s.nextId++,pose,commission:true,upgrade:false,elapsed:0,duration:155,
       cozyRate:true,...(demolish?{previous:demolish}:{})});
@@ -639,7 +652,7 @@ export function townLife(s,rng=Math.random) {
     record(s,'Landmark works',buildingName(pose)+(demolish?' replaces '+buildingName(demolish)+'.':' is being built.'),[pose.x,pose.z]);
     return true;
   }
-  const fundedForBuild=id=>r.budgets[id].weight>0&&canPay(r.budgets[id].stock,projectCost(s,id));
+  const fundedForBuild=id=>districtWeight(s,id)>0&&(isResidentTown(s)||canPay(r.budgets[id].stock,projectCost(s,id)));
   const districtFree=id=>!s.jobs.some(j=>j.pose.sector===id);
   function firstEraRebuilds(){
     return keys.filter(id=>{
@@ -657,7 +670,7 @@ export function townLife(s,rng=Math.random) {
     for(const k of ready){
       const change=k!=='watch'&&nextConversion(s,k);
       const due=change&&chapterTimeMet(s,change[1]);
-      weights[k]=r.budgets[k].weight*(due?(districtEnteredEra(s,k,change[1])?2:5):1);
+      weights[k]=districtWeight(s,k)*(due?(districtEnteredEra(s,k,change[1])?2:5):1);
     }
     let id,site;
     while(ready.length){
@@ -672,14 +685,14 @@ export function townLife(s,rng=Math.random) {
     const duration=(pace.constructionBase+Math.min(64,level(s,id)*pace.constructionPerLevel))*(r.known.includes('joinery') ? .75 : 1);
     if(id==='watch') {
       r.buildQuietUntil=s.time+pace.buildQuiet;
-      pay(r.budgets[id].stock,projectCost(s,id));
+      if(!isResidentTown(s))pay(r.budgets[id].stock,projectCost(s,id));
       r.training={left:duration,duration,cozyRate:true};
       record(s,'Westwatch','The crew started building up Westwatch for rank '+(r.watch+1)+'.',districts.watch.badge);
       return;
     }
     const {pose,upgrade,demolish,heritage}=site;
     r.buildQuietUntil=s.time+pace.buildQuiet;
-    pay(r.budgets[id].stock,projectCost(s,id));
+    if(!isResidentTown(s))pay(r.budgets[id].stock,projectCost(s,id));
     if(demolish){
       s.buildings.splice(s.buildings.indexOf(demolish),1);
       if(heritage){
@@ -759,7 +772,13 @@ export function townLife(s,rng=Math.random) {
       income(s);
     }
     const reviewDue=s.time>=r.nextBuild;
-    const orderDue=r.landmarkOrder&&s.time>=Math.max(nextCommission,r.buildQuietUntil);
+    const resident=isResidentTown(s);
+    let milestone=null;
+    if(resident&&s.time>=milestoneCheck){
+      milestoneCheck=s.time+45;
+      if(!r.landmarkOrder)milestone=residentLandmarkCandidate(s);
+    }
+    const orderDue=(r.landmarkOrder||milestone)&&s.time>=Math.max(nextCommission,r.buildQuietUntil);
     // A paid decoration cannot keep bumping a first era rebuild. Reserve
     // the last crew slot until the ordinary build review; don't take over
     // a job that a builder has already started.
@@ -767,7 +786,7 @@ export function townLife(s,rng=Math.random) {
     const priority=lastCrew?firstEraRebuilds():[];
     if(orderDue){
       nextCommission=s.time+2;
-      if(!priority.length)commission();
+      if(!priority.length)commission(milestone);
     }
     if(reviewDue) {
       const review=Math.min(210,Math.max(0,(r.clock.active-900)/20));
