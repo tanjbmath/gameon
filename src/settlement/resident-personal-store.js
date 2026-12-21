@@ -63,13 +63,14 @@ export function mountResidentPersonalUI({store,player,state,preview,changed,cust
     const home=personalLand(state);
     const gear=category==='equipment';
     const entries=gear?Object.entries(residentGearCatalog).map(([id,price])=>[id,{...avatarGoods[id],price}]):
-      Object.entries(homeCatalog).filter(([,item])=>item.side===category);
+      Object.entries(homeCatalog).filter(([,item])=>category==='zodiac'?item.flower:item.side===category&&!item.flower);
     if(!gear&&!home)catalog.append(element('p','Your cottage needs an available plot before you can buy decorations.'));
     for(const [id,item] of entries){
       const row=element('article'),name=element('strong',item.name);
       const owned=(gear?avatar.owned:home?.owned??[]).includes(id);
       const price=element('small',owned?'Owned':item.price+' gold'),action=element('button','Buy');
       if(item.effect)name.title=item.effect;
+      if(item.flower){const label=element('small',item.sign+' · '+item.collection);name.append(document.createElement('br'),label);}
       action.dataset.storeGood=id;
       action.setAttribute('aria-label','Buy '+item.name);action.disabled=owned||(!gear&&!home)||purse<item.price;
       action.onclick=()=>{
@@ -86,7 +87,7 @@ export function mountResidentPersonalUI({store,player,state,preview,changed,cust
     if(restoreKey)tabs.forEach(tab=>{if(tab.dataset.storeSection===category)tab.focus({preventScroll:true});});
   }
   function openStore(section='equipment'){
-    category=['equipment','garden','interior'].includes(section)?section:'equipment';
+    category=['equipment','garden','interior','zodiac'].includes(section)?section:'equipment';
     notice.textContent='';drawStore();if(!store.open)store.showModal();
   }
   for(const tab of tabs)tab.onclick=()=>openStore(tab.dataset.storeSection);

@@ -2429,7 +2429,7 @@ export async function createSettlementView(container, state, village, {extension
     const chopAge=(workNow-lastChop)/1000;
     tree.rotation.z=!reduceMotion.matches&&chopAge<.65?.052*Math.sin(chopAge*28)*Math.exp(-4*chopAge):0;
     baseTime = state.time;
-    homeDraw??=createResidentHomeArt(scene,state,assets,walkingHeight);homeDraw.sync();
+    homeDraw??=createResidentHomeArt(scene,state,assets,walkingHeight,flowersView.model,()=>{dirty=true;shadowDirty=true;});homeDraw.sync();
     syncBuildings();
     renderTownTrees(dt);
     flowersView.sync(dt,reduceMotion.matches);

@@ -1,8 +1,15 @@
+import {zodiacCatalogue} from './flower-catalog.js';
 import {footprint,footprintsOverlap,makeNavigation,roadDistance,entrance} from './layout.js';
 import {facingDoor} from './cottage-visit.js';
 import {residentWork} from './resident-jobs.js';
 
+export const homeFlowerBeds=Object.freeze({flowerWest:'Left bed',flowerEast:'Right bed',flowerPorch:'Porch bed'});
+export const zodiacHomeCatalog=Object.freeze(Object.fromEntries(zodiacCatalogue.map(([sign,name,collection])=>{
+  const id='zodiac-'+sign.toLowerCase().replaceAll(' ','-');
+  return [id,{name,sign,collection,side:'garden',slot:'flowerWest',flower:id,price:42,size:1.24}];
+})));
 export const homeCatalog=Object.freeze({
+  ...zodiacHomeCatalog,
   'garden-flowers':{name:'Sunset flowers',side:'garden',slot:'planter',asset:'flowers',price:12,size:1.5},
   'garden-tree':{name:'Little garden tree',side:'garden',slot:'planter',asset:'treeSmall',price:24,size:2.1},
   'garden-bench':{name:'Garden bench',side:'garden',slot:'seat',asset:'bench',price:18,size:2.0},
@@ -21,7 +28,7 @@ const id='personal-home', axes=[[1,0],[0,1]];
 const box=(x,z,rx,rz)=>({x,z,axes,half:[rx,rz]});
 const sides=new Set(['garden','interior']);
 export const homeRoomSlots=Object.freeze({hearth:[-2.25,.56,-2.25],shelf:[1.75,.89,-1.0],rug:[0,.033,.43]});
-export const gardenSlots=Object.freeze({planter:[-3.35,1.6],seat:[3.3,2.2],door:[2.85,-.28]});
+export const gardenSlots=Object.freeze({planter:[-3.35,1.6],seat:[3.3,2.2],door:[2.85,-.28],flowerWest:[-3.25,3.68],flowerEast:[3.25,3.68],flowerPorch:[-2.55,.34]});
 export function personalLand(state){
   const data=state.realm?.residentHome;
   if(!data||!sites.some(([x,z])=>data.x===x&&data.z===z))return null;
@@ -57,12 +64,17 @@ export function purchaseHomeDecoration(state,key){
   purse.gold-=item.price;home.owned.push(key);
   return {paid:item.price};
 }
-export function placeHomeDecoration(state,key){
+export function placeHomeDecoration(state,key,bed){
   if(!Object.hasOwn(homeCatalog,key)||!personalLand(state))return false;
   const home=state.realm.residentHome;
   if(!Array.isArray(home.owned)||!home.owned.includes(key))return false;
   if(!home.placed||typeof home.placed!=='object'||Array.isArray(home.placed))home.placed={};
-  home.placed[homeCatalog[key].slot]=key;return true;
+  const item=homeCatalog[key],slot=item.flower?(bed??item.slot):item.slot;
+  if(item.flower){
+    if(!Object.hasOwn(homeFlowerBeds,slot))return false;
+    for(const k of Object.keys(homeFlowerBeds))if(home.placed[k]===key)delete home.placed[k];
+  }
+  home.placed[slot]=key;return true;
 }
 export function homeOrder(state,key){
   const result=purchaseHomeDecoration(state,key);
@@ -71,7 +83,8 @@ export function homeOrder(state,key){
 }
 export function removeHomeDecoration(state,key){
   if(!Object.hasOwn(homeCatalog,key)||!personalLand(state))return false;
-  const home=state.realm.residentHome,slot=homeCatalog[key].slot;
+  const home=state.realm.residentHome,item=homeCatalog[key];
+  const slot=item.flower?Object.keys(homeFlowerBeds).find(k=>home.placed?.[k]===key):item.slot;
   if(home.placed?.[slot]!==key)return false;
   delete home.placed[slot];return true;
 }
@@ -81,7 +94,7 @@ export function homeDecor(state,side){
   if(!home||!Array.isArray(home.owned))return [];
   return Object.entries(home.placed??{}).flatMap(([slot,id])=>{
     const item=Object.hasOwn(homeCatalog,id)&&homeCatalog[id];
-    return item?.slot===slot&&item?.side===side&&home.owned.includes(id)?[{id,...item}]:[];
+    return item?.side===side&&(item.flower?Object.hasOwn(homeFlowerBeds,slot):item.slot===slot)&&home.owned.includes(id)?[{id,...item,slot}]:[];
   });
 }
 export function homeBlocks(state){
@@ -91,6 +104,7 @@ export function homeBlocks(state){
   const list=[footprint(site),box(x-5,z,.14,5.1),box(x+5,z,.14,5.1),box(x,z-5,5,.14),
     box(x-3.14,z+5,1.86,.14),box(x+3.14,z+5,1.86,.14)];
   for(const item of homeDecor(state,'garden')){
+    if(item.flower)continue;
     const [dx,dz]=gardenSlots[item.slot];
     list.push(box(x+dx,z+dz,item.slot==='seat'?.94:.38,item.slot==='seat'?.40:.38));
   }

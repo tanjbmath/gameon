@@ -172,13 +172,14 @@ document.body.insertAdjacentHTML('beforeend',`<dialog id="resident-creator" aria
 </dialog>`);
 document.body.insertAdjacentHTML('beforeend',`<dialog id="resident-home-menu" aria-labelledby="home-menu-title">
   <div class="home-heading"><h2 id="home-menu-title">Decorate your home</h2><button id="home-close" aria-label="Close decorations">×</button></div>
-  <div class="home-menu-content"><p id="home-wallet"></p><nav aria-label="Decoration area"><button data-home-side="garden">Garden & exterior</button><button data-home-side="interior">Interior</button></nav>
+  <div class="home-menu-content"><p id="home-wallet"></p><nav aria-label="Decoration area"><button data-home-side="garden">Garden & exterior</button><button data-home-side="interior">Interior</button><button data-home-side="zodiac">Flowers</button></nav>
+  <label id="home-flower-bed" hidden>Choose a bed <select aria-label="Choose a flower bed"><option value="flowerWest">Left bed</option><option value="flowerEast">Right bed</option><option value="flowerPorch">Porch bed</option></select></label>
   <button type="button" id="home-shop">Open Store</button><p id="home-notice" role="status"></p><div id="home-catalog"></div></div>
 </dialog>`);
 document.body.insertAdjacentHTML('beforeend',`<dialog id="personal-store" aria-labelledby="personal-store-title">
   <div class="home-heading"><h2 id="personal-store-title">Personal Store</h2><button type="button" data-close aria-label="Close Store">×</button></div>
   <div class="home-menu-content"><p class="personal-wallet"></p><nav aria-label="Store categories">
-  <button data-store-section="equipment">Equipment</button><button data-store-section="garden">Garden & exterior</button><button data-store-section="interior">Interior</button></nav>
+  <button data-store-section="equipment">Equipment</button><button data-store-section="garden">Garden & exterior</button><button data-store-section="interior">Interior</button><button data-store-section="zodiac">Zodiac Flowers</button></nav>
   <p role="status"></p><div class="personal-catalog"></div></div>
 </dialog>
 <dialog id="resident-player" aria-labelledby="resident-player-title">

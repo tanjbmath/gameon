@@ -249,3 +249,7 @@ The bed in the private cottage is optional first-person furniture: approach it a
 - Owlcrest uses a ten-question MiniSTEP Hard round with 10/5/0 scoring (first try, retry, missed). A completed round needs 70/100 to pay the job once or advance Knowledge.
 - Player shows equipped items, wardrobe selections, and one skill level per district. Personal Store sells cosmetic equipment and house/garden decorations, using only earned wages. Purchases are stored until equipped from Player or placed with Decorate at home.
 - Guests still explore and enter shared buildings. The visitor work board lets guests complete the host town's task locations while saving wages and district work credit only on their device. No store, decorating rights, remote save mutation, or transfer of anyone's purse. Visit jobs use base pay; guest work credits count toward future district skill levels in the guest's own town.
+
+### Zodiac flower collection
+- The personal Store sells all 24 original Chinese and Western Zodiac flowers from Lumvee2 for 42 personal gold each, without random seed packs or time gates. The fifty ordinary Fernbank varieties stay in the previous flower collection.
+- Use Decorate → Flowers to plant purchased flowers in three fixed cottage garden beds. Moving or swapping an already-owned flower is free. Flower ownership and each planted bed save with the cottage. Load on demand from the existing compressed Fernbank asset bundle; new decoration stock does not modify any legacy seed or town balance.

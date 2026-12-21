@@ -67,3 +67,7 @@ button[data-act="find-home"],button[data-act="character"]{min-width:40px;min-hei
 .player-actions{display:flex;gap:6px;flex-wrap:wrap}
 [data-act="player"],[data-act="personal-store"]{display:flex;align-items:center;gap:3px;min-height:44px;padding:4px 8px}
 @media(max-width:480px){[data-act="player"] span,[data-act="personal-store"] span{font-size:10px}[data-act="player"],[data-act="personal-store"]{padding:3px 4px} .equipment-fields label{grid-template-columns:1fr}}
+
+#personal-store nav,#resident-home-menu nav{flex-wrap:wrap}
+#home-flower-bed select{font:inherit;background:#fdf4dd;color:#29493c;border-radius:8px;padding:3px 6px}
+.personal-catalog article strong small{font-weight:500;color:#536553}
