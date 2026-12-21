@@ -1,5 +1,7 @@
-import {classroomSeat,correctClassAnswer} from './resident-class.js';
-import {nextHardArithmetic} from './resident-hard-arithmetic.js';
+import {claimVisitWork,visitWorkKey} from './resident-visit-work.js';
+import {classroomSeat} from './resident-class.js';
+import {makeClassPanel} from './resident-class-panel.js';
+import {mountResidentPersonalUI} from './resident-personal-store.js';
 import {residentJobCarry,residentJobCue} from './resident-job-art.js';
 import {atHomeGarden,homeBedInReach,homeBedView,homeDoor,personalLand,setUpHome} from './resident-home.js';
 import {mountResidentHomeMenu} from './resident-home-menu.js';
@@ -74,6 +76,8 @@ function presence(hidden){
   away=hidden;
   save();
 }
+claimVisitWork(s);
+window.addEventListener('storage',e=>{if(e.key===visitWorkKey&&claimVisitWork(s))void save();});
 if(!away){catchUp();save();}
 const world=$('#settlement-world'),loading=$('#loading');
 world.setAttribute('aria-label','Alderbrook. Drag to pan, or tap a citizen to follow.'+(campaignExpeditions?' Select a dungeon to choose explorers.':''));
@@ -83,7 +87,7 @@ document.body.insertAdjacentHTML('beforeend',`
 <div id="pins"><button id="portal" data-act="party" hidden>${icon('spark')} Explore</button></div>
 <header>
   <button id="brand" class="plate" data-act="home" title="Return to town centre"><img src="./icons/epochs-emblem-v1.svg" alt=""><span>Alderbrook<small id="season"></small></span></button>
-  <div class="top-actions"><span id="resident-purse" class="plate"></span><button id="gameon-coop" class="plate" aria-label="Co-op" title="Co-op">${icon('people')}</button><button class="plate" data-act="character" aria-label="Customize character" title="Customize character">${icon('crown')}</button><button class="plate" data-act="find-home" aria-label="Find my home" title="Find my home">${icon('home')}</button><button class="plate" id="resident-walk" data-act="resident-walk">Walk in first person</button></div>
+  <div class="top-actions"><span id="resident-purse" class="plate"></span><button id="gameon-coop" class="plate" aria-label="Co-op" title="Co-op">${icon('people')}</button><button class="plate" data-act="player" aria-label="Player" title="Skills and equipment">${icon('crown')}<span>Player</span></button><button class="plate" data-act="personal-store" aria-label="Store" title="Personal store">${icon('shop')}<span>Store</span></button><button class="plate" data-act="find-home" aria-label="Find my home" title="Find my home">${icon('home')}</button><button class="plate" id="resident-walk" data-act="resident-walk">Walk in first person</button></div>
 </header>
 <div id="warning" role="alert"></div>
 <aside><button data-act="in" aria-label="Zoom in">+</button><button data-act="home" aria-label="Town centre">${icon('home')}</button><button data-act="out" aria-label="Zoom out">−</button></aside>
@@ -169,7 +173,21 @@ document.body.insertAdjacentHTML('beforeend',`<dialog id="resident-creator" aria
 document.body.insertAdjacentHTML('beforeend',`<dialog id="resident-home-menu" aria-labelledby="home-menu-title">
   <div class="home-heading"><h2 id="home-menu-title">Decorate your home</h2><button id="home-close" aria-label="Close decorations">×</button></div>
   <div class="home-menu-content"><p id="home-wallet"></p><nav aria-label="Decoration area"><button data-home-side="garden">Garden & exterior</button><button data-home-side="interior">Interior</button></nav>
-  <p id="home-notice" role="status"></p><div id="home-catalog"></div></div>
+  <button type="button" id="home-shop">Open Store</button><p id="home-notice" role="status"></p><div id="home-catalog"></div></div>
+</dialog>`);
+document.body.insertAdjacentHTML('beforeend',`<dialog id="personal-store" aria-labelledby="personal-store-title">
+  <div class="home-heading"><h2 id="personal-store-title">Personal Store</h2><button type="button" data-close aria-label="Close Store">×</button></div>
+  <div class="home-menu-content"><p class="personal-wallet"></p><nav aria-label="Store categories">
+  <button data-store-section="equipment">Equipment</button><button data-store-section="garden">Garden & exterior</button><button data-store-section="interior">Interior</button></nav>
+  <p role="status"></p><div class="personal-catalog"></div></div>
+</dialog>
+<dialog id="resident-player" aria-labelledby="resident-player-title">
+  <div class="home-heading"><h2 id="resident-player-title" class="player-title">Player</h2><button type="button" data-close aria-label="Close Player">×</button></div>
+  <div class="home-menu-content"><p class="personal-wallet"></p><div class="resident-create-grid">
+  <figure class="resident-portrait"><canvas width="168" height="198" aria-label="Your equipped character"></canvas></figure>
+  <div><h3>Equipment</h3><div class="equipment-fields"></div></div></div>
+  <div class="player-actions"><button data-customize>Customize character</button><button data-shop>Open Store</button></div>
+  <h3>District skills</h3><ul class="player-skills"></ul></div>
 </dialog>`);
 bindTownControls($('#town-controls-toggle'),$('#town-controls'));
 $('#warning').textContent=warning;
@@ -287,7 +305,7 @@ function updateLookMode(mode){
 }
 const obscured=()=>[world,...document.querySelectorAll('body > :is(header,aside,#alerts,#bottom,#pins)')];
 const heroPOV=createHeroPOV({surface:$('#pov-surface'),joystick:$('#pov-stick'),state:s,
-  sensitivity:()=>preferences.sensitivity/100,canControl:()=>!!povHero&&!restingAtHome&&!classSession&&!controlsOpen&&!homeMenuDialog.open&&!document.hidden&&rotatePanel.hidden,lookMode:updateLookMode,changed:()=>view.invalidate(),leave:()=>cottageInside&&!povStatus?dismissPOVDialogue():exitHeroView(),interact:usePOVInteraction});
+  sensitivity:()=>preferences.sensitivity/100,canControl:()=>!!povHero&&!restingAtHome&&!classSession&&!controlsOpen&&!homeMenuDialog.open&&!personalStoreDialog.open&&!document.hidden&&rotatePanel.hidden,lookMode:updateLookMode,changed:()=>view.invalidate(),leave:()=>cottageInside&&!povStatus?dismissPOVDialogue():exitHeroView(),interact:usePOVInteraction});
 
 const parcel=createParcelHUD({state:s,village:game.village,hero:heroPOV,view,$,
   take:id=>{const changed=startParcelFavor(s,id);if(changed)void save();return changed;},
@@ -346,7 +364,7 @@ const lanternLabel=$('#pov-lantern-label'), lanternArrow=$('#pov-lantern-arrow')
 const setText=(element,value)=>{if(element.textContent!==value)element.textContent=value;};
 const privateBed=privateRoomLayouts.cabin.fixtures.bed;
 function currentPOVTarget(){
-  if(!povHero||povStatus||cottageOpening||controlsOpen||homeMenuDialog.open||classSession||!rotatePanel.hidden)return null;
+  if(!povHero||povStatus||cottageOpening||controlsOpen||homeMenuDialog.open||personalStoreDialog.open||classSession||!rotatePanel.hidden)return null;
   const eye=heroPOV.pose,nav=heroPOV.navigation;
   if(!eye||!nav)return null;
   const targets=[];
@@ -802,7 +820,8 @@ document.body.addEventListener('click',e=>{
     case 'close':dialog.close();break;
     case 'watch':watch(id,e.pointerType);break;
     case 'resident-walk':enterResidentView(e.pointerType);break;
-    case 'character':residentCreator.open(false);break;
+    case 'player':personalUI.openPlayer();break;
+    case 'personal-store':personalUI.openStore();break;
     case 'accept-job':{
       const offer=jobLeadOffer,lead=offer&&r.people[offer.id];
       if(offer&&lead&&residentJobs[id]?.district===offer.district&&townResidentsInReach({state:s,village:game.village,eye:heroPOV.pose,nav:heroPOV.navigation,watch:townFrontier.watchResidents()}).some(p=>p.id===offer.id)
@@ -943,47 +962,38 @@ document.addEventListener('visibilitychange',()=>{last=performance.now();presenc
 window.addEventListener('pagehide',()=>presence(true));
 window.addEventListener('pageshow',()=>{last=performance.now();presence(document.hidden);});
 
-const classDialog=document.createElement('dialog');
-classDialog.id='resident-class';
-classDialog.setAttribute('aria-labelledby','resident-class-title');
-classDialog.innerHTML=`<div class="home-heading"><h2 id="resident-class-title">Owlcrest · Hard arithmetic</h2><button type="button" aria-label="Leave class">×</button></div>
-  <form><p id="resident-equation"></p><label>Answer <input inputmode="numeric" pattern="[0-9]+" maxlength="4" autocomplete="off" required></label>
-  <button type="submit">Check answer</button><p role="status">MiniSTEP · Hard</p></form>`;
-document.body.append(classDialog);
-const classStatus=classDialog.querySelector('[role=status]'),classInput=classDialog.querySelector('input');
-const classRecent=new Set();
-classDialog.querySelector('button').onclick=()=>classDialog.close();
+const classPanel=makeClassPanel({
+  ended(){
+    classSession=null;
+    if(povHero&&cottageInside)view.setHeroPOV(heroPOV.pose);
+    updatePOVInteractions();
+  },
+  completed(result){
+    if(!classSession||townInterior?.site.id!==classSession.site)return null;
+    const earned=finishResidentClass(s,result);
+    if(earned){updatePocket();void save();}
+    return earned;
+  },
+});
+const classDialog=classPanel.dialog;
 function openArithmeticClass(seat){
   if(!seat||classSession||residentWork(s).job?.id!=='classwork'||!townInterior)return;
-  const question=nextHardArithmetic(classRecent);
-  classSession={question,site:townInterior.site.id};
+  classSession={site:townInterior.site.id};
   const {spot,focus}=seat;
   heroPOV.suspend();
   view.setHeroPOV({...heroPOV.pose,...spot,yaw:Math.atan2(focus.x-spot.x,focus.z-spot.z),pitch:-.23,eyeY:1.12,seated:true});
-  classDialog.querySelector('#resident-equation').textContent=question.text;
-  classStatus.textContent='MiniSTEP · Hard';classInput.value='';
-  classDialog.showModal();
+  classPanel.open();
 }
-classDialog.addEventListener('close',()=>{
-  classSession=null;
-  if(povHero&&cottageInside)view.setHeroPOV(heroPOV.pose);
-  updatePOVInteractions();
-});
-classDialog.querySelector('form').addEventListener('submit',e=>{
-  e.preventDefault();
-  if(!classSession||!classDialog.open||townInterior?.site.id!==classSession.site)return;
-  if(!correctClassAnswer(classSession.question,classInput.value)){
-    classStatus.textContent='Not quite. Try again!';classInput.select();return;
-  }
-  const earned=finishResidentClass(s,{type:'complete',tier:'hard',score:100});
-  if(!earned)return;
-  classDialog.close();
-  sayInPOV('Class finished','You earned '+earned.wage+' gold.'+(earned.levelUp?' Knowledge reached level '+earned.levelUp.level+'.':''));
-  updatePocket();void save();
-});
 
+const personalStoreDialog=$('#personal-store');
+const personalUI=mountResidentPersonalUI({store:personalStoreDialog,player:$('#resident-player'),state:s,
+  preview:view.residentPortrait,customize:()=>residentCreator.open(false),
+  changed(equipped){
+    if(equipped){const look=residentLook(s);rememberResidentAppearance(look);view.showResident(look);}
+    updatePocket();view.invalidate();void save();
+  }});
 const homeMenuDialog=$('#resident-home-menu');
-const homeMenu=mountResidentHomeMenu({dialog:homeMenuDialog,state:s,changed(){
+const homeMenu=mountResidentHomeMenu({dialog:homeMenuDialog,state:s,openStore:side=>personalUI.openStore(side),changed(){
   updatePocket();view.invalidate();void save();
 }});
 function ensurePersonalHome(){

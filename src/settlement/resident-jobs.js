@@ -1,3 +1,4 @@
+import {classRoundLength,classPassMark} from './resident-class.js';
 import {sectors,workSites} from './definitions.js';
 import {entrance} from './layout.js';
 
@@ -95,7 +96,7 @@ export function finishResidentStep(state,target,eye,nav){
   return payResidentJob(state,current.id);
 }
 export function finishResidentClass(state,result){
-  if(result?.type!=='complete'||result.tier!=='hard'||!(result.score>=10&&result.score<=100)||residentWork(state).job?.id!=='classwork')return null;
+  if(result?.type!=='complete'||result.tier!=='hard'||result.answered!==classRoundLength||!Number.isInteger(result.score)||result.score%5!==0||!(result.score>=classPassMark&&result.score<=100)||residentWork(state).job?.id!=='classwork')return null;
   return payResidentJob(state,'classwork');
 }
 function payResidentJob(state,id){

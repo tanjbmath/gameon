@@ -52,7 +52,7 @@ test('classwork uses only MiniSTEP Hard rules and awards Knowledge once',()=>{
   const s=newRealm(()=>.4);townLife(s,()=>.4);assert.ok(startResidentJob(s,'classwork',residentLead(s,'education')));
   assert.equal(finishResidentClass(s,{type:'complete',tier:'medium',score:100}),null);
   assert.equal(finishResidentClass(s,{type:'complete',tier:'hard',score:0}),null);
-  const completed={type:'complete',tier:'hard',score:100};
+  const completed={type:'complete',tier:'hard',answered:10,score:100};
   assert.equal(finishResidentClass(s,completed).wage,12);
   assert.equal(finishResidentClass(s,completed),null);
   assert.equal(residentWork(s).gold,12);assert.equal(residentWork(s).skills.education,1);

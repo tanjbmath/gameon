@@ -40,7 +40,7 @@ export function createHeroHands(assets){
   const models={vale:'hero',orla:'guardian',rune:'keeper',resident:'keeper'};
   const cache=new Map(),gait={phase:0,amount:0};
   let active=[],heroId=null,fov=55,ratio=1,framing=heroHandFraming(ratio,fov);
-  let work=null,carrying=null,residentOutfit=null;
+  let work=null,carrying=null,residentOutfit=null,decorativeHandheld=null;
   function swingWork(tool,motion){
     work={tool:assets[tool]?tool:null,motion,at:performance.now()};
   }
@@ -54,6 +54,7 @@ export function createHeroHands(assets){
     }
     for(const {pivot} of active)pivot.visible=false;
     heroId=id;
+    decorativeHandheld=id==='resident'?avatarGoods[look?.handheld]?.model??null:null;
     if(models[id]&&!cache.has(id)){
       const source=assets[models[id]].scene;
       const pair=[];
@@ -96,7 +97,8 @@ export function createHeroHands(assets){
     const beat=idWork();
     const motion=work?.motion;
     const carried=heroId==='resident'&&carrying;
-    const held=work?.tool??carried;
+    const styleProp=heroId==='resident'&&!work&&!carried&&assets[decorativeHandheld]?decorativeHandheld:null;
+    const held=work?.tool??carried??styleProp;
     function idWork(){
       if(heroId!=='resident'||!work||reduced){work=null;return 0;}
       const fraction=(performance.now()-work.at)/480;
@@ -115,7 +117,7 @@ export function createHeroHands(assets){
       pivot.position.set(side*sideOffset+(wield?halfHeight*-.11:0)-side*(carried?halfHeight*.17:0)+attack*halfHeight*.20-wide,
         -halfHeight*(rest-swing*.04)+attack*halfHeight*raising+(carried?halfHeight*.09:0),-.52-swing*.03+attack*.10);
       pivot.rotation.set(.11+swing*.20+attack*.22,side*inward+attack*.30,side*-.055+attack*(motion==='pour'?.68:.11));
-      if(right&&held&&(beat||carried)){
+      if(right&&held&&(beat||carried||styleProp)){
         if(arm.workKey!==held){
           arm.workTool?.removeFromParent();
           arm.workTool=assetObject(assets[held],.56);

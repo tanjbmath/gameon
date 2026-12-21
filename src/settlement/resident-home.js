@@ -47,17 +47,27 @@ export function setUpHome(state,extra=[]){
   }
   return false;
 }
-export function homeOrder(state,key){
+export function purchaseHomeDecoration(state,key){
   if(!Object.hasOwn(homeCatalog,key)||!personalLand(state))return null;
   const home=state.realm.residentHome,item=homeCatalog[key];
   if(!Array.isArray(home.owned))home.owned=[];
-  if(!home.placed||typeof home.placed!=='object'||Array.isArray(home.placed))home.placed={};
+  if(home.owned.includes(key))return {paid:0};
   const purse=residentWork(state);
-  if(home.owned.includes(key)){home.placed[item.slot]=key;return {paid:0};}
   if(purse.gold<item.price)return null;
-  purse.gold-=item.price;
-  home.owned.push(key);home.placed[item.slot]=key;
+  purse.gold-=item.price;home.owned.push(key);
   return {paid:item.price};
+}
+export function placeHomeDecoration(state,key){
+  if(!Object.hasOwn(homeCatalog,key)||!personalLand(state))return false;
+  const home=state.realm.residentHome;
+  if(!Array.isArray(home.owned)||!home.owned.includes(key))return false;
+  if(!home.placed||typeof home.placed!=='object'||Array.isArray(home.placed))home.placed={};
+  home.placed[homeCatalog[key].slot]=key;return true;
+}
+export function homeOrder(state,key){
+  const result=purchaseHomeDecoration(state,key);
+  if(result)placeHomeDecoration(state,key);
+  return result;
 }
 export function removeHomeDecoration(state,key){
   if(!Object.hasOwn(homeCatalog,key)||!personalLand(state))return false;
