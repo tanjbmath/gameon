@@ -1,3 +1,4 @@
+import {personalLand} from './resident-home.js';
 // Civic construction is separate from district levels, budgets and offline pay.
 import {footprint,footprintsOverlap,entrance,fieldSpots,makeNavigation,roadDistance} from './layout.js';
 import {box,castleTemplates,gateShoulders,interior,keep} from './castle-layout.js';
@@ -86,6 +87,10 @@ function lotCandidates(template,placed){
   }
   return result.sort((a,b)=>Math.hypot(a.x-keep.x,a.z-keep.z)-Math.hypot(b.x-keep.x,b.z-keep.z)).slice(0,5);
 }
+function nearPrivateGarden(s,p){
+  const home=personalLand(s);
+  return home&&footprintsOverlap(home.lot,castleBox(p));
+}
 export function surveyCastle(s,permitPassages=false){
   const placed=occupied(s);
   const before=makeNavigation(placed,s.ownedPlots);
@@ -97,14 +102,15 @@ export function surveyCastle(s,permitPassages=false){
   const choices=[];
   for(const [template,t] of castleTemplates.entries()){
     const main=t.pieces.find(p=>p.type==='gatehouse');
-    if(!main||placed.some(b=>interferes(main,b)))continue;
-    const blocked=t.pieces.filter(p=>(!gate(p)&&!onLand(p))||placed.some(b=>interferes(p,b)));
+    if(!main||nearPrivateGarden(s,main)||placed.some(b=>interferes(main,b)))continue;
+    const blocked=t.pieces.filter(p=>nearPrivateGarden(s,p)||(!gate(p)&&!onLand(p))||placed.some(b=>interferes(p,b)));
     // Old saves can have a handful of gaps rather than losing an existing lot.
     if(blocked.length>Math.floor(t.pieces.length*.28))continue;
     const available=t.pieces.filter(p=>!blocked.includes(p));
     const enclosed=placed.filter(p=>interior(p,t.points)).length;
     if(enclosed<4)continue;
     for(const lot of lotCandidates(t,placed)){
+      if(nearPrivateGarden(s,lot))continue;
       const open=[...blocked];
       const gates=available.filter(gate);
       const ends=[...gates,{x:lot.x,z:lot.z+lot.depth/2+.9},...access];
@@ -198,7 +204,7 @@ export function stepCastle(s,village,era,active,record,cancel=false){
   const c=r.castle,layout=castleLayout(c);
   if(!c||c.cursor>=layout.length||active<=0)return false;
   const p=layout[c.cursor],placed=occupied(s);
-  const hit=placed.some(b=>interferes(p,b));
+  const hit=nearPrivateGarden(s,p)||placed.some(b=>interferes(p,b));
   if(p.type==='landmark'&&(cancel||hit))return false; // Never sacrifice a protected lot.
   if(cancel||c.openings.includes(p.id)||hit){
     if(!c.openings.includes(p.id))c.openings.push(p.id);

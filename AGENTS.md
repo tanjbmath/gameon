@@ -341,3 +341,7 @@ Visual enjoyment, especially watching citizens perform varied activities, is the
 ### Procedural tree assets
 
 Use the [ProcThreeTree editor](https://samg-coder.github.io/ProcThreeTree/) for new tree-art experiments. The approved Alderbrook assets were generated offline with [ProcThreeTree v2.16.3](https://github.com/SamG-Coder/ProcThreeTree/releases/tag/v2.16.3) and adapted for the game; see [credits and MIT notice](src/assets/forest/TREE-ASSET-CREDITS.md). Keep GLBs checked in and do not add a live generator or third-party asset requests. Use the approved individual-leaf broadleaf and cutout-needle spruce as visual references. Preserve green summer leaves, gradual autumn colour and leaf loss, unchanged winter branch silhouettes, spring regrowth and bloom, and gradually accumulating and melting snow on spruce. Check the result in the actual settlement at close and town zoom before publishing changes.
+
+### Resident home
+- The player owns a private cottage and fenced garden on a saved, road-accessible plot. Automatic development and castle planning keep it clear.
+- Garden and interior decorations use the personal wage purse. Replacing or putting away owned items is free. The player can decorate from first person; visitors retain read-only access to shared buildings, not the private home.

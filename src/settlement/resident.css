@@ -22,3 +22,23 @@ body.resident-campaign .top-actions{grid-column:2;gap:6px;flex-wrap:wrap;justify
 #resident-job-guide{position:absolute;top:max(64px,calc(env(safe-area-inset-top) + 54px));left:50%;transform:translateX(-50%);max-width:65%;text-align:center;color:#ffedc1;background:#224639;pointer-events:none;padding:5px 10px;font-size:13px}
 @media(max-width:430px){.resident-create-form{padding:10px}.resident-create-grid{gap:8px}.resident-portrait canvas{width:100%}#resident-purse{font-size:12px;padding:5px}#resident-walk{font-size:12px;padding:5px 7px}}
 @media(max-height:460px){.resident-portrait canvas{max-height:154px}.resident-create-form{gap:6px}.resident-create-fields{gap:3px}}
+
+#resident-home-menu{width:min(490px,calc(100vw - 22px));max-height:85dvh;overflow:auto}
+.home-heading{display:flex;justify-content:space-between;align-items:center;background:#275b4b;color:#fff0c8;padding:6px 14px}
+.home-heading h2{font:600 24px Fredoka;margin:0}
+.home-heading button{min-height:44px;min-width:44px;font-size:24px}
+.home-menu-content{padding:10px 14px;display:grid;gap:6px}
+.home-menu-content p{margin:0}
+.home-menu-content nav{display:flex;gap:5px;justify-content:flex-start}
+.home-menu-content button{background:#ead091;color:#4c3524;border-radius:9px;padding:5px 9px;min-height:40px;font:var(--round)}
+.home-menu-content button[aria-pressed="true"]{background:#275b4b;color:#fff0c8}
+#home-catalog{display:grid;gap:5px}
+#home-catalog article{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:6px;padding:6px;border-bottom:1px solid #dac49b}
+#resident-home-decor{padding-inline:8px}
+button[data-act="find-home"],button[data-act="character"]{min-width:40px;min-height:44px;display:grid;place-items:center}
+@media(max-width:480px){
+ body.resident-campaign .top-actions{display:grid;grid-template-columns:auto auto auto}
+ #resident-purse{grid-column:1/-1;grid-row:2;text-align:center;min-height:26px;padding:2px 7px}
+ #resident-walk{grid-column:1/-1;grid-row:3;min-height:36px}
+ #resident-home-decor{position:fixed;right:max(9px,env(safe-area-inset-right));top:max(65px,calc(env(safe-area-inset-top) + 54px))}
+}

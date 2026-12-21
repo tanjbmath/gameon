@@ -1,0 +1,42 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {decodeRealm,newRealm} from '../src/settlement/realm.js';
+import {heroGround} from '../src/settlement/hero-pov.js';
+import {entrance} from '../src/settlement/layout.js';
+import {residentWork} from '../src/settlement/resident-jobs.js';
+import {castleObstacles} from '../src/settlement/medieval-castle.js';
+import {homeCottage,homeDecor,homeDoor,homeOrder,personalLand,personalLotClear,removeHomeDecoration,setUpHome} from '../src/settlement/resident-home.js';
+
+test('personal cottage has a walkable gate and a solid fence; the town keeps the lot clear',()=>{
+  const s=newRealm(()=>.4);
+  assert.ok(setUpHome(s,castleObstacles(s)));
+  const l=personalLand(s),door=entrance(homeCottage(s),.93);
+  const nav=heroGround(s),gate={x:l.x,z:l.z+5};
+  assert.ok(nav.clear(gate));
+  assert.equal(nav.clear({x:l.x+3,z:l.z+5}),false);
+  assert.ok(nav.route(nav.project({x:0,z:0}),door));
+  assert.ok(homeDoor(s,{...door,yaw:Math.PI,pitch:0},nav));
+  assert.equal(homeDoor(s,{...door,yaw:0,pitch:0},nav),null);
+  assert.equal(personalLotClear(s,{...homeCottage(s),id:'town-job'}),false);
+  assert.ok(setUpHome(s,castleObstacles(s)));
+  assert.deepEqual(personalLand(s),l);
+});
+
+test('decorations use personal wages only and stay owned across placement, storage and reload',()=>{
+  const s=newRealm(()=>.4);setUpHome(s);
+  const balances=[s.gold,s.lumber,s.stone];
+  assert.equal(homeOrder(s,'garden-flowers'),null);
+  residentWork(s).gold=30;
+  assert.deepEqual(homeOrder(s,'garden-flowers'),{paid:12});
+  assert.deepEqual(homeOrder(s,'shelf-mug'),{paid:10});
+  assert.equal(residentWork(s).gold,8);
+  assert.deepEqual([s.gold,s.lumber,s.stone],balances);
+  assert.ok(removeHomeDecoration(s,'garden-flowers'));
+  assert.deepEqual(homeDecor(s,'garden'),[]);
+  assert.deepEqual(homeOrder(s,'garden-flowers'),{paid:0});
+  assert.equal(homeOrder(s,'__proto__'),null);
+  const copy=decodeRealm(JSON.stringify(s));
+  assert.equal(homeDecor(copy,'interior')[0].id,'shelf-mug');
+  assert.equal(homeDecor(copy,'garden')[0].id,'garden-flowers');
+  assert.equal(residentWork(copy).gold,8);
+});

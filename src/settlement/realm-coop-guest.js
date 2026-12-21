@@ -189,13 +189,14 @@ async function load(frame){
       sensitivity:()=>preference.sensitivity/100,lookMode});
     el('guest-start').hidden=false;
     message('Your host let you in. You’re ready to walk.');
-    requestAnimationFrame(render);
   }catch(error){
     console.warn('Could not open the shared town',error);
     session.stop('Could not open this town. Your own save was not changed.');
   }
 }
 function render(now){
+  if(!active||session.status().stage!=='connected')return;
+  if(lastFrame&&now-lastFrame<28){requestAnimationFrame(render);return;}
   const dt=Math.min(.08,Math.max(0,(now-(lastFrame||now))/1000));lastFrame=now;
   if(session.status().stage!=='connected')return;
   for(const person of village.people){
@@ -323,6 +324,7 @@ el('guest-start').onclick=e=>{
   const pose=controller.enter(avatar,{touch});
   Object.assign(pose,{x:spawn.x,z:spawn.z,yaw:spawn.yaw,pitch:-.08,look:ownLook});
   view.setHeroPOV(pose);syncRotate();
+  lastFrame=0;requestAnimationFrame(render);
   if(!touch)controller.captureMouse();
 };
 el('guest-settings').onclick=()=>showSettings(!settings);

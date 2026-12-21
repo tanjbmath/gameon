@@ -1,3 +1,4 @@
+import {homeBlocks} from './resident-home.js';
 import { canopyObstacles,hasWalkThroughCanopy } from './hero-canopies.js';
 import {touchLookDelta} from './pov-focus.js';
 import {bindFloatingJoystick} from '../view/joystick.js';
@@ -37,14 +38,14 @@ export function moveHero(eye,vector,seconds,nav){
 
 export function heroLayoutKey(s){
   return JSON.stringify([s.ownedPlots,s.buildings.map(p=>[p.id,p.kind,p.x,p.z,p.angle,p.era,p.finish,p.level]),
-    s.jobs.filter(j=>!j.upgrade).map(j=>j.pose),s.realm.castle?.cursor,s.realm.castle?.openings]);
+    s.jobs.filter(j=>!j.upgrade).map(j=>j.pose),s.realm.castle?.cursor,s.realm.castle?.openings,s.realm.residentHome]);
 }
 
 export function heroGround(s){
   const canopies=s.buildings.filter(hasWalkThroughCanopy).flatMap(canopyObstacles);
   const places=s.buildings.filter(p=>!hasWalkThroughCanopy(p))
     .concat(s.jobs.filter(j=>!j.upgrade).map(j=>j.pose));
-  return makeNavigation(places,s.ownedPlots,.36,castleObstacles(s).concat(canopies));
+  return makeNavigation(places,s.ownedPlots,.36,castleObstacles(s).concat(canopies,homeBlocks(s)));
 }
 
 export function createHeroPOV({surface,joystick,state,canControl,changed,leave,interact,sensitivity=()=>1,lookMode=()=>{}}){

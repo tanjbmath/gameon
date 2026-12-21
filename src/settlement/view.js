@@ -1,3 +1,4 @@
+import {createResidentHomeArt,dressResidentRoom} from './resident-home-art.js';
 import {residentId,residentLook,residentSpawn} from './resident-profile.js';
 import {createCoopAvatar} from './realm-coop-avatar.js';
 import {createHeroHands} from './hero-hands.js';
@@ -178,6 +179,11 @@ export async function createSettlementView(container, state, village, {extension
     }).catch(error=>{interiorAssets.delete(kind);throw error;});
     interiorAssets.set(kind,entry);
     return entry.promise;
+  }
+  let personalRoom=null,homeDraw=null;
+  function preparePersonalHome(){
+    return personalRoom??=import('./town-interior-scene.js').then(m=>dressResidentRoom(m.makeTownInterior('cabin',assets),state,assets))
+      .catch(error=>{personalRoom=null;throw error;});
   }
   function setCottage(room,space=null){
     if(roomView!==room||sharedRoom!==space){roomCoop?.set(null);roomCoop=null;}
@@ -2416,6 +2422,7 @@ export async function createSettlementView(container, state, village, {extension
       return;
     }
     baseTime = state.time;
+    homeDraw??=createResidentHomeArt(scene,state,assets,walkingHeight);homeDraw.sync();
     syncBuildings();
     renderTownTrees(dt);
     flowersView.sync(dt,reduceMotion.matches);
@@ -2917,7 +2924,7 @@ export async function createSettlementView(container, state, village, {extension
       heroHands?.swingWork(tool);
       if(point&&(tool==='tool'||tool==='pickaxe')&&!reduceMotion.matches)
         particles.emit(new THREE.Vector3(point.x,walkingHeight(point.x,point.z)+.52,point.z),tool==='tool'?'#d39850':'#bcb9ae',8,true);
-    }, prepareCottage, prepareInterior, hasTownDoor, setCottage, setSelection, setBuildableAreas, setPreview, touchesPreview, buildingAt, previewAnchor, reveal,
+    }, prepareCottage, prepareInterior, preparePersonalHome, hasTownDoor, setCottage, setSelection, setBuildableAreas, setPreview, touchesPreview, buildingAt, previewAnchor, reveal,
     playerAvatar:()=>playerWalk?.person, setVisitorAvatar, santaVisitor:()=>santaWalk?.person, santaGiftVisual,
     lostDuckling:()=>duckActor?duck:null, travellingFiddler:()=>fiddleActor?fiddler:null, fiddlerInFocus:()=>followed===fiddler,
     cancelEventCamera:(restore=true)=>{if(followed===duck||followed===fiddler)stopFollowing(restore);} };

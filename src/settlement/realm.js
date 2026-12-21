@@ -1,3 +1,4 @@
+import {personalLotClear} from './resident-home.js';
 import {validLanternFavor,deliverLantern,lanternPost,lanternDay} from './lantern-favor.js';
 import {isParcelFavor} from './town-favor.js';
 import {cancelLandmark,planLandmark,validLandmarkOrder} from './realm-store.js';
@@ -467,11 +468,12 @@ export function resumeTown(s,now=Date.now()){
 // Leave the original in place unless a legal replacement has been found.
 export function planSite(s,id,rng=Math.random,people=[]) {
   const conversion=nextConversion(s,id);
-  if(conversion&&chapterTimeMet(s,conversion[1])) {
+  if(conversion&&chapterTimeMet(s,conversion[1])&&personalLotClear(s,conversion[0])) {
     const [p,era]=conversion;
     return {pose:{...p,era,level:p.level+1},upgrade:true};
   }
-  const eraNow=battleEra(s),allowed=castlePlacement(s,eraNow),historic=castlePlacement(s,eraNow,true);
+  const eraNow=battleEra(s), fitting=castlePlacement(s,eraNow),heritageFitting=castlePlacement(s,eraNow,true);
+  const allowed=p=>personalLotClear(s,p)&&(fitting?.(p)??true),historic=p=>personalLotClear(s,p)&&(heritageFitting?.(p)??true);
   const canClearWalls=eraNow!=='medieval'&&eraNow!=='forest';
   const allowFallback=allowed&&(!s.realm.castle||canClearWalls);
   const inUse=new Set([...people.map(p=>p.placeId),...Object.values(s.realm.people).map(p=>p.careerSite)]);
@@ -634,7 +636,7 @@ export function townLife(s,rng=Math.random) {
     if((!r.landmarkOrder&&!autoKind)||s.jobs.length>=crewSlots())return false;
     const kind=autoKind??r.landmarkOrder.kind;
     const site=planLandmark(s,kind,village.people);
-    if(!site){
+    if(!site||!personalLotClear(s,site.pose)){
       if(!s.jobs.length&&!isResidentTown(s)){
         cancelLandmark(s);
         record(s,'Landmark refunded','There’s no safe spot for '+buildingName({kind})+'. Gold returned.',[0,0]);

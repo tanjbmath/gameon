@@ -36,6 +36,7 @@ export const residentSkills=Object.freeze({
   industry:'Craft',residential:'Homekeeping',agriculture:'Farming',entertainment:'Performance',
   education:'Knowledge',commerce:'Trade',environment:'Stewardship',healthcare:'Care',watch:'Watchkeeping',
 });
+const jobsPerSkillLevel=10, maxSkillJobs=jobsPerSkillLevel*9;
 const safeInt=n=>Number.isSafeInteger(n)&&n>=0;
 export function residentWork(state){
   let saved=state.realm.residentWork;
@@ -46,8 +47,8 @@ export function residentWork(state){
 }
 export function residentSkill(state,district){
   const n=Object.hasOwn(residentSkills,district)?residentWork(state).skills[district]:0;
-  const jobs=safeInt(n)?Math.min(27,n):0;
-  return {name:residentSkills[district],jobs,level:1+Math.floor(jobs/3),toNext:jobs<27?3-jobs%3:0};
+  const jobs=safeInt(n)?Math.min(maxSkillJobs,n):0;
+  return {name:residentSkills[district],jobs,level:1+Math.floor(jobs/jobsPerSkillLevel),toNext:jobs<maxSkillJobs?jobsPerSkillLevel-jobs%jobsPerSkillLevel:0};
 }
 export function residentWage(state,id){
   if(!Object.hasOwn(residentJobs,id))return 0;
@@ -93,7 +94,7 @@ export function finishResidentStep(state,target,eye,nav){
   const skill=residentSkill(state,job.district);
   const wage=residentWage(state,current.id);
   work.gold=Math.min(Number.MAX_SAFE_INTEGER,work.gold+wage);work.job=null;
-  work.skills[job.district]=Math.min(27,skill.jobs+1);
+  work.skills[job.district]=Math.min(maxSkillJobs,skill.jobs+1);
   const next=residentSkill(state,job.district);
   return {tool:current.tool,wage,title:job.title,levelUp:next.level>skill.level?next:null};
 }

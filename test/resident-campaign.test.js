@@ -89,12 +89,15 @@ test('one district skill levels from jobs and raises only its future wages',()=>
   const s=newRealm(seeded);townLife(s,seeded);
   const nav=heroGround(s),lead=residentLead(s,'education');
   assert.equal(residentSkill(s,'education').name,'Knowledge');
-  for(let i=0;i<3;i++){
+  for(let i=0;i<10;i++){
+    assert.equal(residentSkill(s,'education').level,1);
+    assert.equal(residentSkill(s,'education').toNext,10-i);
     assert.ok(startResidentJob(s,'books',lead));
     for(let j=0;j<2;j++){
       const target=residentJobTarget(s,nav);
       const v=finishResidentStep(s,target,target.stand,nav);
-      if(i===2&&j===1){assert.equal(v.wage,9);assert.equal(v.levelUp.name,'Knowledge');}
+      if(i===9&&j===1){assert.equal(v.wage,9);assert.equal(v.levelUp.name,'Knowledge');}
+      else assert.ok(!v.levelUp);
     }
   }
   assert.equal(residentSkill(s,'education').level,2);

@@ -1,3 +1,7 @@
+import {atHomeGarden,homeDoor,personalLand,setUpHome} from './resident-home.js';
+import {mountResidentHomeMenu} from './resident-home-menu.js';
+import {castleObstacles} from './medieval-castle.js';
+import {interiorNavigation as personalNavigation,townInteriors as privateRoomLayouts} from './town-interiors.js';
 import {residentId,residentLook,residentName,rememberResidentAppearance} from './resident-profile.js';
 import {mountResidentCreator} from './resident-creator.js';
 import {setupResidentTown} from './resident-town.js';
@@ -76,7 +80,7 @@ document.body.insertAdjacentHTML('beforeend',`
 <div id="pins"><button id="portal" data-act="party" hidden>${icon('spark')} Explore</button></div>
 <header>
   <button id="brand" class="plate" data-act="home" title="Return to town centre"><img src="./icons/epochs-emblem-v1.svg" alt=""><span>Alderbrook<small id="season"></small></span></button>
-  <div class="top-actions"><span id="resident-purse" class="plate"></span><button id="gameon-coop" class="plate" aria-label="Co-op" title="Co-op">${icon('people')}</button><button class="plate" data-act="character" aria-label="Customize character" title="Customize character">${icon('crown')}</button><button class="plate" id="resident-walk" data-act="resident-walk">Walk in first person</button></div>
+  <div class="top-actions"><span id="resident-purse" class="plate"></span><button id="gameon-coop" class="plate" aria-label="Co-op" title="Co-op">${icon('people')}</button><button class="plate" data-act="character" aria-label="Customize character" title="Customize character">${icon('crown')}</button><button class="plate" data-act="find-home" aria-label="Find my home" title="Find my home">${icon('home')}</button><button class="plate" id="resident-walk" data-act="resident-walk">Walk in first person</button></div>
 </header>
 <div id="warning" role="alert"></div>
 <aside><button data-act="in" aria-label="Zoom in">+</button><button data-act="home" aria-label="Town centre">${icon('home')}</button><button data-act="out" aria-label="Zoom out">−</button></aside>
@@ -92,6 +96,7 @@ document.body.insertAdjacentHTML('beforeend',`
   <div id="pov-surface" aria-hidden="true"></div>
   <div class="pov-head"><span class="plate" id="pov-name" tabindex="-1"></span><div class="pov-actions">
     <button class="plate" id="pov-fullscreen" data-act="pov-fullscreen" aria-label="Full screen" title="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg></button>
+    <button class="plate" id="resident-home-decor" data-act="decorate-home" hidden>Decorate</button>
     <button class="plate" data-act="pov-settings" aria-controls="pov-settings" aria-expanded="false">Look settings</button>
     <button class="plate" data-act="pov-exit">Town view</button></div></div>
   <div class="plate" id="pov-settings" hidden>
@@ -158,6 +163,11 @@ document.body.insertAdjacentHTML('beforeend',`<dialog id="resident-creator" aria
     <div class="resident-create-actions"><button type="button" id="resident-dismiss">Cancel</button><button type="submit">Start exploring</button></div>
   </form>
 </dialog>`);
+document.body.insertAdjacentHTML('beforeend',`<dialog id="resident-home-menu" aria-labelledby="home-menu-title">
+  <div class="home-heading"><h2 id="home-menu-title">Decorate your home</h2><button id="home-close" aria-label="Close decorations">×</button></div>
+  <div class="home-menu-content"><p id="home-wallet"></p><nav aria-label="Decoration area"><button data-home-side="garden">Garden & exterior</button><button data-home-side="interior">Interior</button></nav>
+  <p id="home-notice" role="status"></p><div id="home-catalog"></div></div>
+</dialog>`);
 bindTownControls($('#town-controls-toggle'),$('#town-controls'));
 $('#warning').textContent=warning;
 const dialog=$('dialog'),sheet=$('#sheet');
@@ -182,7 +192,7 @@ coopButton.addEventListener('click',async()=>{
   }catch{$('#coop-state').textContent='Co-op could not open. Reload the game to try again.';}
   finally{coopStarting=false;}
 });
-let povHero='',povRestoreFocus=null,cottageInside=false,townInterior=null,cottageOpening=null,talkUntil=0,povStatus='',povLookMode='touch';
+let povHero='',povRestoreFocus=null,cottageInside=false,personalInside=false,townInterior=null,cottageOpening=null,talkUntil=0,povStatus='',povLookMode='touch';
 const rotatePanel=$('#pov-rotate'),povRoot=$('#hero-pov'),portrait=matchMedia('(orientation: portrait)');
 const coarsePointer=matchMedia('(pointer: coarse)');
 let touchPOV=false,continuedPortrait=false;
@@ -270,7 +280,7 @@ function updateLookMode(mode){
 }
 const obscured=()=>[world,...document.querySelectorAll('body > :is(header,aside,#alerts,#bottom,#pins)')];
 const heroPOV=createHeroPOV({surface:$('#pov-surface'),joystick:$('#pov-stick'),state:s,
-  sensitivity:()=>preferences.sensitivity/100,canControl:()=>!!povHero&&!controlsOpen&&!document.hidden&&rotatePanel.hidden,lookMode:updateLookMode,changed:()=>view.invalidate(),leave:()=>cottageInside&&!povStatus?dismissPOVDialogue():exitHeroView(),interact:usePOVInteraction});
+  sensitivity:()=>preferences.sensitivity/100,canControl:()=>!!povHero&&!controlsOpen&&!homeMenuDialog.open&&!document.hidden&&rotatePanel.hidden,lookMode:updateLookMode,changed:()=>view.invalidate(),leave:()=>cottageInside&&!povStatus?dismissPOVDialogue():exitHeroView(),interact:usePOVInteraction});
 
 const parcel=createParcelHUD({state:s,village:game.village,hero:heroPOV,view,$,
   take:id=>{const changed=startParcelFavor(s,id);if(changed)void save();return changed;},
@@ -328,13 +338,15 @@ const raidCue=$('#pov-raid-cue'), lanternGuide=$('#pov-lantern-guide');
 const lanternLabel=$('#pov-lantern-label'), lanternArrow=$('#pov-lantern-arrow');
 const setText=(element,value)=>{if(element.textContent!==value)element.textContent=value;};
 function currentPOVTarget(){
-  if(!povHero||povStatus||cottageOpening||controlsOpen||!rotatePanel.hidden)return null;
+  if(!povHero||povStatus||cottageOpening||controlsOpen||homeMenuDialog.open||!rotatePanel.hidden)return null;
   const eye=heroPOV.pose,nav=heroPOV.navigation;
   if(!eye||!nav)return null;
   const targets=[];
   const add=(kind,label,point,lift,resident)=>targets.push({kind,label,point,lift,resident});
   if(cottageInside){
-    if(townInterior){
+    if(personalInside){
+      if(nearInteriorExit(eye,privateRoomLayouts.cabin))add('exit','Open door',privateRoomLayouts.cabin.door,1.45);
+    }else if(townInterior){
       if(nearInteriorExit(eye,townInterior.room))add('exit','Open door',townInterior.room.door,1.57);
     }else{
       if(nearCottageExit(eye))add('exit','Open door',cottageRoom.door,1.32);
@@ -343,6 +355,8 @@ function currentPOVTarget(){
   }else{
     const door=cottageDoor(s,eye,nav),market=parcel.deliveryPoint();
     if(door)add('enter','Open door',door.focus,1.28);
+    const home=homeDoor(s,eye,nav);
+    if(home)add('personal-home','Open my door',home.focus,1.28);
     for(const candidate of adjacentTownRooms(s,eye,nav,view.hasTownDoor)){
       add('town-interior','Open door',candidate.focus,candidate.site.era==='medieval'?1.45:1.28,candidate);
     }
@@ -418,18 +432,18 @@ function updateLanternGuide(now){
 }
 // Match building identity and fitted variant, not merely the interior art.
 function coopEye(){
-  if(!povHero||povStatus||!heroPOV.pose)return null;
+  if(!povHero||povStatus||personalInside||!heroPOV.pose)return null;
   const space=townInterior?sharedRoomId(townInterior.site,townInterior.key):cottageInside?'cottage':undefined;
   return cottageInside&&!space?null:{...heroPOV.pose,moving:lastWalking,space,look:residentLook(s)};
 }
 function cottageHeader(){
   const name=residentName(s);
-  $('#pov-name').textContent=povStatus?name+' · '+povStatus:cottageInside?(townInterior?.room.name??'Rowan Cottage'):name+' · First person';
+  $('#pov-name').textContent=povStatus?name+' · '+povStatus:cottageInside?(personalInside?'My home':townInterior?.room.name??'Rowan Cottage'):name+' · First person';
   $('[data-act="pov-exit"]').hidden=false;
 }
 function leaveCottage(){
   if(!cottageInside)return;
-  cottageInside=false;townInterior=null;dismissPOVDialogue();
+  cottageInside=false;personalInside=false;townInterior=null;dismissPOVDialogue();
   view.setCottage(null);
   view.setHeroPOV(heroPOV.leaveSpace());
   cottageHeader();
@@ -452,7 +466,8 @@ function usePOVInteraction(){
       if(result.wage)sayInPOV('Job finished',result.title+' · You earned '+result.wage+' gold.'+(result.levelUp?' '+result.levelUp.name+' reached level '+result.levelUp.level+'.':''));
       updatePocket();void save();
     }
-  }else if(target.kind==='enter')void openCottage();
+  }else if(target.kind==='personal-home')void openPersonalHome();
+  else if(target.kind==='enter')void openCottage();
   else if(target.kind==='town-interior')void openTownInterior(target.resident);
   else if(target.kind==='exit')leaveCottage();
   else if(target.kind==='mira'){
@@ -494,6 +509,22 @@ function usePOVInteraction(){
     }
   }
   updatePOVInteractions();
+}
+async function openPersonalHome(){
+  const eye=heroPOV.pose;
+  if(!homeDoor(s,eye,heroPOV.navigation)||cottageOpening)return;
+  const pending=Symbol();cottageOpening=pending;updatePOVInteractions();
+  try{
+    const room=await view.preparePersonalHome();
+    if(cottageOpening!==pending||heroPOV.pose!==eye||!homeDoor(s,eye,heroPOV.navigation))return;
+    const cottage=privateRoomLayouts.cabin;
+    const next=heroPOV.enterSpace(cottage.spawn,personalNavigation(cottage));
+    if(!next)return;
+    personalInside=cottageInside=true;dismissPOVDialogue();
+    view.setCottage(room);view.setHeroPOV(next);
+    cottageHeader();
+  }catch{if(cottageOpening===pending)sayInPOV('My home','The door didn’t open. Try again.');}
+  finally{if(cottageOpening===pending){cottageOpening=null;updatePOVInteractions();}}
 }
 async function openCottage(){
   const eye=heroPOV.pose;
@@ -575,7 +606,7 @@ function exitHeroView(){
   }
   updateLookMode(povLookMode);setRotatePanel();
   if(controlsOpen)showPreferences(false);
-  cottageOpening=null;cottageInside=false;townInterior=null;dismissPOVDialogue();povButton.hidden=true;
+  cottageOpening=null;cottageInside=false;personalInside=false;townInterior=null;dismissPOVDialogue();povButton.hidden=true;
   targetMarker.hidden=raidCue.hidden=lanternGuide.hidden=true;
   povRoot.classList.remove('pov-lantern-active');
   view.setCottage(null);
@@ -742,6 +773,17 @@ document.body.addEventListener('click',e=>{
       }else{clearJobOffer();sayInPOV('Jobs','Talk to the district lead again to start work.');}
       break;
     }
+    case 'find-home':{
+      const home=personalLand(s);
+      if(home){centre(home.x,home.z,19);view.invalidate();}
+      else if(!r.residentCreated)residentCreator.open(true);
+      break;
+    }
+    case 'decorate-home':
+      if(personalInside||(!cottageInside&&atHomeGarden(s,heroPOV.pose))){
+        heroPOV.suspend();homeMenu.open(personalInside?'interior':'garden');
+      }
+      break;
     case 'pov-exit':exitHeroView();break;
     case 'pov-settings':showPreferences(!controlsOpen);break;
     case 'pov-portrait':continuedPortrait=true;setPreferences({portrait:true});setRotatePanel();break;
@@ -796,6 +838,7 @@ document.body.addEventListener('click',e=>{
 
 function hud() {
   updatePocket();
+  $('[data-act="find-home"]').hidden=!personalLand(s);
   $('#season').textContent=s.season+' · '+(Object.keys(r.people).length+1)+' people';
   const alarm=$('#alarm'),dungeon=$('#dungeon');
   alarm.hidden=!r.report&&!r.raid;
@@ -845,7 +888,7 @@ function frame(now) {
     }else input.flush();
     if(now<lanternThanksUntil)view.invalidate();
     view.render(delta,!!povHero||input.active(),Math.min(.25,delta),heroWalk);
-    if(povHero){if(!cottageInside&&!povStatus)parcel.sync(now);updateLanternGuide(now);updateJobGuide();updatePOVInteractions(now);}
+    if(povHero){if(!cottageInside&&!povStatus)parcel.sync(now);updateLanternGuide(now);updateJobGuide();updatePOVInteractions(now);$('#resident-home-decor').hidden=!(personalInside||(!cottageInside&&atHomeGarden(s,heroPOV.pose)));}
     coopHost?.draw(coopEye());
     const pin=$('#portal'),g=campaignExpeditions&&gates[r.gate?.index];
     const spot=!povHero&&g&&view.project(g.x,g.z,4);
@@ -859,15 +902,22 @@ function frame(now) {
 document.addEventListener('visibilitychange',()=>{last=performance.now();presence(document.hidden);});
 window.addEventListener('pagehide',()=>presence(true));
 window.addEventListener('pageshow',()=>{last=performance.now();presence(document.hidden);});
+const homeMenuDialog=$('#resident-home-menu');
+const homeMenu=mountResidentHomeMenu({dialog:homeMenuDialog,state:s,changed(){
+  updatePocket();view.invalidate();void save();
+}});
+function ensurePersonalHome(){
+  if(setUpHome(s,castleObstacles(s)))view.invalidate();
+}
 const residentCreatorDialog=$('#resident-creator');
 const residentCreator=mountResidentCreator({dialog:residentCreatorDialog,state:s,preview:view.residentPortrait,done(initial){
-  const look=residentLook(s);rememberResidentAppearance(look);view.showResident(look);void save();
+  const look=residentLook(s);rememberResidentAppearance(look);view.showResident(look);ensurePersonalHome();void save();
   if(initial)enterResidentView();
 }});
 centre(0,0,31);
 loading.hidden=true;
 if(!r.residentCreated)residentCreator.open(true);
-else{rememberResidentAppearance(residentLook(s));view.showResident(residentLook(s));}
+else{rememberResidentAppearance(residentLook(s));view.showResident(residentLook(s));ensurePersonalHome();void save();}
 
 hud();
 requestAnimationFrame(frame);
