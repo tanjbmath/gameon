@@ -6,7 +6,7 @@ const job=(district,title,wage,steps)=>({district,title,wage,steps});
 const preferred=['moss','briar','poppy','pip','clover','saffron','fern','sage'];
 export const residentJobs=Object.freeze({
   chop:job('industry','Chop wood',8,Array.from({length:3},()=>step('Chop wood','the timber tree',[workSites.chop.x+1.65,workSites.chop.z],'tool'))),
-  mine:job('industry','Mine stone',10,Array.from({length:3},()=>step('Mine stone','the stone outcrop',[workSites.mine.x+1.65,workSites.mine.z],'pickaxe'))),
+  mine:job('industry','Mine stone',10,Array.from({length:3},()=>step('Mine stone','the stone outcrop',[workSites.mine.x+2.77,workSites.mine.z],'pickaxe'))),
   sweep:job('residential','Sweep the doorsteps',7,[
     step('Sweep doorstep','Greenroof Cottage','home-east','shovel'),step('Sweep doorstep','Rowan Cottage','home-west','shovel')]),
   harvest:job('agriculture','Bring in the barley',9,[
@@ -15,6 +15,7 @@ export const residentJobs=Object.freeze({
     step('Pick up bunting','the fair supplies',[13.3,4.0],'crate'),step('Hang bunting','the pavilion','green')]),
   books:job('education','Sort the schoolbooks',9,[
     step('Collect schoolbooks','the Owlcrest schoolhouse','owlcrest-school','crate'),step('Sort the books','the reading drop-off',[15.8,-29.8],'crate')]),
+  classwork:job('education','Attend arithmetic class · Hard',12,[step('Sit at a classroom desk','the Owlcrest schoolhouse','owlcrest-school')]),
   stock:job('commerce','Restock the market',10,[
     step('Pick up a crate','the delivery crates',[workSites.tradeCrates.x,workSites.tradeCrates.z+1.25],'crate'),step('Drop off the crate','Coppercross Market','coppercross-market','crate')]),
   water:job('environment','Water the saplings',8,[
@@ -87,14 +88,22 @@ export function residentJobTarget(state,nav){
 }
 export function finishResidentStep(state,target,eye,nav){
   const current=residentJobTarget(state,nav);
-  if(!current||!target||!eye||target.id!==current.id||target.index!==current.index||
+  if(!current||current.id==='classwork'||!target||!eye||target.id!==current.id||target.index!==current.index||
     Math.hypot(eye.x-current.stand.x,eye.z-current.stand.z)>1.75||!nav.lineClear(eye,current.stand))return null;
   const work=residentWork(state),job=residentJobs[current.id];
   if(work.job.index+1<job.steps.length){work.job.index++;return {tool:current.tool,wage:0};}
+  return payResidentJob(state,current.id);
+}
+export function finishResidentClass(state,result){
+  if(result?.type!=='complete'||result.tier!=='hard'||!(result.score>=10&&result.score<=100)||residentWork(state).job?.id!=='classwork')return null;
+  return payResidentJob(state,'classwork');
+}
+function payResidentJob(state,id){
+  const work=residentWork(state),job=residentJobs[id];
   const skill=residentSkill(state,job.district);
-  const wage=residentWage(state,current.id);
+  const wage=residentWage(state,id);
   work.gold=Math.min(Number.MAX_SAFE_INTEGER,work.gold+wage);work.job=null;
   work.skills[job.district]=Math.min(maxSkillJobs,skill.jobs+1);
   const next=residentSkill(state,job.district);
-  return {tool:current.tool,wage,title:job.title,levelUp:next.level>skill.level?next:null};
+  return {tool:job.steps.at(-1).tool,wage,title:job.title,levelUp:next.level>skill.level?next:null};
 }

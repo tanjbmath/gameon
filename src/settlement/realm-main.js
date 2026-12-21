@@ -1,3 +1,6 @@
+import {classroomSeat,correctClassAnswer} from './resident-class.js';
+import {nextHardArithmetic} from './resident-hard-arithmetic.js';
+import {residentJobCarry,residentJobCue} from './resident-job-art.js';
 import {atHomeGarden,homeBedInReach,homeBedView,homeDoor,personalLand,setUpHome} from './resident-home.js';
 import {mountResidentHomeMenu} from './resident-home-menu.js';
 import {castleObstacles} from './medieval-castle.js';
@@ -5,7 +8,7 @@ import {interiorNavigation as personalNavigation,townInteriors as privateRoomLay
 import {residentId,residentLook,residentName,rememberResidentAppearance} from './resident-profile.js';
 import {mountResidentCreator} from './resident-creator.js';
 import {setupResidentTown} from './resident-town.js';
-import {jobsInDistrict,residentJobs,residentLead,residentWork,startResidentJob,residentJobTarget,finishResidentStep,abandonResidentJob,residentSkill,residentWage,residentDistrictName} from './resident-jobs.js';
+import {jobsInDistrict,residentJobs,residentLead,residentWork,startResidentJob,residentJobTarget,finishResidentStep,abandonResidentJob,finishResidentClass,residentSkill,residentWage,residentDistrictName} from './resident-jobs.js';
 import './resident.css';
 import {sharedRoomId} from './realm-coop-rooms.js';
 import {campaignExpeditions} from './campaign-features.js';
@@ -192,7 +195,7 @@ coopButton.addEventListener('click',async()=>{
   }catch{$('#coop-state').textContent='Co-op could not open. Reload the game to try again.';}
   finally{coopStarting=false;}
 });
-let povHero='',povRestoreFocus=null,cottageInside=false,personalInside=false,restingAtHome=false,townInterior=null,cottageOpening=null,talkUntil=0,povStatus='',povLookMode='touch';
+let povHero='',povRestoreFocus=null,cottageInside=false,personalInside=false,restingAtHome=false,classSession=null,townInterior=null,cottageOpening=null,talkUntil=0,povStatus='',povLookMode='touch';
 const rotatePanel=$('#pov-rotate'),povRoot=$('#hero-pov'),portrait=matchMedia('(orientation: portrait)');
 const coarsePointer=matchMedia('(pointer: coarse)');
 let touchPOV=false,continuedPortrait=false;
@@ -284,7 +287,7 @@ function updateLookMode(mode){
 }
 const obscured=()=>[world,...document.querySelectorAll('body > :is(header,aside,#alerts,#bottom,#pins)')];
 const heroPOV=createHeroPOV({surface:$('#pov-surface'),joystick:$('#pov-stick'),state:s,
-  sensitivity:()=>preferences.sensitivity/100,canControl:()=>!!povHero&&!restingAtHome&&!controlsOpen&&!homeMenuDialog.open&&!document.hidden&&rotatePanel.hidden,lookMode:updateLookMode,changed:()=>view.invalidate(),leave:()=>cottageInside&&!povStatus?dismissPOVDialogue():exitHeroView(),interact:usePOVInteraction});
+  sensitivity:()=>preferences.sensitivity/100,canControl:()=>!!povHero&&!restingAtHome&&!classSession&&!controlsOpen&&!homeMenuDialog.open&&!document.hidden&&rotatePanel.hidden,lookMode:updateLookMode,changed:()=>view.invalidate(),leave:()=>cottageInside&&!povStatus?dismissPOVDialogue():exitHeroView(),interact:usePOVInteraction});
 
 const parcel=createParcelHUD({state:s,village:game.village,hero:heroPOV,view,$,
   take:id=>{const changed=startParcelFavor(s,id);if(changed)void save();return changed;},
@@ -331,7 +334,7 @@ function updateJobGuide(){
   const next=jobRoute?.find(p=>Math.hypot(p.x-eye.x,p.z-eye.z)>1.2)??target.stand;
   const direction=Math.atan2(next.x-eye.x,next.z-eye.z)-eye.yaw;
   const arrow=['↑','↗','→','↘','↓','↙','←','↖'][((Math.round(direction/(Math.PI/4))%8)+8)%8];
-  setText(jobGuide,dist>2.2?arrow+' '+target.spot+' · '+Math.ceil(dist)+' m':target.label+' · '+(target.index+1)+'/'+target.total);
+  setText(jobGuide,dist>2.2?arrow+' '+target.spot+' · '+Math.ceil(dist)+' m':target.id==='classwork'?'Go inside and sit at a desk':target.label+' · '+(target.index+1)+'/'+target.total);
 }
 function sayInPOV(name,line,ms=6500){
   povSpeaker.textContent=name;povLine.textContent=line;
@@ -343,7 +346,7 @@ const lanternLabel=$('#pov-lantern-label'), lanternArrow=$('#pov-lantern-arrow')
 const setText=(element,value)=>{if(element.textContent!==value)element.textContent=value;};
 const privateBed=privateRoomLayouts.cabin.fixtures.bed;
 function currentPOVTarget(){
-  if(!povHero||povStatus||cottageOpening||controlsOpen||homeMenuDialog.open||!rotatePanel.hidden)return null;
+  if(!povHero||povStatus||cottageOpening||controlsOpen||homeMenuDialog.open||classSession||!rotatePanel.hidden)return null;
   const eye=heroPOV.pose,nav=heroPOV.navigation;
   if(!eye||!nav)return null;
   const targets=[];
@@ -353,6 +356,8 @@ function currentPOVTarget(){
       if(nearInteriorExit(eye,privateRoomLayouts.cabin))add('exit','Open door',privateRoomLayouts.cabin.door,1.45);
       if(homeBedInReach(eye,nav,privateBed))add('rest','Lie down',privateBed,.80);
     }else if(townInterior){
+      const seat=residentWork(s).job?.id==='classwork'&&classroomSeat(townInterior.site,townInterior.room,eye,nav);
+      if(seat)add('class-seat','Sit for arithmetic',seat.focus,.82,seat);
       if(nearInteriorExit(eye,townInterior.room))add('exit','Open door',townInterior.room.door,1.57);
     }else{
       if(nearCottageExit(eye))add('exit','Open door',cottageRoom.door,1.32);
@@ -367,7 +372,7 @@ function currentPOVTarget(){
       add('town-interior','Open door',candidate.focus,candidate.site.era==='medieval'?1.45:1.28,candidate);
     }
     const work=residentJobTarget(s,nav);
-    if(work&&Math.hypot(eye.x-work.stand.x,eye.z-work.stand.z)<1.75&&nav.lineClear(eye,work.stand)){
+    if(work&&work.id!=='classwork'&&Math.hypot(eye.x-work.stand.x,eye.z-work.stand.z)<1.75&&nav.lineClear(eye,work.stand)){
       const near=Math.hypot(eye.x-work.focus.x,eye.z-work.focus.z)<.45;
       const focus=near?{x:eye.x+Math.sin(eye.yaw),z:eye.z+Math.cos(eye.yaw)}:work.focus;
       add('job-step',work.label,focus,1.05,work);
@@ -453,6 +458,7 @@ function cottageHeader(){
 }
 function leaveCottage(){
   if(!cottageInside)return;
+  if(classSession)classDialog.close();
   restAtHome(false);cottageInside=false;personalInside=false;townInterior=null;dismissPOVDialogue();
   view.setCottage(null);
   view.setHeroPOV(heroPOV.leaveSpace());
@@ -488,7 +494,9 @@ function usePOVInteraction(){
     if(now-lastJobStep<380)return;
     const result=finishResidentStep(s,target.resident,eye,heroPOV.navigation);
     if(result){
-      lastJobStep=now;view.residentGesture(result.tool,target.resident.focus);view.invalidate();
+      lastJobStep=now;
+      const cue=residentJobCue(target.resident.id,target.resident.index);
+      if(cue)view.residentGesture(cue,target.resident.focus,eye);
       if(result.wage)sayInPOV('Job finished',result.title+' · You earned '+result.wage+' gold.'+(result.levelUp?' '+result.levelUp.name+' reached level '+result.levelUp.level+'.':''));
       updatePocket();void save();
     }
@@ -497,6 +505,7 @@ function usePOVInteraction(){
   else if(target.kind==='town-interior')void openTownInterior(target.resident);
   else if(target.kind==='exit')leaveCottage();
   else if(target.kind==='rest')restAtHome(true);
+  else if(target.kind==='class-seat')openArithmeticClass(target.resident);
   else if(target.kind==='mira'){
     sayInPOV('Mira',townTalk.next({id:'mira',role:'Housekeeper',sector:'residential',season:s.season}));
     view.invalidate();
@@ -623,6 +632,7 @@ function enterResidentView(pointer){
 }
 function exitHeroView(){
   if(!povHero)return;
+  if(classSession)classDialog.close();
   restAtHome(false);
   const street=cottageInside?heroPOV.leaveSpace():heroPOV.pose;
   view.showResident(residentLook(s),street);
@@ -797,7 +807,8 @@ document.body.addEventListener('click',e=>{
       const offer=jobLeadOffer,lead=offer&&r.people[offer.id];
       if(offer&&lead&&residentJobs[id]?.district===offer.district&&townResidentsInReach({state:s,village:game.village,eye:heroPOV.pose,nav:heroPOV.navigation,watch:townFrontier.watchResidents()}).some(p=>p.id===offer.id)
          &&startResidentJob(s,id,offer.id)){
-        clearJobOffer();sayInPOV(lead.name,'Thanks for helping! Follow the job marker.');void save();
+        if(id==='mine')view.resetMiningVisual();
+        clearJobOffer();sayInPOV(lead.name,id==='classwork'?'Take a seat in the schoolhouse when you’re ready.':'Thanks for helping! Follow the job marker.');void save();
       }else{clearJobOffer();sayInPOV('Jobs','Talk to the district lead again to start work.');}
       break;
     }
@@ -915,6 +926,7 @@ function frame(now) {
       lastWalking=(heroWalk?.distance??0)>.002;
     }else input.flush();
     if(now<lanternThanksUntil)view.invalidate();
+    view.setResidentCarry(povHero&&!cottageInside?residentJobCarry(residentWork(s).job):null);
     view.render(delta,!!povHero||input.active(),Math.min(.25,delta),heroWalk);
     if(povHero){if(!cottageInside&&!povStatus)parcel.sync(now);updateLanternGuide(now);updateJobGuide();updatePOVInteractions(now);$('#resident-home-decor').hidden=restingAtHome||!(personalInside||(!cottageInside&&atHomeGarden(s,heroPOV.pose)));}
     coopHost?.draw(coopEye());
@@ -930,6 +942,46 @@ function frame(now) {
 document.addEventListener('visibilitychange',()=>{last=performance.now();presence(document.hidden);});
 window.addEventListener('pagehide',()=>presence(true));
 window.addEventListener('pageshow',()=>{last=performance.now();presence(document.hidden);});
+
+const classDialog=document.createElement('dialog');
+classDialog.id='resident-class';
+classDialog.setAttribute('aria-labelledby','resident-class-title');
+classDialog.innerHTML=`<div class="home-heading"><h2 id="resident-class-title">Owlcrest · Hard arithmetic</h2><button type="button" aria-label="Leave class">×</button></div>
+  <form><p id="resident-equation"></p><label>Answer <input inputmode="numeric" pattern="[0-9]+" maxlength="4" autocomplete="off" required></label>
+  <button type="submit">Check answer</button><p role="status">MiniSTEP · Hard</p></form>`;
+document.body.append(classDialog);
+const classStatus=classDialog.querySelector('[role=status]'),classInput=classDialog.querySelector('input');
+const classRecent=new Set();
+classDialog.querySelector('button').onclick=()=>classDialog.close();
+function openArithmeticClass(seat){
+  if(!seat||classSession||residentWork(s).job?.id!=='classwork'||!townInterior)return;
+  const question=nextHardArithmetic(classRecent);
+  classSession={question,site:townInterior.site.id};
+  const {spot,focus}=seat;
+  heroPOV.suspend();
+  view.setHeroPOV({...heroPOV.pose,...spot,yaw:Math.atan2(focus.x-spot.x,focus.z-spot.z),pitch:-.23,eyeY:1.12,seated:true});
+  classDialog.querySelector('#resident-equation').textContent=question.text;
+  classStatus.textContent='MiniSTEP · Hard';classInput.value='';
+  classDialog.showModal();
+}
+classDialog.addEventListener('close',()=>{
+  classSession=null;
+  if(povHero&&cottageInside)view.setHeroPOV(heroPOV.pose);
+  updatePOVInteractions();
+});
+classDialog.querySelector('form').addEventListener('submit',e=>{
+  e.preventDefault();
+  if(!classSession||!classDialog.open||townInterior?.site.id!==classSession.site)return;
+  if(!correctClassAnswer(classSession.question,classInput.value)){
+    classStatus.textContent='Not quite. Try again!';classInput.select();return;
+  }
+  const earned=finishResidentClass(s,{type:'complete',tier:'hard',score:100});
+  if(!earned)return;
+  classDialog.close();
+  sayInPOV('Class finished','You earned '+earned.wage+' gold.'+(earned.levelUp?' Knowledge reached level '+earned.levelUp.level+'.':''));
+  updatePocket();void save();
+});
+
 const homeMenuDialog=$('#resident-home-menu');
 const homeMenu=mountResidentHomeMenu({dialog:homeMenuDialog,state:s,changed(){
   updatePocket();view.invalidate();void save();

@@ -44,3 +44,13 @@ button[data-act="find-home"],button[data-act="character"]{min-width:40px;min-hei
 }
 
 #hero-pov.pov-resting #pov-stick{display:none}
+
+#resident-class{width:min(920px,96vw);max-height:92dvh;padding:0;border:2px solid #dfc084;border-radius:20px;background:#fff5dc;color:#243d35;overflow:auto}
+#resident-class::backdrop{background:#112e2850}
+#resident-class [role=status]{margin:.48rem 1rem}
+#resident-class{width:min(28rem,94vw)}
+#resident-class form{text-align:center;padding:.55rem 1rem 1rem;display:grid;justify-items:center;gap:.45rem}
+#resident-equation{font-size:clamp(1.55rem,5vw,2.4rem);font-weight:850;margin:.1em auto .24em}
+#resident-class input{border:1px solid #b59963;border-radius:10px;padding:.48em;font:inherit;font-size:1.1rem;width:5.2em;text-align:center;background:#fffdf4}
+#resident-class form>button{background:#f2cc82;border:1px solid #a77a42;border-radius:13px;padding:.5em .95em;font:inherit;cursor:pointer}
+#resident-class [role=status]{min-height:1.3em}

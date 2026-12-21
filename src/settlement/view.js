@@ -1,3 +1,4 @@
+import {makeResidentJobArt} from './resident-job-art.js';
 import {createResidentHomeArt,dressResidentRoom} from './resident-home-art.js';
 import {residentId,residentLook,residentSpawn} from './resident-profile.js';
 import {createCoopAvatar} from './realm-coop-avatar.js';
@@ -733,6 +734,8 @@ export async function createSettlementView(container, state, village, {extension
   setPosition(stump, workSites.chop);
   const ore = object('rockTall',2.35,scene);
   setPosition(ore, { ...workSites.mine, angle: .42 });
+  const jobArt=makeResidentJobArt(scene,assets,walkingHeight,ore);
+  let lastChop=-Infinity;
   const timber = object('wood',.82,scene);
   const stone = object('flint',.69,scene);
   for (const [x,z,size] of [[-.65,.52,1.1],[.37,-.39,1.38],[-.53,-.64,1.58]]) {
@@ -2421,6 +2424,10 @@ export async function createSettlementView(container, state, village, {extension
       if(!eye.resting)heroHands?.draw(renderer,heroCamera,heroWalk,reduceMotion.matches);
       return;
     }
+    const workNow=performance.now();
+    jobArt.update(Math.min(.2,animationDt),workNow,reduceMotion.matches);
+    const chopAge=(workNow-lastChop)/1000;
+    tree.rotation.z=!reduceMotion.matches&&chopAge<.65?.052*Math.sin(chopAge*28)*Math.exp(-4*chopAge):0;
     baseTime = state.time;
     homeDraw??=createResidentHomeArt(scene,state,assets,walkingHeight);homeDraw.sync();
     syncBuildings();
@@ -2693,7 +2700,7 @@ export async function createSettlementView(container, state, village, {extension
     if (!dirty) return;
     if(eye){
       const {x,z,yaw,pitch}=eye;
-      const y=(eye.spectating||eye.resting?eye.eyeY:undefined)??((roomView&&!eye.spectating?0:walkingHeight(x,z))+1.62);
+      const y=(eye.spectating||eye.resting||eye.seated?eye.eyeY:undefined)??((roomView&&!eye.spectating?0:walkingHeight(x,z))+1.62);
       heroCamera.position.set(x,y,z);
       const flat=Math.cos(pitch);
       heroCamera.lookAt(x+Math.sin(yaw)*flat,y+Math.sin(pitch),z+Math.cos(yaw)*flat);
@@ -2920,11 +2927,16 @@ export async function createSettlementView(container, state, village, {extension
       .sort((a,b)=>b.radius-a.radius);
   }
   return { flowerPreview:flowersView.preview, blossomCrowns, loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, projectPOV, setCoopAvatar, coopPoint:()=>coopPoint, blossomAudit:()=>({...blossomAudit}), citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
-    resetCamera, lookToOwlcrest, setHeroPOV, showResident, residentPortrait, residentGesture:(tool,point)=>{
-      heroHands?.swingWork(tool);
-      if(point&&(tool==='tool'||tool==='pickaxe')&&!reduceMotion.matches)
-        particles.emit(new THREE.Vector3(point.x,walkingHeight(point.x,point.z)+.52,point.z),tool==='tool'?'#d39850':'#bcb9ae',8,true);
-    }, prepareCottage, prepareInterior, preparePersonalHome, hasTownDoor, setCottage, setSelection, setBuildableAreas, setPreview, touchesPreview, buildingAt, previewAnchor, reveal,
+    resetCamera, lookToOwlcrest, setHeroPOV, showResident, residentPortrait, residentGesture:(cue,point,viewEye)=>{
+      heroHands?.swingWork(cue.tool,cue.motion);
+      if(cue.visual==='wood')lastChop=performance.now();
+      if(point&&viewEye){
+        jobArt.played(cue,point,viewEye,performance.now(),reduceMotion.matches);
+        worldSound(cue.sound,point.x,point.z);
+      }
+      dirty=true;
+    }, setResidentCarry:(tool)=>heroHands?.setWorkCarry(tool),
+    resetMiningVisual:()=>jobArt.resetMine(), prepareCottage, prepareInterior, preparePersonalHome, hasTownDoor, setCottage, setSelection, setBuildableAreas, setPreview, touchesPreview, buildingAt, previewAnchor, reveal,
     playerAvatar:()=>playerWalk?.person, setVisitorAvatar, santaVisitor:()=>santaWalk?.person, santaGiftVisual,
     lostDuckling:()=>duckActor?duck:null, travellingFiddler:()=>fiddleActor?fiddler:null, fiddlerInFocus:()=>followed===fiddler,
     cancelEventCamera:(restore=true)=>{if(followed===duck||followed===fiddler)stopFollowing(restore);} };

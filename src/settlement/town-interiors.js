@@ -151,7 +151,7 @@ export function townRoomKey(site){
   if(!site)return null;
   if(site.castleRoom)return Object.hasOwn(castleDoors,site.castleRoom)?castleDoors[site.castleRoom].id:null;
   if(!site.era||site.era==='forest')return Object.hasOwn(townInteriors,site.kind)?site.kind:null;
-  return medievalRoom(site)?.id??null;
+  return medievalRoom(site)?.id??(site.id==='owlcrest-school'&&site.kind==='school'&&site.era!=='medieval'?'school':null);
 }
 
 export function townRoomFor(site,jobs=[]){
