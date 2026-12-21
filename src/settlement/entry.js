@@ -10,7 +10,7 @@ if(classic){
   picture.querySelector('source').srcset=new URL('../assets/settlement/alderbrook-arrival-wide.webp',import.meta.url).href;
   picture.querySelector('img').src=new URL('../assets/settlement/alderbrook-arrival.webp',import.meta.url).href;
 }
-(classic?import('./main.js'):import('./realm-main.js')).catch(error=>{
+(query.get('coop')==='visit'?import('./realm-coop-guest.js'):classic?import('./main.js'):import('./realm-main.js')).catch(error=>{
   console.error(error);
   document.getElementById('loading-text').textContent='Alderbrook could not load. Please try again.';
   const retry=document.getElementById('load-retry');

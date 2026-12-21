@@ -1,0 +1,35 @@
+#gameon-coop{width:44px;height:44px;flex:0 0 44px;border-radius:14px}
+#gameon-coop.coop-pending{outline:3px solid #ffdd8e;outline-offset:3px;background:#734730}
+.coop-title{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 15px;background:#254e43;color:#fff0bf}
+.coop-title button{min-width:44px;min-height:44px;border:1px solid #f2cd81;border-radius:14px;font-size:26px}
+.coop-content{padding:15px 17px 17px;overflow:auto;min-width:0}
+.coop-content p{margin-bottom:10px}
+.coop-small{font-size:13px;color:#59604c}
+#coop-code{display:block;letter-spacing:.15em;font:600 clamp(22px,7vw,31px) Fredoka;text-align:center;background:#ffe6a9;color:#533919;border:1px solid #c19a51;border-radius:12px;padding:6px 8px;margin:7px 0 11px}
+.coop-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0 11px}
+.coop-controls button,.coop-guest-actions button,.coop-guest-actions a{display:flex;align-items:center;justify-content:center;min-height:44px;padding:6px 10px;border-radius:10px;background:#edce91;color:#4c3823;border:1px solid #a37a3e;text-decoration:none;font:var(--round);pointer-events:auto}
+.coop-controls .primary,.coop-guest-actions .primary{background:#285749;color:#fff1bf}
+#coop-visit-note{position:absolute;left:max(12px,env(safe-area-inset-left));top:max(62px,calc(env(safe-area-inset-top) + 53px));font-size:12px;padding:3px 8px;border-radius:10px;pointer-events:none}
+.coop-remote-tag{position:absolute;top:0;left:0;padding:3px 7px;margin:-6px 0 0 -22px;font:800 12px Nunito;white-space:nowrap;pointer-events:none;border-radius:8px;color:#dff4ff;border-color:#ade4ec;background:#1d414af2}
+#coop-guest-intro{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:12px;background:radial-gradient(ellipse at 55% 42%,#3a6e55,#142e2b 100%);overflow:auto}
+#coop-guest-intro>section{width:min(420px,100%);padding:16px;display:grid;gap:12px}
+#coop-room{display:block;width:100%;height:46px;margin:5px 0 0;border:2px solid #ba965e;border-radius:10px;background:#fff7da;color:#302d23;padding:9px;font:600 17px Fredoka;text-transform:uppercase;letter-spacing:.13em;user-select:auto}
+.coop-guest-actions{display:flex;flex-wrap:wrap;gap:8px}
+.coop-guest-actions a:focus-visible{text-decoration:underline}
+#coop-guest-intro .coop-small{color:#ebddb4}
+@media(max-width:430px){
+  #gameon-coop{width:42px;flex-basis:42px;height:42px}
+  #coop-visit-note{top:59px}
+}
+.pov-spectator #coop-visit-note{display:none}
+@media(max-width:355px){.top-actions{gap:3px}}
+
+#guest-door-focus{position:absolute;inset:0 auto auto 0;width:19px;height:19px;margin:-9.5px;border-radius:50%;border:2px solid #ffe5a4;box-shadow:0 0 5px #492a15;pointer-events:none}
+#guest-door-note{position:absolute;left:50%;bottom:24%;transform:translateX(-50%);max-width:64%;text-align:center;padding:.4rem .75rem;pointer-events:none}
+
+.coop-nickname{display:block;margin:.55rem 0;color:inherit}
+.coop-nickname small{font-weight:400}
+.coop-nickname input{display:block;width:100%;min-height:44px;margin:.25rem 0;padding:7px 10px;border:1px solid #ba965e;border-radius:10px;background:#fff7da;color:#302d23;font:inherit;pointer-events:auto;user-select:auto}
+.coop-remote-tag,#guest-location{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.coop-remote-tag{max-width:min(28vw,148px);margin-left:0}
+#guest-location{display:block;align-content:center;min-width:0;max-width:48vw}

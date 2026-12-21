@@ -27,11 +27,17 @@ export const nearCottageExit=eye=>gap(eye,cottageRoom.exit)<1.25&&facingDoor(eye
 export const nearCottageResident=eye=>gap(eye,cottageRoom.mira)<1.95
   &&cottageNavigation.lineClear(eye,{x:.80,z:-1.40});
 
-export function cottageDoor(state,eye,nav){
-  if(!eye||!nav)return null;
+export function availableCottage(state){
   const site=state.buildings.find(p=>p.id==='home-west'&&p.kind==='cottageRed'&&p.sector==='residential'
     &&(!p.era||p.era==='forest'));
   if(!site||state.jobs.some(j=>j.demolish===site.id||j.demolish?.id===site.id))return null;
+  return site;
+}
+
+export function cottageDoor(state,eye,nav){
+  if(!eye||!nav)return null;
+  const site=availableCottage(state);
+  if(!site)return null;
   const door=entrance(site,.95);
   return gap(eye,door)<1.75&&nav.clear(door)&&nav.lineClear(eye,door)
     &&facingDoor(eye,entrance(site,0))?{site,door,focus:entrance(site,0)}:null;

@@ -1,0 +1,73 @@
+import * as THREE from 'three';
+import {assetObject} from '../view/models.js';
+
+const models={vale:'hero',rune:'keeper',orla:'guardian'};
+// A single presentation-only remote character, not part of the citizen
+// roster, homes, collisions, workloads, raids or save state.
+export function createCoopAvatar(scene,assets,ground,reduced){
+  let root=null,model=null,target=null,mixer=null,working='',tracks={},last=0,lastInMotion=0,animationUntil=0;
+  function clear(){
+    if(root){mixer.stopAllAction();mixer.uncacheRoot(root);root.removeFromParent();}
+    root=model=target=mixer=null;tracks={};working='';lastInMotion=0;animationUntil=0;
+  }
+  function set(pose){
+    if(!pose){if(root)clear();return;}
+    const name=models[pose.hero];
+    if(!name)return;
+    if(name!==model){
+      clear();
+      model=name;
+      const asset=assets[name];
+      root=assetObject(asset,1.91*Math.max(...asset.size)/asset.size.y);
+      root.traverse(n=>{
+        if(/^(Knife|1H_Wand|2H_Staff|Spellbook|1H_Sword|2H_Sword|.*Shield)(?:_.*)?$/i.test(n.name))n.visible=false;
+      });
+      scene.add(root);
+      root.position.set(pose.x,ground(pose.x,pose.z),pose.z);
+      root.rotation.y=pose.yaw;
+      mixer=new THREE.AnimationMixer(root);
+      for(const [key,clipName] of [['walk','Walking_A'],['idle','Idle']]){
+        const clip=[...asset.animations,...assets.workAnimations.animations].find(c=>c.name===clipName);
+        if(clip)tracks[key]=mixer.clipAction(clip);
+      }
+      last=performance.now();
+    }
+    // The coordinates describe a pose, not an instruction to the simulation.
+    target={...pose};
+    if(target.moving)lastInMotion=performance.now();
+  }
+  function draw(){
+    if(!target||!root)return null;
+    const now=performance.now(),dt=Math.min(.08,Math.max(0,(now-last)/1000));
+    last=now;
+    const distance=Math.hypot(target.x-root.position.x,target.z-root.position.z);
+    const a=reduced.matches||distance>2.5?1:1-Math.exp(-dt*18);
+    root.position.x+=(target.x-root.position.x)*a;
+    root.position.z+=(target.z-root.position.z)*a;
+    root.position.y=ground(root.position.x,root.position.z);
+    const turn=target.yaw-root.rotation.y;
+    root.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*a;
+    const motion=!reduced.matches&&(distance>.045||target.moving&&now-lastInMotion<250)?'walk':'idle';
+    if(motion!==working){
+      const previous=tracks[working],next=tracks[motion];
+      if(previous&&next&&!reduced.matches){
+        previous.fadeOut(.10);
+        next.reset().setEffectiveWeight(1).fadeIn(.10).play();
+        animationUntil=now+145;
+      }else{
+        previous?.stop();
+        next?.reset().setEffectiveWeight(1).play();
+      }
+      working=motion;
+    }
+    mixer.update(dt);
+    return {x:root.position.x,z:root.position.z};
+  }
+  return {set,draw,get settling(){
+    if(!root||!target)return false;
+    const turn=target.yaw-root.rotation.y;
+    return Math.hypot(target.x-root.position.x,target.z-root.position.z)>.006
+      ||Math.abs(Math.atan2(Math.sin(turn),Math.cos(turn)))>.006
+      ||performance.now()-lastInMotion<275||performance.now()<animationUntil;
+  }};
+}
