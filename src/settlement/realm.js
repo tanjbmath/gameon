@@ -573,9 +573,18 @@ export function townLife(s,rng=Math.random) {
     record(s,'Landmark works',buildingName(pose)+(demolish?' replaces '+buildingName(demolish)+'.':' is under construction.'),[pose.x,pose.z]);
     return true;
   }
-  function build(civilianRoom) {
-    const ready=keys.filter(id=>r.budgets[id].weight>0 && canPay(r.budgets[id].stock,projectCost(s,id)) &&
-      (id==='watch'?!r.training:civilianRoom&&!s.jobs.some(j=>j.pose.sector===id)));
+  const fundedForBuild=id=>r.budgets[id].weight>0&&canPay(r.budgets[id].stock,projectCost(s,id));
+  const districtFree=id=>!s.jobs.some(j=>j.pose.sector===id);
+  function firstEraRebuilds(){
+    return keys.filter(id=>{
+      if(id==='watch'||!fundedForBuild(id)||!districtFree(id))return false;
+      const change=nextConversion(s,id);
+      return change&&chapterTimeMet(s,change[1])&&!districtEnteredEra(s,id,change[1]);
+    });
+  }
+  function build(civilianRoom,priority=[]) {
+    const ready=priority.length?[...priority]:keys.filter(id=>fundedForBuild(id) &&
+      (id==='watch'?!r.training:civilianRoom&&districtFree(id)));
     // Keep funded districts in the draw. Give an eligible era rebuild a
     // head start over cosmetic work, especially the first site on each path.
     const weights={};
@@ -683,14 +692,21 @@ export function townLife(s,rng=Math.random) {
       r.nextIncome=s.time+pace.workPayout;
       income(s);
     }
-    if(s.time>=Math.max(nextCommission,r.buildQuietUntil)&&r.landmarkOrder){
+    const reviewDue=s.time>=r.nextBuild;
+    const orderDue=r.landmarkOrder&&s.time>=Math.max(nextCommission,r.buildQuietUntil);
+    // A paid decoration cannot keep bumping a first era rebuild. Reserve
+    // the last crew slot until the ordinary build review; don't take over
+    // a job that a builder has already started.
+    const lastCrew=r.landmarkOrder&&(reviewDue||orderDue)&&crewSlots()-s.jobs.length===1;
+    const priority=lastCrew?firstEraRebuilds():[];
+    if(orderDue){
       nextCommission=s.time+2;
-      commission();
+      if(!priority.length)commission();
     }
-    if(s.time>=r.nextBuild) {
+    if(reviewDue) {
       const review=Math.min(210,Math.max(0,(r.clock.active-900)/20));
       r.nextBuild=s.time+review+waitFor(pace.buildReview,pace.buildJitter,rng);
-      if(s.time>=r.buildQuietUntil)build(s.jobs.length<crewSlots());
+      if(s.time>=r.buildQuietUntil)build(s.jobs.length<crewSlots(),priority);
     }
     if(s.time>=r.nextArrival) {
       arrive();

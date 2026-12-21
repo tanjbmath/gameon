@@ -6,6 +6,8 @@ import {goldStore,sectors} from '../src/settlement/definitions.js';
 import {groupedLandmarks} from '../src/settlement/landmark-catalog.js';
 import {placementProblem,roadDistance} from '../src/settlement/layout.js';
 import {plannedLots} from '../src/settlement/realm-planning.js';
+import {chapters} from '../src/settlement/realm-idle.js';
+import {goods} from '../src/settlement/budget.js';
 import {forestProgress} from '../src/settlement/progression.js';
 
 const rng=()=>.4;
@@ -104,4 +106,39 @@ test('demolition fallback only replaces unoccupied old décor and can save mid-d
   s.buildings.pop();
   s.jobs.push({id:'project-92',pose:swap.pose,upgrade:false,commission:true,previous:old,elapsed:5,duration:155});
   assert.deepEqual(storeJob(reloaded(s),kind).previous,old);
+});
+
+
+test('queued landmarks cannot take the last crew from a funded first era rebuild',()=>{
+  const setup=()=>{
+    const s=town(),r=s.realm,g=townLife(s,rng);
+    for(const [id,d] of Object.entries(s.districts)){
+      d.level=6;
+      s.discoveries.push(...sectors[id].developments,sectors[id].mature);
+    }
+    r.clock.active=chapters.medieval;
+    r.nextBuild=1;
+    for(const [id,b] of Object.entries(r.budgets))b.weight=id==='education'?10:0;
+    r.budgets.education.stock=goods(1000,1000,1000);
+    const builders=g.village.people.filter(p=>p.role==='builder');
+    for(const p of builders.slice(1))r.people[p.id].rest=1000;
+    g.village.people.forEach(p=>{if(builders.slice(1).includes(p))p.away=true;});
+    assert.equal(g.crewSlots(),1);
+    g.village.step=()=>{};
+    return {s,r,g};
+  };
+  const base=setup(),shopping=setup(),kind='giantsTea';
+  const start=shopping.s.gold;
+  assert.equal(orderLandmark(shopping.s,kind,shopping.g.village.people),'ordered');
+  base.g.step(1);shopping.g.step(1);
+  assert.equal(base.s.jobs[0].pose.era,'medieval');
+  assert.deepEqual(shopping.s.jobs,base.s.jobs);
+  assert.equal(shopping.r.landmarkOrder.kind,kind);
+  assert.equal(shopping.s.gold,start-goldStore[kind].price);
+  assert.deepEqual(reloaded(shopping.s).realm.landmarkOrder,shopping.r.landmarkOrder);
+  for(let i=0;i<240;i++)shopping.g.step(1);
+  assert.ok(shopping.s.buildings.some(p=>p.sector==='education'&&p.era==='medieval'));
+  assert.ok(storeJob(shopping.s,kind)||storePlacement(shopping.s,kind));
+  assert.equal(shopping.r.landmarkOrder,undefined);
+  assert.equal(shopping.s.gold,start-goldStore[kind].price);
 });
