@@ -250,3 +250,8 @@ body.hero-pov-active>:is(header,aside,#alerts,#bottom,#pins){visibility:hidden}
   .pov-actions{gap:4px}
   .pov-head .plate{padding-inline:7px;font-size:12px}
 }
+
+#pov-fullscreen{display:grid;place-items:center;flex:none;width:44px;min-height:44px;padding:0}
+#pov-fullscreen svg{width:20px;height:20px}
+#pov-fullscreen[aria-pressed="true"]{background:#24483e;color:#fff0cf}
+#pov-screen-note{position:absolute;z-index:5;top:max(60px,calc(env(safe-area-inset-top) + 52px));left:50%;translate:-50% 0;width:max-content;max-width:calc(100vw - 30px);margin:0;padding:8px 13px;text-align:center;background:#24483e;color:#fff2d4;font-size:13px}

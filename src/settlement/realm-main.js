@@ -95,6 +95,7 @@ document.body.insertAdjacentHTML('beforeend',`
 <section id="hero-pov" aria-label="First-person hero controls" hidden>
   <div id="pov-surface" aria-hidden="true"></div>
   <div class="pov-head"><span class="plate" id="pov-name" tabindex="-1"></span><div class="pov-actions">
+    <button class="plate" id="pov-fullscreen" data-act="pov-fullscreen" aria-label="Full screen" title="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg></button>
     <button class="plate" data-act="pov-settings" aria-controls="pov-settings" aria-expanded="false">Look settings</button>
     <button class="plate" data-act="pov-exit">Town view</button></div></div>
   <div class="plate" id="pov-settings" hidden>
@@ -103,6 +104,7 @@ document.body.insertAdjacentHTML('beforeend',`
     <label class="pov-check"><input id="pov-portrait-preference" type="checkbox"> Skip the rotate reminder</label>
     <button type="button" data-act="pov-settings">Done</button>
   </div>
+  <p class="plate" id="pov-screen-note" role="status" hidden></p>
   <div class="plate" id="pov-raid-cue" role="status" hidden></div>
   <div class="plate" id="pov-lantern-guide" hidden><span id="pov-lantern-arrow" aria-hidden="true">↑</span><span id="pov-lantern-label" role="status"></span></div>
   <div id="pov-target" aria-hidden="true" hidden><i></i><span></span></div>
@@ -140,6 +142,34 @@ let preferences=loadPOVControls(),controlsOpen=false,returnedUntil=0,lanternThan
 let lanternRoute=null,lanternRefresh=0,lanternNav=null,lanternRouteKey='';
 const prefPanel=$('#pov-settings'),speedSlider=$('#pov-sensitivity'),portraitCheck=$('#pov-portrait-preference');
 const prefToggle=$('.pov-actions [data-act="pov-settings"]');
+const fullscreenButton=$('#pov-fullscreen'),screenNote=$('#pov-screen-note');
+let ownedFullscreen=false,screenNoticeTimer;
+function showScreenNotice(text){
+  screenNote.hidden=!text;screenNote.textContent=text;
+  clearTimeout(screenNoticeTimer);
+  if(text)screenNoticeTimer=setTimeout(()=>showScreenNotice(''),6500);
+}
+document.addEventListener('fullscreenchange',()=>{
+  if(!document.fullscreenElement)ownedFullscreen=false;
+  const full=!!document.fullscreenElement;
+  fullscreenButton.setAttribute('aria-label',full?'Exit full screen':'Full screen');
+  fullscreenButton.title=full?'Exit full screen':'Full screen';
+  fullscreenButton.setAttribute('aria-pressed',String(full));
+  showScreenNotice('');
+  view.invalidate();
+});
+async function togglePOVFullscreen(){
+  if(!povHero)return;
+  try{
+    if(document.fullscreenElement){await document.exitFullscreen();return;}
+    if(!document.fullscreenEnabled||!document.documentElement.requestFullscreen)throw Error('Fullscreen unavailable');
+    await document.documentElement.requestFullscreen({navigationUI:'hide'});
+    if(!povHero){if(document.fullscreenElement)await document.exitFullscreen();return;}
+    ownedFullscreen=true;
+  }catch{
+    if(povHero)showScreenNotice('Full screen isn’t available in this tab. Try opening GameOn directly in Chrome.');
+  }
+}
 function showPreferences(open){
   controlsOpen=open;prefPanel.hidden=!open;
   povRoot.classList.toggle('pov-settings-open',open);
@@ -442,7 +472,13 @@ function enterHeroView(id,pointer){
 }
 function exitHeroView(){
   if(!povHero)return;
-  povHero='';povStatus='';returnedUntil=0;updateLookMode(povLookMode);setRotatePanel();
+  povHero='';povStatus='';returnedUntil=0;
+  showScreenNotice('');
+  if(ownedFullscreen&&document.fullscreenElement){
+    ownedFullscreen=false;
+    void document.exitFullscreen().catch(()=>{});
+  }
+  updateLookMode(povLookMode);setRotatePanel();
   if(controlsOpen)showPreferences(false);
   cottageOpening=null;cottageInside=false;townInterior=null;dismissPOVDialogue();povButton.hidden=true;
   targetMarker.hidden=raidCue.hidden=lanternGuide.hidden=true;
@@ -749,6 +785,7 @@ document.body.addEventListener('click',e=>{
     case 'pov-exit':exitHeroView();break;
     case 'pov-settings':showPreferences(!controlsOpen);break;
     case 'pov-portrait':continuedPortrait=true;setPreferences({portrait:true});setRotatePanel();break;
+    case 'pov-fullscreen':void togglePOVFullscreen();break;
     case 'pov-interact':usePOVInteraction();break;
     case 'visit':dialog.close();centre(...districts[id].badge,id==='watch'?16:22);break;
     case 'event':dialog.close();centre(...r.log[id].location);break;

@@ -2607,7 +2607,9 @@ export async function createSettlementView(container, state, village, {extension
       step={distance,dt:seconds};
     }
     const drawTown=()=>renderer.render(scene,renderCamera());
-    if(raid)extension.fromBattleEyes(eye.id,drawTown);
+    // The controllable hero also has an idle Westwatch rig. Hide the same
+    // local body for every eye-camera draw, not just when a raid is tracked.
+    if(eye&&extension?.fromBattleEyes)extension.fromBattleEyes(eye.id,drawTown);
     else drawTown();
     blossomAudit.calls=renderer.info.render.calls;
     blossomAudit.triangles=renderer.info.render.triangles;
