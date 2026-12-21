@@ -1,8 +1,9 @@
+import {availableForStreetView,spectatorCamera} from './raid-spectator.js';
 import {usesTouchPOV,showRotatePrompt} from './pov-device.js';
 import {nearbyTownResident} from './town-favor.js';
 import {cottageRoom,cottageNavigation,cottageDoor,nearCottageExit,nearCottageResident} from './cottage-visit.js';
 import {createParcelHUD} from './town-favor-ui.js';
-import {createHeroPOV} from './hero-pov.js';
+import {createHeroPOV,heroGround} from './hero-pov.js';
 import {groupedLandmarks} from './landmark-catalog.js';
 import {goldStore} from './definitions.js';
 import {cancelLandmark,orderLandmark,storeJob,storePlacement} from './realm-store.js';
@@ -113,7 +114,7 @@ let sheetMarkup='',footMarkup='',report=null;
 const shelves=groupedLandmarks();
 let storeShelf=shelves[0].id,storeReview='',storeNotice='';
 let panel='',party=[],following='',speed=1,paused=false,news,gateIndex;
-let povHero='',povRestoreFocus=null,cottageInside=false,cottageOpening=null,talkUntil=0;
+let povHero='',povRestoreFocus=null,cottageInside=false,cottageOpening=null,talkUntil=0,povStatus='',povLookMode='touch';
 const rotatePanel=$('#pov-rotate'),povRoot=$('#hero-pov'),portrait=matchMedia('(orientation: portrait)');
 const coarsePointer=matchMedia('(pointer: coarse)');
 let touchPOV=false,continuedPortrait=false;
@@ -132,7 +133,13 @@ rotatePanel.addEventListener('keydown',e=>{
   if(e.key==='Tab'){e.preventDefault();rotatePanel.querySelector('button').focus();}
 });
 function updateLookMode(mode){
+  povLookMode=mode;
   povRoot.classList.toggle('pov-mouse',mode!=='touch');
+  povRoot.classList.toggle('pov-spectator',!!povStatus);
+  if(povStatus){
+    $('#pov-tip').textContent={touch:'Spectating · Drag right side to look',ready:'Spectating · Click to capture mouse',locked:'Spectating · Mouse look · Esc releases cursor',drag:'Spectating · Drag to look'}[mode];
+    return;
+  }
   $('#pov-tip').textContent={
     touch:'Left joystick to move · Drag right side to look',
     ready:'Click to capture mouse · WASD move · E interact',
@@ -142,7 +149,7 @@ function updateLookMode(mode){
 }
 const obscured=()=>[world,...document.querySelectorAll('body > :is(header,aside,#alerts,#bottom,#pins)')];
 const heroPOV=createHeroPOV({surface:$('#pov-surface'),joystick:$('#pov-stick'),state:s,
-  canControl:()=>!!povHero&&!document.hidden&&rotatePanel.hidden,lookMode:updateLookMode,changed:()=>view.invalidate(),leave:()=>cottageInside?dismissPOVDialogue():exitHeroView(),interact:usePOVInteraction});
+  canControl:()=>!!povHero&&!document.hidden&&rotatePanel.hidden,lookMode:updateLookMode,changed:()=>view.invalidate(),leave:()=>cottageInside&&!povStatus?dismissPOVDialogue():exitHeroView(),interact:usePOVInteraction});
 
 const parcel=createParcelHUD({state:s,village:game.village,hero:heroPOV,view,$,
   take:id=>{const changed=startParcelFavor(s,id);if(changed)void save();return changed;},
@@ -157,7 +164,7 @@ function sayInPOV(name,line,ms=6500){
   talkUntil=performance.now()+ms;povDialogue.hidden=false;
 }
 function currentPOVTarget(){
-  if(!povHero||cottageOpening)return null;
+  if(!povHero||povStatus||cottageOpening)return null;
   const eye=heroPOV.pose,nav=heroPOV.navigation;
   if(!eye||!nav)return null;
   if(cottageInside){
@@ -177,8 +184,9 @@ function updatePOVInteractions(now=performance.now()){
   if(now>=talkUntil)povDialogue.hidden=true;
 }
 function cottageHeader(){
-  $('#pov-name').textContent=cottageInside?'Rowan Cottage':r.people[povHero].name+' · First person';
-  $('[data-act="pov-exit"]').hidden=cottageInside;
+  const name=r.people[povHero].name;
+  $('#pov-name').textContent=povStatus?name+' · '+povStatus:cottageInside?'Rowan Cottage':name+' · First person';
+  $('[data-act="pov-exit"]').hidden=cottageInside&&!povStatus;
 }
 function leaveCottage(){
   if(!cottageInside)return;
@@ -236,8 +244,25 @@ async function openCottage(){
   }
 }
 
+function syncHeroAssignment(){
+  if(!povHero)return;
+  if(!r.people[povHero]){exitHeroView();return;}
+  const next=status(s,povHero);
+  if(next===povStatus)return;
+  const wasSpectating=!!povStatus;
+  povStatus=next;
+  dismissPOVDialogue();parcel.reset();
+  if(next&&!wasSpectating){
+    cottageOpening=null;
+    view.setHeroPOV(heroPOV.spectate(),spectatorCamera(heroGround(s)));
+  }else if(!next&&wasSpectating){
+    view.setHeroPOV(heroPOV.resume());
+  }
+  cottageHeader();updateLookMode(povLookMode);updatePOVInteractions();
+}
+
 function enterHeroView(id,pointer){
-  if(!isHero(id)||!r.people[id]||status(s,id)||expeditionView||povHero)return;
+  if(!isHero(id)||!r.people[id]||!availableForStreetView(s,id,status(s,id))||expeditionView||povHero)return;
   povRestoreFocus=document.activeElement?.dataset.act==='hero-pov'?'heroes':'people';
   if(dialog.open)dialog.close();
   povHero=id;
@@ -251,12 +276,12 @@ function enterHeroView(id,pointer){
   view.setHeroPOV(heroPOV.enter(id,{touch:touchPOV}));
   parcel.reset();
   $('[data-act="pov-exit"]').focus({preventScroll:true});
-  setRotatePanel();
+  setRotatePanel();syncHeroAssignment();
   if(!touchPOV)heroPOV.captureMouse();
 }
 function exitHeroView(){
   if(!povHero)return;
-  povHero='';setRotatePanel();
+  povHero='';povStatus='';updateLookMode(povLookMode);setRotatePanel();
   cottageOpening=null;cottageInside=false;dismissPOVDialogue();povButton.hidden=true;
   view.setCottage(null);
   heroPOV.exit();
@@ -414,7 +439,7 @@ function cards(isHero) {
       return `<article><h2>${icon(isHero?'crown':'guide')}${item.name}</h2>
       <small>${isHero?item.role+' · Lv '+(done?.level??1)+' · Power '+statsNow.power+' · Guard '+statsNow.guard:(item.era?raidStyles[item.era].title+' · ':'')+item.duration+'s research'}</small>
       <p>${item.perk}</p><div class="buy">${goods(item.cost,!done&&!active)}
-      <button class="primary" data-act="${isHero?'hire':'study'}" data-id="${id}" ${disabled?'disabled':''}>${label}</button></div>${done&&isHero?`<button class="hero-pov-button" data-act="hero-pov" data-id="${id}" aria-label="First-person view as ${item.name}" ${status(s,id)?'disabled':''}>${icon('compass')}${status(s,id)||'First-person view'}</button>`+heroGearMarkup(id,done,!!status(s,id)):''}</article>`;
+      <button class="primary" data-act="${isHero?'hire':'study'}" data-id="${id}" ${disabled?'disabled':''}>${label}</button></div>${done&&isHero?`<button class="hero-pov-button" data-act="hero-pov" data-id="${id}" aria-label="${r.raid?.ids.includes(id)?'Spectate raid with':'First-person view as'} ${item.name}" ${!availableForStreetView(s,id,status(s,id))?'disabled':''}>${icon('compass')}${r.raid?.ids.includes(id)?'Spectate raid':status(s,id)||'First-person view'}</button>`+heroGearMarkup(id,done,!!status(s,id)):''}</article>`;
     });
 }
 function people(select) {
@@ -424,9 +449,9 @@ function people(select) {
       const worker=game.village.people.find(w=>w.id===id);
       const rank=specialty(p);
       const note=worker&&!select&&!busy?game.village.details(worker).activity:'';
-      return `<button class="person" data-id="${esc(id)}" data-act="${select?'pick':'watch'}" ${select?'aria-pressed="'+selected+'"':''} ${(select||isHero(id))&&busy?'disabled':''}>
+      return `<button class="person" data-id="${esc(id)}" data-act="${select?'pick':'watch'}" ${select?'aria-pressed="'+selected+'"':''} ${busy&&(select||(isHero(id)&&!availableForStreetView(s,id,busy)))?'disabled':''}>
       ${icon(heroes[id]?'crown':districts[p.sector].icon)}<span>${esc(p.name)} · Lv ${p.level}<small>${rank.title?rank.title+' ':''}${esc(p.role)} · ${districts[p.sector].name}${rank.gain?' · +'+rank.gain*100+'%':''}</small>${note?'<small class="doing">'+esc(note)+'</small>':''}</span>
-      <b>${busy||(select?selected?'Ready':'+':isHero(id)?'First person ›':'Watch ›')}</b></button>`;
+      <b>${!select&&isHero(id)&&r.raid?.ids.includes(id)?'Spectate ›':busy||(select?selected?'Ready':'+':isHero(id)?'First person ›':'Watch ›')}</b></button>`;
     });
 }
 function journal() {
@@ -631,7 +656,7 @@ function hud() {
   $('#news').innerHTML=p?`<strong>${esc(p.name)} · Lv ${p.level}</strong><span>${esc(activity||p.role)}</span> ×`:
     `${icon('leaf')}<span><strong>${esc(news.title)}</strong> ${esc(news.text)}</span> ›`;
   if(following&&status(s,following)){following='';view.stopFollowing(true);}
-  if(povHero&&status(s,povHero))exitHeroView();
+
   if(panel==='party'&&dialog.open) party=party.filter(id=>r.people[id]&&!status(s,id));
   renderPanel();
 }
@@ -656,11 +681,11 @@ function frame(now) {
   }else{
     let heroWalk=null;
     if(povHero){
-      if(status(s,povHero))exitHeroView();
-      else heroWalk=heroPOV.tick(elapsed);
+      syncHeroAssignment();
+      heroWalk=heroPOV.tick(elapsed);
     }else input.flush();
     view.render(delta,!!povHero||input.active(),Math.min(.25,delta),heroWalk);
-    if(povHero){if(!cottageInside)parcel.sync(now);updatePOVInteractions(now);}
+    if(povHero){if(!cottageInside&&!povStatus)parcel.sync(now);updatePOVInteractions(now);}
     const pin=$('#portal'),g=gates[r.gate?.index];
     const spot=!povHero&&g&&view.project(g.x,g.z,4);
     pin.hidden=!spot?.visible;

@@ -204,7 +204,7 @@ export function createBattleView(scene,assets,walkingHeight,traveller,reduced) {
     });
     const animate=creatures[model]&&!bones.includes(model)?animateCreature(body,model):animateRig(body,asset,assets,model);
     scene.add(body);
-    const actor={key,model,height,body,hand,props,animate,point:new THREE.Vector3(),center:new THREE.Vector3()};
+    const actor={key,model,height,body,hand,props,animate,point:new THREE.Vector3(),center:new THREE.Vector3(),anchor:{x:0,z:0}};
     actors.set(key,actor);
     return actor;
   }
@@ -252,7 +252,7 @@ export function createBattleView(scene,assets,walkingHeight,traveller,reduced) {
     for(const n of actor.props)n.visible=!!active&&!name&&(n.name!=='Badge_Shield'||style===raidStyles.medieval);
   }
 
-  return s=>{
+  function draw(s){
     effects.reset();
     const t=s.time,r=s.realm,a=r.raid,age=a?t-a.start:0;
     const era=a?.era??battleEra(s);
@@ -302,6 +302,7 @@ export function createBattleView(scene,assets,walkingHeight,traveller,reduced) {
         body.rotation.y=Math.cos(t*.63+i)>0?0:Math.PI;
         if(r.training&&patrol>.72)motion='Cheer';
       }
+      actor.anchor.x=body.position.x;actor.anchor.z=body.position.z;
       Object.assign(actor,{weapon,motion,sign,kind,i,rank,enemy,target:null,hit:-1,strike:-1});
       if(combat&&fighting&&!reserve)lines[Number(enemy)].push(actor);
       if(combat&&reserve&&!enemy)actor.motion='Cheer';
@@ -309,7 +310,7 @@ export function createBattleView(scene,assets,walkingHeight,traveller,reduced) {
     let i=0;
     for(const [id,p] of Object.entries(r.people)) {
       if(p.sector!=='watch')continue;
-      if(traveller(id)||!['Exploring','Recovering'].includes(status(s,id)))enlist(id,i++);
+      if(traveller(id)||a?.ids.includes(id)||!['Exploring','Recovering'].includes(status(s,id)))enlist(id,i++);
     }
     if(a)for(let j=0;j<a.count;j++)enlist('spirit'+j,j,true);
     for(const [side,line] of lines.entries()) {
@@ -371,5 +372,7 @@ export function createBattleView(scene,assets,walkingHeight,traveller,reduced) {
       if(!actor.target)continue;
       effects.play(actor.kind,actor.color,actor.strike,actor.point,actor.target.center,actor.sign);
     }
-  };
+  }
+  draw.focus=id=>actors.get(id)?.anchor??null;
+  return draw;
 }
