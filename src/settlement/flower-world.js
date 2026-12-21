@@ -18,7 +18,13 @@ export function createFlowerWorld(scene,state,loader,elevation,invalidate){
     if(!Object.hasOwn(urls,kind))return Promise.resolve(null);
     const promise=(async()=>{
       const r=await fetch(urls[kind]);if(!r.ok||!r.body)throw new Error('Flower asset unavailable');
-      const data=await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+      let data=await r.arrayBuffer();
+      // Vite and some hosts set Content-Encoding on .gz files. Fetch has
+      // already decoded those responses; GitHub Pages may deliver raw gzip.
+      const signature=new Uint8Array(data,0,Math.min(data.byteLength,2));
+      if(signature[0]===0x1f&&signature[1]===0x8b){
+        data=await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+      }
       const {scene:flower}=await loader.parseAsync(data,'');
       flower.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
       return flower;
@@ -125,7 +131,7 @@ export function createFlowerWorld(scene,state,loader,elevation,invalidate){
     if(marker)marker.visible=Boolean(rec);
     invalidate();
   }
-  return { sync:(dt,reduced)=>sync(selection,dt,reduced),preview };
+  return { sync:(dt,reduced)=>sync(selection,dt,reduced),preview,model:getModel };
 }
 // Soil is visible while Fern works; the seedling emerges after she waters it.
 const villageFlowerVisual=(_state,bed)=>bed.plantedAt!==null;

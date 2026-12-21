@@ -1,0 +1,82 @@
+body.resident-campaign>header{grid-template-columns:minmax(0,1fr) auto;gap:8px}
+body.resident-campaign .top-actions{grid-column:2;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+#resident-walk{color:#4a311e;background:linear-gradient(#ffdf98,#d5a65c);min-height:44px;padding:6px 13px}
+#resident-purse{padding:8px 11px;min-height:42px;white-space:nowrap}
+#pov-personal-gold{position:absolute;top:max(65px,calc(env(safe-area-inset-top) + 53px));left:max(12px,env(safe-area-inset-left));pointer-events:none;padding:4px 8px;font-size:12px;color:#ffe4ac;background:#22463b}
+#resident-creator{width:min(660px,calc(100vw - 22px));max-height:calc(100dvh - 18px);border:2px solid #bb9557;border-radius:20px;background:#fff2d6;color:#263f32;overflow:auto;box-shadow:0 12px 48px #122820ab}
+#resident-creator::backdrop{background:#142b27cf}
+#resident-creator h2{margin:0;font:600 29px Fredoka}
+.resident-create-form{padding:14px;display:grid;gap:12px}
+.resident-create-form>p{margin:0}
+.resident-create-grid{display:grid;grid-template-columns:minmax(108px,.9fr) minmax(148px,1.12fr);gap:12px;align-items:stretch}
+.resident-portrait{margin:0;display:grid;place-items:center;align-content:center;gap:6px;border-radius:15px;background:#264a3e;padding:7px}
+.resident-portrait canvas{display:block;width:min(100%,190px);height:auto;object-fit:contain;border-radius:8px}
+.resident-create-fields{min-width:0;display:grid;gap:6px;align-content:start}
+.resident-create-fields label{display:grid;gap:2px;color:#34483a;font:var(--round)}
+#resident-creator :is(input,select){min-width:0;width:100%;min-height:38px;border:1px solid #a88e61;border-radius:9px;background:#fffaf0;color:#243c32;padding:5px 7px;font:inherit}
+#resident-creator button,.resident-job-options button{min-height:42px;border:1px solid #9f7b49;border-radius:10px;background:#f2d397;color:#493321;font:var(--round);padding:5px 10px}
+#resident-creator button[type=submit]{background:#275b4b;color:#fff1ce}
+.resident-create-actions{display:flex;justify-content:space-between;gap:5px}
+#resident-name-error{margin:0;color:#91352d}
+.resident-job-options{display:flex;flex-wrap:wrap;gap:6px;pointer-events:auto;margin-top:4px}
+#resident-job-guide{position:absolute;top:max(64px,calc(env(safe-area-inset-top) + 54px));left:50%;transform:translateX(-50%);max-width:65%;text-align:center;color:#ffedc1;background:#224639;pointer-events:none;padding:5px 10px;font-size:13px}
+@media(max-width:430px){.resident-create-form{padding:10px}.resident-create-grid{gap:8px}.resident-portrait canvas{width:100%}#resident-purse{font-size:12px;padding:5px}#resident-walk{font-size:12px;padding:5px 7px}}
+@media(max-height:460px){.resident-portrait canvas{max-height:154px}.resident-create-form{gap:6px}.resident-create-fields{gap:3px}}
+
+#resident-home-menu{width:min(490px,calc(100vw - 22px));max-height:85dvh;overflow:auto}
+.home-heading{display:flex;justify-content:space-between;align-items:center;background:#275b4b;color:#fff0c8;padding:6px 14px}
+.home-heading h2{font:600 24px Fredoka;margin:0}
+.home-heading button{min-height:44px;min-width:44px;font-size:24px}
+.home-menu-content{padding:10px 14px;display:grid;gap:6px}
+.home-menu-content p{margin:0}
+.home-menu-content nav{display:flex;gap:5px;justify-content:flex-start}
+.home-menu-content button{background:#ead091;color:#4c3524;border-radius:9px;padding:5px 9px;min-height:40px;font:var(--round)}
+.home-menu-content button[aria-pressed="true"]{background:#275b4b;color:#fff0c8}
+#home-catalog{display:grid;gap:5px}
+#home-catalog article{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:6px;padding:6px;border-bottom:1px solid #dac49b}
+#resident-home-decor{padding-inline:8px}
+button[data-act="find-home"],button[data-act="character"]{min-width:40px;min-height:44px;display:grid;place-items:center}
+@media(max-width:480px){
+ body.resident-campaign .top-actions{display:grid;grid-template-columns:repeat(4,auto)}
+ #resident-purse{grid-column:1/-1;grid-row:2;text-align:center;min-height:26px;padding:2px 7px}
+ #resident-walk{grid-column:1/-1;grid-row:3;min-height:36px}
+ #resident-home-decor{position:fixed;right:max(9px,env(safe-area-inset-right));top:max(65px,calc(env(safe-area-inset-top) + 54px))}
+}
+
+#hero-pov.pov-resting #pov-stick{display:none}
+
+#resident-class{width:min(920px,96vw);max-height:92dvh;padding:0;border:2px solid #dfc084;border-radius:20px;background:#fff5dc;color:#243d35;overflow:auto}
+#resident-class::backdrop{background:#112e2850}
+#resident-class [role=status]{margin:.48rem 1rem}
+#resident-class{width:min(28rem,94vw)}
+#resident-class form{text-align:center;padding:.55rem 1rem 1rem;display:grid;justify-items:center;gap:.45rem}
+#resident-equation{font-size:clamp(1.55rem,5vw,2.4rem);font-weight:850;margin:.1em auto .24em}
+#resident-class input{border:1px solid #b59963;border-radius:10px;padding:.48em;font:inherit;font-size:1.1rem;width:5.2em;text-align:center;background:#fffdf4}
+#resident-class form>button{background:#f2cc82;border:1px solid #a77a42;border-radius:13px;padding:.5em .95em;font:inherit;cursor:pointer}
+#resident-class [role=status]{min-height:1.3em}
+
+#personal-store,#resident-player,#guest-work-board{width:min(575px,calc(100vw - 20px));padding:0;max-height:88dvh;overflow:auto;background:#fff5dc;border:2px solid #d4b57b;border-radius:17px;color:#284539}
+.personal-catalog article{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:.5rem;padding:.35rem;border-bottom:1px solid #e3d1a6}
+.personal-catalog button:disabled{opacity:.48;cursor:default}
+.equipment-fields{display:grid;gap:.25rem}
+.equipment-fields label{display:grid;grid-template-columns:5em minmax(0,1fr);align-items:center;gap:.3rem;font-size:13px}
+.equipment-fields select{min-width:0;min-height:32px;font:inherit;background:#fffaf0;border:1px solid #bda873;border-radius:8px}
+#resident-player h3{margin:.15rem 0}
+.player-skills{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:5px}
+.player-skills li{display:grid;background:#f1e7c1;padding:5px 7px;border-radius:8px}
+.player-actions{display:flex;gap:6px;flex-wrap:wrap}
+[data-act="player"],[data-act="personal-store"]{display:flex;align-items:center;gap:3px;min-height:44px;padding:4px 8px}
+@media(max-width:480px){[data-act="player"] span,[data-act="personal-store"] span{font-size:10px}[data-act="player"],[data-act="personal-store"]{padding:3px 4px} .equipment-fields label{grid-template-columns:1fr}}
+
+#personal-store nav,#resident-home-menu nav{flex-wrap:wrap}
+#home-flower-bed select{font:inherit;background:#fdf4dd;color:#29493c;border-radius:8px;padding:3px 6px}
+.personal-catalog article strong small{font-weight:500;color:#536553}
+.personal-rank{font-size:.88em;background:#f1e6c9;color:#425340;padding:7px 9px;border-radius:8px}
+.personal-lock{font-weight:600;color:#86502a}
+.shop-locked button:disabled{opacity:.77;background:#e9ddc3;color:#665443}
+
+#home-place-hud{position:absolute;top:max(66px,calc(env(safe-area-inset-top) + 56px));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:7px;padding:5px 8px;color:#fff4d2;min-width:210px;z-index:1}
+#home-place-hud[hidden]{display:none}
+#home-place-hud button{background:#f0d597;color:#382a21;border-radius:8px;padding:5px 8px;min-height:36px}
+#home-catalog article:has(button:nth-of-type(2)){grid-template-columns:minmax(0,1fr) auto auto auto}
+.home-placing #pov-interact:disabled{opacity:.65}

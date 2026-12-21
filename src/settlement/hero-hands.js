@@ -1,3 +1,6 @@
+import {avatarGoods} from './avatar-profile.js';
+import {wardrobeDye} from './avatar-visual.js';
+import {assetObject} from '../view/models.js';
 import * as THREE from 'three';
 import {firstPersonHeldWeapon} from './hero-gear-view.js';
 import {raidHandPose} from './raid-spectator.js';
@@ -34,12 +37,24 @@ export function createHeroHands(assets){
   const key=new THREE.DirectionalLight('#fff5db',2.15);
   key.position.set(-2,4,1);
   layer.add(key);
-  const models={vale:'hero',orla:'guardian',rune:'keeper'};
+  const models={vale:'hero',orla:'guardian',rune:'keeper',resident:'keeper'};
   const cache=new Map(),gait={phase:0,amount:0};
   let active=[],heroId=null,fov=55,ratio=1,framing=heroHandFraming(ratio,fov);
-  function select(id){
+  let work=null,carrying=null,residentOutfit=null,decorativeHandheld=null;
+  function swingWork(tool,motion){
+    work={tool:assets[tool]?tool:null,motion,at:performance.now()};
+  }
+  function select(id,look){
+    if(id==='resident'&&look?.outfit!==residentOutfit){
+      residentOutfit=look?.outfit;
+      for(const {pivot} of cache.get(id)??[]){
+        pivot.removeFromParent();pivot.children[0]?.geometry.dispose();pivot.children[0]?.material.dispose();
+      }
+      cache.delete(id);
+    }
     for(const {pivot} of active)pivot.visible=false;
     heroId=id;
+    decorativeHandheld=id==='resident'?avatarGoods[look?.handheld]?.model??null:null;
     if(models[id]&&!cache.has(id)){
       const source=assets[models[id]].scene;
       const pair=[];
@@ -58,7 +73,8 @@ export function createHeroHands(assets){
         geometry.translate(index ? .16 : -.16,-1.104,0);
         geometry.rotateY(index?-Math.PI/2:Math.PI/2);
         geometry.scale(.46,.46,.46);
-        pivot.add(new THREE.Mesh(geometry,arm.material));
+        const material=id==='resident'?wardrobeDye(arm.material,avatarGoods[residentOutfit]?.color??'#397a9b'):arm.material;
+        pivot.add(new THREE.Mesh(geometry,material));
         layer.add(pivot);
         pair.push({pivot,side});
       }
@@ -78,15 +94,39 @@ export function createHeroHands(assets){
     }
     stepHandSwing(gait,walk?.distance,walk?.dt,reduced);
     const {halfHeight,inward,sideOffset}=framing;
+    const beat=idWork();
+    const motion=work?.motion;
+    const carried=heroId==='resident'&&carrying;
+    const styleProp=heroId==='resident'&&!work&&!carried&&assets[decorativeHandheld]?decorativeHandheld:null;
+    const held=work?.tool??carried??styleProp;
+    function idWork(){
+      if(heroId!=='resident'||!work||reduced){work=null;return 0;}
+      const fraction=(performance.now()-work.at)/480;
+      if(fraction>=1){work=null;return 0;}
+      return Math.sin(Math.PI*fraction);
+    }
     for(const arm of active){
       const {pivot,side}=arm,right=side>0;
       const swing=side*Math.sin(gait.phase)*gait.amount;
       const rest=side<0 ? .78 : .74;
-      const attack=right&&raid?raidHandPose(raid.strike,raid.weaponClass,reduced):0;
+      const twoHands=['gather','set','fill','hoist'].includes(motion);
+      const attack=right?(raid?raidHandPose(raid.strike,raid.weaponClass,reduced):beat):twoHands?beat*.83:0;
+      const wide=motion==='sweep'?.21*Math.sin(beat*Math.PI):0;
+      const raising=motion==='hoist'?.48:motion==='set'?-.20:motion==='gather'||motion==='signal'?.27:.11;
       const wield=right&&raid?.weaponClass;
-      pivot.position.set(side*sideOffset+(wield?halfHeight*-.11:0)+attack*halfHeight*.20,
-        -halfHeight*(rest-swing*.04)+attack*halfHeight*.11,-.52-swing*.03+attack*.10);
-      pivot.rotation.set(.11+swing*.20+attack*.22,side*inward+attack*.30,side*-.055+attack*.11);
+      pivot.position.set(side*sideOffset+(wield?halfHeight*-.11:0)-side*(carried?halfHeight*.17:0)+attack*halfHeight*.20-wide,
+        -halfHeight*(rest-swing*.04)+attack*halfHeight*raising+(carried?halfHeight*.09:0),-.52-swing*.03+attack*.10);
+      pivot.rotation.set(.11+swing*.20+attack*.22,side*inward+attack*.30,side*-.055+attack*(motion==='pour'?.68:.11));
+      if(right&&held&&(beat||carried||styleProp)){
+        if(arm.workKey!==held){
+          arm.workTool?.removeFromParent();
+          arm.workTool=assetObject(assets[held],.56);
+          arm.workTool.position.set(-.012,.05,-.31);
+          arm.workTool.rotation.set(-.5,.05,.56);
+          arm.workKey=held;pivot.add(arm.workTool);
+        }
+        arm.workTool.visible=true;
+      }else if(arm.workTool)arm.workTool.visible=false;
       if(wield){
         const slot=raid.weapon??heroId;
         if(arm.itemKey!==slot){
@@ -109,5 +149,5 @@ export function createHeroHands(assets){
       renderer.render(layer,camera);
     }finally{renderer.autoClear=autoClear;}
   }
-  return {select,draw,settling:()=>gait.amount>0};
+  return {select,draw,swingWork,setWorkCarry:tool=>{carrying=assets[tool]?tool:null;},settling:()=>gait.amount>0||!!work};
 }

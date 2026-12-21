@@ -1,3 +1,4 @@
+import {readAvatarLook} from './avatar-profile.js';
 import {resolveSharedRoom,sharedRoomLayout,visitDoorTarget} from './realm-coop-rooms.js';
 import {settlementBounds} from './definitions.js';
 import {seasons} from './seasons.js';
@@ -5,8 +6,8 @@ import {validCastle} from './medieval-castle.js';
 import {validLanternFavor} from './lantern-favor.js';
 import {publicScene,decodeScene,normalizeCode} from './visit-protocol.js';
 
-export const roomLabel='gameon-town-walk-v2';
-export const roomPeerId=code=>'gameon-town-walk-v2-'+code;
+export const roomLabel='gameon-town-walk-v3';
+export const roomPeerId=code=>'gameon-town-walk-v3-'+code;
 export {normalizeCode};
 const maxPacket=256000;
 const types=new Set(['hello','accepted','declined','scene','pose','adjust','door','ping','bye']);
@@ -17,7 +18,7 @@ const defined=(o,keys)=>Object.fromEntries(keys.filter(k=>Object.hasOwn(o??{},k)
 
 export function encodeWalkPacket(type,payload={}){
   if(!types.has(type))throw Error('Unknown co-op message');
-  const data=JSON.stringify({v:2,type,payload});
+  const data=JSON.stringify({v:3,type,payload});
   if(data.length>maxPacket)throw Error('Co-op message is too large');
   return data;
 }
@@ -25,7 +26,7 @@ export function decodeWalkPacket(raw){
   if(typeof raw!=='string'||raw.length>maxPacket)return null;
   try{
     const o=JSON.parse(raw);
-    return o&&o.v===2&&types.has(o.type)&&o.payload&&typeof o.payload==='object'&&!Array.isArray(o.payload)
+    return o&&o.v===3&&types.has(o.type)&&o.payload&&typeof o.payload==='object'&&!Array.isArray(o.payload)
       ?{type:o.type,payload:o.payload}:null;
   }catch{return null;}
 }
@@ -44,10 +45,12 @@ export function playerPose(eye,moving=false,space='town'){
 }
 export function readHostAvatar(raw){
   const p=readWalkPose(raw);
-  return p&&heroIds.has(raw.hero)?{...p,hero:raw.hero}:null;
+  if(!p)return null;
+  if(raw.hero==='resident'){const look=readAvatarLook(raw.look);return look?{...p,hero:'resident',look}:null;}
+  return heroIds.has(raw.hero)?{...p,hero:raw.hero}:null;
 }
-export const guestHero=host=>host==='orla'?'rune':'orla';
-export const readGuestHero=raw=>raw==='orla'||raw==='rune'?raw:null;
+export const guestHero=host=>host==='resident'?'resident':host==='orla'?'rune':'orla';
+export const readGuestHero=raw=>['orla','rune','resident'].includes(raw)?raw:null;
 
 export function spawnWalkGuest(nav){
   const point=nav.project({x:6.2,z:-.72});

@@ -1,3 +1,7 @@
+import {createHomeSurfaceProbe} from './resident-surfaces.js';
+import {makeResidentJobArt} from './resident-job-art.js';
+import {createResidentHomeArt,dressResidentRoom} from './resident-home-art.js';
+import {residentId,residentLook,residentSpawn} from './resident-profile.js';
 import {createCoopAvatar} from './realm-coop-avatar.js';
 import {createHeroHands} from './hero-hands.js';
 import {createFlowerWorld} from './flower-world.js';
@@ -148,7 +152,7 @@ export async function createSettlementView(container, state, village, {extension
     if(pose&&!heroCamera)heroCamera=new THREE.PerspectiveCamera(55,width/height,.10,88);
     eye=pose;followRaid=trackRaid;
     if(pose)heroHands??=createHeroHands(assets);
-    heroHands?.select(pose?.id);
+    heroHands?.select(pose?.id,pose?.look??(pose?.id===residentId?residentLook(state):undefined));
     scene.fog.near=pose?19:53+cameraHeadroom;
     scene.fog.far=pose?72:155+cameraHeadroom;
     projectViewport();
@@ -177,6 +181,42 @@ export async function createSettlementView(container, state, village, {extension
     }).catch(error=>{interiorAssets.delete(kind);throw error;});
     interiorAssets.set(kind,entry);
     return entry.promise;
+  }
+  let personalRoom=null,homeDraw=null;
+  function preparePersonalHome(){
+    return personalRoom??=import('./town-interior-scene.js').then(m=>dressResidentRoom(m.makeTownInterior('cabin',assets),state,assets))
+      .catch(error=>{personalRoom=null;throw error;});
+  }
+  let decorMarker=null,decorMarkerKey='';
+  const surfaceProbe=createHomeSurfaceProbe();
+  function homePlacementSize(item,footprint){
+    const size=assets[item.asset]?.size;
+    if(!size)return {...footprint,height:item.size??.25};
+    const scale=item.size/Math.max(size.x,size.y,size.z);
+    return {w:Math.max(.05,size.x*scale),d:Math.max(.05,size.z*scale),height:Math.max(.025,size.y*scale)};
+  }
+  function probeHomeSurface(eye,side,ground,size,omit){
+    const root=side==='interior'?roomView?.scene:homeDraw?.placementRoot();
+    if(!root)return null;
+    root.updateMatrixWorld(true);
+    return surfaceProbe({roots:root.children.filter(node=>node!==decorMarker),eye,side,
+      height:side==='interior'?0:walkingHeight(eye.x,eye.z),ground,size,omit});
+  }
+  function homePlacementMarker(point,side,size,good){
+    if(!point){if(decorMarker?.visible){decorMarker.visible=false;dirty=true;}decorMarkerKey='';return;}
+    const parent=side==='interior'?roomView?.scene:scene;
+    if(!parent)return;
+    const key=side+':'+point.x+':'+point.z+':'+point.y+':'+size.w+':'+size.d+':'+good;
+    if(decorMarkerKey===key&&decorMarker?.parent===parent)return;
+    decorMarkerKey=key;
+    decorMarker??=new THREE.Mesh(new THREE.RingGeometry(.76,1,40).rotateX(-Math.PI/2),
+      new THREE.MeshBasicMaterial({color:'#8df4a1',transparent:true,opacity:.88,side:THREE.DoubleSide,depthWrite:false}));
+    if(decorMarker.parent!==parent)parent.add(decorMarker);
+    decorMarker.visible=true;
+    decorMarker.scale.set(size.w*.5+.19,1,size.d*.5+.19);
+    decorMarker.position.set(point.x,(point.y??(side==='interior'?0:walkingHeight(point.x,point.z)))+.055,point.z);
+    decorMarker.material.color.set(good?'#68ff96':'#ff5b48');
+    decorMarker.renderOrder=5;dirty=true;
   }
   function setCottage(room,space=null){
     if(roomView!==room||sharedRoom!==space){roomCoop?.set(null);roomCoop=null;}
@@ -726,6 +766,8 @@ export async function createSettlementView(container, state, village, {extension
   setPosition(stump, workSites.chop);
   const ore = object('rockTall',2.35,scene);
   setPosition(ore, { ...workSites.mine, angle: .42 });
+  const jobArt=makeResidentJobArt(scene,assets,walkingHeight,ore);
+  let lastChop=-Infinity;
   const timber = object('wood',.82,scene);
   const stone = object('flint',.69,scene);
   for (const [x,z,size] of [[-.65,.52,1.1],[.37,-.39,1.38],[-.53,-.64,1.58]]) {
@@ -1814,6 +1856,41 @@ export async function createSettlementView(container, state, village, {extension
     syncSharedRoomAvatar();
     dirty=true;
   }
+  let residentActor=null,residentLookKey='',residentPerson={...residentSpawn,avatarKind:'resident',id:residentId,facing:residentSpawn.yaw,moving:false};
+  function showResident(look,pose){
+    if(pose)Object.assign(residentPerson,{x:pose.x,z:pose.z,facing:pose.yaw});
+    const key=JSON.stringify(look);
+    if(key!==residentLookKey){
+      residentLookKey=key;residentActor?.dispose();
+      residentActor=makeAvatarVisual(scene,assets,residentPerson,look);
+    }
+    dirty=true;
+  }
+  function residentPortrait(canvas,look){
+    const output=canvas.getContext('2d');
+    if(!output)return;
+    const portrait=new THREE.Scene();
+    portrait.background=new THREE.Color('#31584a');
+    const p={x:0,z:0,facing:-.27,moving:false};
+    const actor=makeAvatarVisual(portrait,assets,p,look);
+    actor.draw(.12,true);actor.group.position.y=0;
+    const key=new THREE.DirectionalLight('#fff4dd',2.6);key.position.set(2,3,3);
+    portrait.add(new THREE.HemisphereLight('#fff1df','#8ba6a2',2.0),key);
+    const {width,height}=canvas;
+    const lens=new THREE.OrthographicCamera(-1.18*width/height,1.18*width/height,1.18,-1.18,.1,10);
+    lens.position.set(.18,1.15,4.2);lens.lookAt(0,1.02,0);
+    const buffer=new THREE.WebGLRenderTarget(width,height,{depthBuffer:true});
+    buffer.texture.colorSpace=THREE.SRGBColorSpace;
+    const old=renderer.getRenderTarget();
+    try{
+      renderer.setRenderTarget(buffer);renderer.render(portrait,lens);
+      const pixels=new Uint8Array(width*height*4),image=output.createImageData(width,height);
+      renderer.readRenderTargetPixels(buffer,0,0,width,height,pixels);
+      const stride=width*4;
+      for(let row=0;row<height;row++)image.data.set(pixels.subarray(row*stride,(row+1)*stride),(height-row-1)*stride);
+      output.putImageData(image,0,0);
+    }finally{renderer.setRenderTarget(old);buffer.dispose();actor.dispose();dirty=true;}
+  }
   const playerWalk=showPlayerAvatar?createPlayerWalker(state):null;
   const guest={id:'visiting-envoy',name:'Visiting chieftain',avatarKind:'visitor',x:0,z:0,facing:0,moving:false};
   let playerActor=null,playerStyle='',guestActor=null,guestStyle='';
@@ -2376,10 +2453,15 @@ export async function createSettlementView(container, state, village, {extension
       const point=sharedRoom?roomCoop?.draw():null;
       coopPoint=point?{...point,space:sharedRoom}:null;
       renderer.render(roomView.scene,heroCamera);
-      heroHands?.draw(renderer,heroCamera,heroWalk,reduceMotion.matches);
+      if(!eye.resting)heroHands?.draw(renderer,heroCamera,heroWalk,reduceMotion.matches);
       return;
     }
+    const workNow=performance.now();
+    jobArt.update(Math.min(.2,animationDt),workNow,reduceMotion.matches);
+    const chopAge=(workNow-lastChop)/1000;
+    tree.rotation.z=!reduceMotion.matches&&chopAge<.65?.052*Math.sin(chopAge*28)*Math.exp(-4*chopAge):0;
     baseTime = state.time;
+    homeDraw??=createResidentHomeArt(scene,state,assets,walkingHeight,flowersView.model,()=>{dirty=true;shadowDirty=true;});homeDraw.sync();
     syncBuildings();
     renderTownTrees(dt);
     flowersView.sync(dt,reduceMotion.matches);
@@ -2403,6 +2485,7 @@ export async function createSettlementView(container, state, village, {extension
     projection.set(-13.4,elevation(-13.4,-37)+1,-37).project(renderCamera());
     if(drawHighland(state,dt,reduceMotion.matches,Math.abs(projection.x)<1.4&&Math.abs(projection.y)<1.4))shadowDirty=true;
     drawAvatar(playerActor,dt);
+    if(residentActor){if(eye)residentActor.group.visible=false;else drawAvatar(residentActor,dt);}
     drawAvatar(guestActor,dt);
     coopPoint=coopAvatar.draw();
     while (people.length < village.people.length) {
@@ -2649,7 +2732,7 @@ export async function createSettlementView(container, state, village, {extension
     if (!dirty) return;
     if(eye){
       const {x,z,yaw,pitch}=eye;
-      const y=(eye.spectating?eye.eyeY:undefined)??((roomView&&!eye.spectating?0:walkingHeight(x,z))+1.62);
+      const y=(eye.spectating||eye.resting||eye.seated?eye.eyeY:undefined)??((roomView&&!eye.spectating?0:walkingHeight(x,z))+1.62);
       heroCamera.position.set(x,y,z);
       const flat=Math.cos(pitch);
       heroCamera.lookAt(x+Math.sin(yaw)*flat,y+Math.sin(pitch),z+Math.cos(yaw)*flat);
@@ -2876,7 +2959,16 @@ export async function createSettlementView(container, state, village, {extension
       .sort((a,b)=>b.radius-a.radius);
   }
   return { flowerPreview:flowersView.preview, blossomCrowns, loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, projectPOV, setCoopAvatar, coopPoint:()=>coopPoint, blossomAudit:()=>({...blossomAudit}), citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
-    resetCamera, lookToOwlcrest, setHeroPOV, prepareCottage, prepareInterior, hasTownDoor, setCottage, setSelection, setBuildableAreas, setPreview, touchesPreview, buildingAt, previewAnchor, reveal,
+    resetCamera, lookToOwlcrest, setHeroPOV, showResident, residentPortrait, residentGesture:(cue,point,viewEye)=>{
+      heroHands?.swingWork(cue.tool,cue.motion);
+      if(cue.visual==='wood')lastChop=performance.now();
+      if(point&&viewEye){
+        jobArt.played(cue,point,viewEye,performance.now(),reduceMotion.matches);
+        worldSound(cue.sound,point.x,point.z);
+      }
+      dirty=true;
+    }, setResidentCarry:(tool)=>heroHands?.setWorkCarry(tool),
+    resetMiningVisual:()=>jobArt.resetMine(),homeTerrainHeight:walkingHeight,homePlacementMarker,homePlacementSize,probeHomeSurface, prepareCottage, prepareInterior, preparePersonalHome, hasTownDoor, setCottage, setSelection, setBuildableAreas, setPreview, touchesPreview, buildingAt, previewAnchor, reveal,
     playerAvatar:()=>playerWalk?.person, setVisitorAvatar, santaVisitor:()=>santaWalk?.person, santaGiftVisual,
     lostDuckling:()=>duckActor?duck:null, travellingFiddler:()=>fiddleActor?fiddler:null, fiddlerInFocus:()=>followed===fiddler,
     cancelEventCamera:(restore=true)=>{if(followed===duck||followed===fiddler)stopFollowing(restore);} };

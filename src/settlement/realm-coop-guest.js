@@ -1,3 +1,11 @@
+import {residentJobCue,residentJobCarry} from './resident-job-art.js';
+import {abandonResidentJob,finishResidentStep,residentDistrictName,residentJobs,residentJobTarget} from './resident-jobs.js';
+import {classPassMark,classRoundLength,classroomSeat} from './resident-class.js';
+import {makeClassPanel} from './resident-class-panel.js';
+import {recordVisitJob} from './resident-visit-work.js';
+import {pickPOVTarget} from './pov-focus.js';
+import './resident.css';
+import {readResidentAppearance} from './resident-profile.js';
 import './realm.css';
 import './realm-coop.css';
 import {nickname,readVisitName,saveVisitName} from './realm-coop-name.js';
@@ -12,8 +20,8 @@ import {decodeSharedTown,normalizeCode,playerPose,readGuestHero,readHostAvatar,r
 import {loadPOVControls,storePOVControls,povControlPreferences} from './pov-focus.js';
 import {usesTouchPOV,showRotatePrompt} from './pov-device.js';
 
-// This entry never opens settlementStorage, ticks production, or applies a
-// remote snapshot to the player's own town. A visit is a temporary scene.
+// Visits never open the host's save or tick its production. Guest wages
+// are recorded separately on the guest's device and applied to their own town.
 const world=document.getElementById('settlement-world');
 const loading=document.getElementById('loading');
 loading.hidden=true;
@@ -37,13 +45,13 @@ document.body.insertAdjacentHTML('beforeend',`
         <button id="guest-cancel" hidden>Cancel request</button>
         <a id="guest-home" href="./">Return to my town</a>
       </div>
-      <p class="coop-small">Your own town stays as it is. You can explore together without changing your friend’s town.</p>
+      <p class="coop-small">Explore or earn wages from jobs. Only your own purse and skills change.</p>
     </section>
   </main>
   <section id="hero-pov" aria-label="Guest first-person controls" hidden>
     <div id="pov-surface" aria-hidden="true"></div>
     <div class="pov-head"><span id="guest-location" class="plate">Guest · First person</span>
-      <div class="pov-actions"><button class="plate" id="guest-settings" aria-controls="pov-settings" aria-expanded="false">Look settings</button>
+      <div class="pov-actions"><button class="plate" id="guest-work">Work</button><button class="plate" id="guest-settings" aria-controls="pov-settings" aria-expanded="false">Look settings</button>
       <button class="plate" id="guest-exit">Leave visit</button></div></div>
     <div class="plate" id="pov-settings" hidden>
       <label for="guest-speed">Look speed <output id="guest-speed-value" for="guest-speed"></output></label>
@@ -51,7 +59,7 @@ document.body.insertAdjacentHTML('beforeend',`
       <label class="pov-check"><input type="checkbox" id="guest-no-rotate"> Skip the rotate reminder</label>
       <button id="guest-settings-done">Done</button>
     </div>
-    <span class="plate" id="coop-visit-note" role="status" hidden></span>
+    <p class="plate" id="resident-job-guide" hidden></p><span class="plate" id="coop-visit-note" role="status" hidden></span>
     <p class="plate" id="guest-door-note" role="status" hidden></p>
     <span id="guest-door-focus" aria-hidden="true" hidden></span>
     <button id="pov-interact" class="plate" type="button" hidden>Open door</button>
@@ -68,6 +76,7 @@ const el=id=>document.getElementById(id),shell=el('coop-guest-intro'),hud=el('he
 const query=new URLSearchParams(location.search);
 const nameField=el('coop-guest-name');
 let ownName=readVisitName(),hostName='';
+const ownLook=readResidentAppearance();
 nameField.value=ownName;
 const room=el('coop-room'),path=new URL('.',location.href);
 room.value=normalizeCode(query.get('room'))??'';
@@ -81,6 +90,93 @@ let remote=null,hostKnown=false,targets=new Map(),layout='',running=false,target
 let preference=loadPOVControls(),touch=false,settings=false,leaving=false,autoHome=null;
 const portrait=matchMedia('(orientation: portrait)'),rotate=el('pov-rotate'),settingsPanel=el('pov-settings');
 const message=text=>{el('guest-state').textContent=text;};
+const visitPurse={gold:0,job:null,skills:{}};
+const localWorkState=()=>({buildings:state.buildings,realm:{residentWork:visitPurse}});
+let lastWorkAt=-Infinity,workBusy=false,earnedHere=0;
+const workDialog=document.createElement('dialog');
+workDialog.id='guest-work-board';
+workDialog.setAttribute('aria-labelledby','guest-work-title');
+workDialog.innerHTML='<div class="home-heading"><h2 id="guest-work-title">Visitor jobs</h2><button data-close aria-label="Close jobs">×</button></div><div class="home-menu-content"><p></p><div class="personal-catalog"></div></div>';
+document.body.append(workDialog);
+const board=workDialog.querySelector('.personal-catalog'),counter=workDialog.querySelector('p');
+workDialog.querySelector('[data-close]').onclick=()=>workDialog.close();
+function showWork(){
+  if(!active||workBusy)return;
+  controller.suspend();board.replaceChildren();
+  counter.textContent=earnedHere+' gold earned for your own purse on this visit.';
+  if(visitPurse.job){
+    const cancel=document.createElement('button');cancel.textContent='Leave current job';
+    cancel.onclick=()=>{abandonResidentJob(localWorkState());workDialog.close();};board.append(cancel);
+  }else for(const [id,job] of Object.entries(residentJobs)){
+    const row=document.createElement('article'),text=document.createElement('strong'),cost=document.createElement('small'),action=document.createElement('button');
+    text.textContent=job.title+' · '+residentDistrictName(job.district);cost.textContent=job.wage+' gold';action.textContent='Start';
+    action.setAttribute('aria-label','Start '+job.title);
+    action.disabled=id==='classwork'&&!state.buildings.some(site=>site.kind==='school');
+    action.onclick=()=>{
+      visitPurse.job={id,index:0};
+      if(id==='mine')view.resetMiningVisual();
+      workDialog.close();doorNotice('Follow the job marker.');
+    };
+    row.append(text,cost,action);board.append(row);
+  }
+  workDialog.showModal();
+}
+const classPanel=makeClassPanel({
+  ended(){if(active&&inside)view.setHeroPOV(controller.pose);},
+  async completed(result){
+    if(!active||!inside||visitPurse.job?.id!=='classwork'||result.answered!==classRoundLength||result.score<classPassMark)return null;
+    visitPurse.job=null;return payVisit('classwork');
+  },
+});
+async function payVisit(id){
+  workBusy=true;
+  try{
+    const paid=await recordVisitJob(id);
+    if(paid?.wage){earnedHere+=paid.wage;doorNotice('Job done! '+paid.wage+' gold for your own purse.');}
+    else doorNotice(paid?.error??'No wages were recorded.');
+    return paid;
+  }finally{workBusy=false;}
+}
+function workTarget(){
+  if(!active||settings||workBusy||workDialog.open||classPanel.dialog.open||!rotate.hidden||!controller?.pose||!visitPurse.job)return null;
+  const eye=controller.pose,nav=controller.navigation;
+  if(inside){
+    const seat=visitPurse.job.id==='classwork'&&classroomSeat(inside.site,inside.room,eye,nav);
+    return seat?pickPOVTarget(eye,[{label:'Sit for arithmetic',point:seat.focus,lift:.82,seat}],view.projectPOV):null;
+  }
+  const target=residentJobTarget(localWorkState(),nav);
+  if(!target||target.id==='classwork'||Math.hypot(eye.x-target.stand.x,eye.z-target.stand.z)>=1.75||!nav.lineClear(eye,target.stand))return null;
+  const near=Math.hypot(eye.x-target.focus.x,eye.z-target.focus.z)<.45;
+  const point=near?{x:eye.x+Math.sin(eye.yaw),z:eye.z+Math.cos(eye.yaw)}:target.focus;
+  return pickPOVTarget(eye,[{label:target.label,point,lift:1.05,target}],view.projectPOV);
+}
+function visitorInteract(){
+  const work=workTarget();
+  if(!work){void openDoor();return;}
+  if(work.seat){
+    const {spot,focus}=work.seat;controller.suspend();
+    view.setHeroPOV({...controller.pose,...spot,yaw:Math.atan2(focus.x-spot.x,focus.z-spot.z),pitch:-.23,eyeY:1.12,seated:true});
+    classPanel.open();return;
+  }
+  const now=performance.now();if(now-lastWorkAt<380)return;
+  const step=work.target;
+  const result=finishResidentStep(localWorkState(),step,controller.pose,controller.navigation);
+  if(result){
+    lastWorkAt=now;view.residentGesture(residentJobCue(step.id,step.index),step.focus,controller.pose);
+    if(result.wage)void payVisit(step.id);
+  }
+}
+function updateWorkGuide(eye,nav){
+  const guide=el('resident-job-guide'),job=visitPurse.job;
+  if(!job||!eye||!nav){guide.hidden=true;return;}
+  const target=!inside&&residentJobTarget(localWorkState(),nav);
+  guide.hidden=false;
+  if(!target){guide.textContent=job.id==='classwork'?'Sit at a classroom desk':'Head outside to finish '+residentJobs[job.id].title;return;}
+  const dx=target.stand.x-eye.x,dz=target.stand.z-eye.z;
+  const angle=Math.atan2(dx,dz)-eye.yaw;
+  const arrow=['↑','↗','→','↘','↓','↙','←','↖'][((Math.round(angle/(Math.PI/4))%8)+8)%8];
+  guide.textContent=Math.hypot(dx,dz)>2?arrow+' '+target.spot+' · '+Math.ceil(Math.hypot(dx,dz))+' m':target.label+' · '+(target.index+1)+'/'+target.total;
+}
 function leave(){
   leaving=true;clearTimeout(autoHome);
   session.stop();location.assign(path);
@@ -182,18 +278,19 @@ async function load(frame){
     if(latest!==frame)roster(latest);
     view.setCoopAvatar(remote);
     controller=createHeroPOV({surface:el('pov-surface'),joystick:el('pov-stick'),state,
-      canControl:()=>active&&!settings&&!doorPending&&rotate.hidden&&!document.hidden,
-      changed:()=>view.invalidate(),leave,interact:openDoor,
+      canControl:()=>active&&!settings&&!doorPending&&!workDialog.open&&!classPanel.dialog.open&&rotate.hidden&&!document.hidden,
+      changed:()=>view.invalidate(),leave,interact:visitorInteract,
       sensitivity:()=>preference.sensitivity/100,lookMode});
     el('guest-start').hidden=false;
     message('Your host let you in. You’re ready to walk.');
-    requestAnimationFrame(render);
   }catch(error){
     console.warn('Could not open the shared town',error);
     session.stop('Could not open this town. Your own save was not changed.');
   }
 }
 function render(now){
+  if(!active||session.status().stage!=='connected')return;
+  if(lastFrame&&now-lastFrame<28){requestAnimationFrame(render);return;}
   const dt=Math.min(.08,Math.max(0,(now-(lastFrame||now))/1000));lastFrame=now;
   if(session.status().stage!=='connected')return;
   for(const person of village.people){
@@ -207,11 +304,15 @@ function render(now){
   const step=controller.tick(dt);
   walking=(step?.distance??0)>.002;
   if(running)state.time=Math.min(state.time+dt,targetClock+1.2);
+  view.setResidentCarry(!inside?residentJobCarry(visitPurse.job):null);
   view.render(running?dt:0,active,dt,step);
   if(active){
     const other=view.coopPoint(),eye=controller.pose,nav=controller.navigation;
     const door=doorTarget(),focus=el('guest-door-focus'),button=el('pov-interact');
-    const at=door&&!doorPending?view.projectPOV(door.focus.x,door.focus.z,1.32):null;
+    const job=workTarget();
+    const at=job?.at??(door&&!doorPending?view.projectPOV(door.focus.x,door.focus.z,1.32):null);
+    button.textContent=job?.label??'Open door';
+    updateWorkGuide(eye,nav);
     button.hidden=focus.hidden=!at?.visible;
     if(!focus.hidden)focus.style.translate=Math.round(at.x)+'px '+Math.round(at.y)+'px';
     if(!doorPending&&now>doorNoteUntil)el('guest-door-note').hidden=true;
@@ -224,7 +325,7 @@ function render(now){
   requestAnimationFrame(render);
 }
 const session=createRealmCoop({
-  guestName:()=>ownName,
+  guestName:()=>ownName,guestLook:()=>ownLook,
   status({stage}){
     el('guest-join').hidden=stage!=='idle';
     el('guest-cancel').hidden=!['connecting','waiting'].includes(stage);
@@ -235,6 +336,7 @@ const session=createRealmCoop({
     if(leaving)return;
     const completed=Boolean(state||spawn);
     clearTimeout(doorTimer);doorPending=null;inside=false;view?.setCottage(null);
+    if(classPanel.dialog.open)classPanel.dialog.close();if(workDialog.open)workDialog.close();
     active=false;controller?.exit();hud.hidden=true;shell.hidden=false;
     el('guest-start').hidden=true;el('guest-join').hidden=completed;
     message(reason||(completed?'The visit ended. Returning to your town.':'Enter a room code to try again.'));
@@ -285,6 +387,7 @@ const session=createRealmCoop({
         inside=room;
         view.setCottage(scene,room.space);
       }else{
+        if(classPanel.dialog.open)classPanel.dialog.close();
         pose=controller.leaveSpace();
         inside=false;
         view.setCottage(null);
@@ -319,8 +422,9 @@ el('guest-start').onclick=e=>{
   active=true;shell.hidden=true;hud.hidden=false;
   el('guest-location').textContent=(ownName||'Guest')+' · First person';
   const pose=controller.enter(avatar,{touch});
-  Object.assign(pose,{x:spawn.x,z:spawn.z,yaw:spawn.yaw,pitch:-.08});
+  Object.assign(pose,{x:spawn.x,z:spawn.z,yaw:spawn.yaw,pitch:-.08,look:ownLook});
   view.setHeroPOV(pose);syncRotate();
+  lastFrame=0;requestAnimationFrame(render);
   if(!touch)controller.captureMouse();
 };
 el('guest-settings').onclick=()=>showSettings(!settings);
@@ -334,7 +438,8 @@ rotate.onkeydown=e=>{
   if(e.key==='Tab'){e.preventDefault();el('guest-portrait').focus();}
 };
 portrait.addEventListener('change',syncRotate);
-el('pov-interact').onclick=()=>void openDoor();
+el('pov-interact').onclick=visitorInteract;
+el('guest-work').onclick=showWork;
 el('guest-exit').onclick=leave;
 el('guest-home').onclick=e=>{e.preventDefault();leave();};
 window.addEventListener('pagehide',()=>{leaving=true;session.stop();});

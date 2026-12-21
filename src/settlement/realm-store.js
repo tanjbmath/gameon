@@ -1,3 +1,4 @@
+import {personalLotClear} from './resident-home.js';
 import {goldStore} from './definitions.js';
 import {isHeritage} from './heritage.js';
 import {placementProblem} from './layout.js';
@@ -15,7 +16,7 @@ export function planLandmark(s,kind,people=[],skipBusy=true){
   if(!Object.hasOwn(goldStore,kind))return null;
   const era=battleEra(s),clearCastle=castlePlacement(s,era);
   const busy=new Set(skipBusy?s.jobs.map(j=>j.pose.sector):[]);
-  const allowed=pose=>!busy.has(pose.sector)&&Math.hypot(pose.x+39,pose.z)>8&&(!clearCastle||clearCastle(pose));
+  const allowed=pose=>personalLotClear(s,pose)&&!busy.has(pose.sector)&&Math.hypot(pose.x+39,pose.z)>8&&(!clearCastle||clearCastle(pose));
   const pose=storeBuildSites(s,kind,{limit:1,allowed,planningEra:era})[0];
   if(pose)return {pose};
   return retireDecorationFor(s,kind,people,allowed);

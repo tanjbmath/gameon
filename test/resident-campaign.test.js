@@ -1,0 +1,108 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {buildings,sectors} from '../src/settlement/definitions.js';
+import {decodeRealm,hire,newRealm,townLife} from '../src/settlement/realm.js';
+import {setupResidentTown} from '../src/settlement/resident-town.js';
+import {configureExpeditions} from '../src/settlement/realm.js';
+import {createResident,residentLook,residentLookDefaults,residentName} from '../src/settlement/resident-profile.js';
+import {residentJobs,residentJobTarget,residentLead,residentWork,residentSkill,residentWage,startResidentJob,finishResidentStep} from '../src/settlement/resident-jobs.js';
+import {heroGround} from '../src/settlement/hero-pov.js';
+import {receive,goods} from '../src/settlement/budget.js';
+
+const seeded=()=>.4;
+test('creator saves an individual look and rejects invalid names or out-of-scope perks',()=>{
+  const s=newRealm(seeded);
+  assert.equal(createResident(s,'<name>',residentLookDefaults),false);
+  assert.equal(createResident(s,'Jun',{...residentLookDefaults,handheld:'copper-waylamp'}),false);
+  assert.equal(createResident(s,'小星',{...residentLookDefaults,outfit:'twilight'}),true);
+  const restored=decodeRealm(JSON.stringify(s));
+  assert.equal(residentName(restored),'小星');
+  assert.equal(residentLook(restored).outfit,'twilight');
+  assert.equal(restored.realm.residentCreated,true);
+  assert.equal(restored.gold,s.gold);
+});
+test('every district has optional work; only the personal purse is paid, once per completed task',()=>{
+  assert.deepEqual(new Set(Object.values(residentJobs).map(x=>x.district)),new Set([...Object.keys(sectors),'watch']));
+  const s=newRealm(seeded),game=townLife(s,seeded),townBalances=[s.gold,s.lumber,s.stone];
+  assert.equal(startResidentJob(s,'mine','mira'),false);
+  let total=0;
+  for(const [id,job] of Object.entries(residentJobs)){
+    if(id==='classwork')continue;
+    const nav=heroGround(s);
+    assert.ok(startResidentJob(s,id,residentLead(s,job.district)),id);
+    assert.equal(startResidentJob(s,id,residentLead(s,job.district)),false);
+    for(const [index] of job.steps.entries()){
+      const target=residentJobTarget(s,nav);
+      assert.equal(target.index,index);
+      assert.equal(finishResidentStep(s,target,{x:80,z:50},nav),null);
+      const got=finishResidentStep(s,target,target.stand,nav);assert.ok(got,id);
+      assert.equal(finishResidentStep(s,target,target.stand,nav),null);
+      if(index===job.steps.length-1)assert.equal(got.wage,job.wage);
+      else assert.equal(got.wage,0);
+    }
+    total+=job.wage;
+  }
+  assert.equal(residentWork(s).gold,total);
+  assert.deepEqual([s.gold,s.lumber,s.stone],townBalances);
+  startResidentJob(s,'mine',residentLead(s,'industry'));
+  const t=residentJobTarget(s,heroGround(s));
+  finishResidentStep(s,t,t.stand,heroGround(s));
+  const loaded=decodeRealm(JSON.stringify(s));
+  assert.equal(residentWork(loaded).gold,total);
+  assert.deepEqual(residentWork(loaded).job,{id:'mine',index:1});
+  assert.ok(game.village.people.length);
+});
+test('resident town builds with no treasury or allocation and heroes arrive without spending',()=>{
+  const s=newRealm(seeded);configureExpeditions(s,false);
+  s.gold=s.lumber=s.stone=0;
+  const auto=setupResidentTown(s),game=townLife(s,seeded);
+  for(const b of Object.values(s.realm.budgets))b.weight=0;
+  assert.equal(auto(),false);
+  assert.equal(hire(newRealm(seeded),'vale'),false,'legacy path still checks funds');
+  assert.deepEqual(receive(s,'trade',goods(0,800,0)).gross,goods());
+  const oldBudget=JSON.stringify(s.realm.budgets);
+  for(let i=0;i<3300;i++){game.step(.2);auto();}
+  assert.ok(s.realm.people.vale);
+  assert.ok(s.realm.known.length>0);
+  assert.ok(s.buildings.some(p=>p.id.startsWith('building-'))||s.jobs.some(j=>buildings[j.pose.kind]));
+  assert.deepEqual([s.gold,s.lumber,s.stone],[0,0,0]);
+  assert.equal(JSON.stringify(s.realm.budgets),oldBudget);
+});
+
+test('a special landmark needs high maturity and can’t be earned twice',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const {residentLandmarkCandidate}=await import('../src/settlement/realm.js');
+  const s=decodeRealm(readFileSync(new URL('./fixtures/castle-medieval-town.json',import.meta.url),'utf8'));
+  s.realm.clock.active=16*3600;
+  for(const district of Object.values(s.districts))district.level=1;
+  assert.equal(residentLandmarkCandidate(s),null,'hours alone are not enough');
+  for(const district of Object.values(s.districts))district.level=5;
+  s.realm.clock.active=16*3600-1;
+  assert.equal(residentLandmarkCandidate(s),null,'town levels alone are not enough');
+  s.realm.clock.active++;
+  const landmark=residentLandmarkCandidate(s);
+  assert.ok(landmark);
+  s.jobs.push({pose:{kind:landmark}});
+  assert.equal(residentLandmarkCandidate(s),null,'first milestone pays for no duplicates');
+});
+
+test('one district skill levels from jobs and raises only its future wages',()=>{
+  const s=newRealm(seeded);townLife(s,seeded);
+  const nav=heroGround(s),lead=residentLead(s,'education');
+  assert.equal(residentSkill(s,'education').name,'Knowledge');
+  for(let i=0;i<10;i++){
+    assert.equal(residentSkill(s,'education').level,1);
+    assert.equal(residentSkill(s,'education').toNext,10-i);
+    assert.ok(startResidentJob(s,'books',lead));
+    for(let j=0;j<2;j++){
+      const target=residentJobTarget(s,nav);
+      const v=finishResidentStep(s,target,target.stand,nav);
+      if(i===9&&j===1){assert.equal(v.wage,9);assert.equal(v.levelUp.name,'Knowledge');}
+      else assert.ok(!v.levelUp);
+    }
+  }
+  assert.equal(residentSkill(s,'education').level,2);
+  assert.ok(residentWage(s,'books')>9);
+  assert.equal(residentSkill(s,'industry').level,1);
+  assert.equal(residentWage(s,'mine'),10);
+});

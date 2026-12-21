@@ -1,5 +1,10 @@
 # Lumvee: Epochs — Development Rules
 
+## Resident campaign (latest direction)
+
+JB's resident play direction supersedes the older management sections below for standalone GameOn. Create one resident, walk in first person only as that character, or observe from above. No town treasury, resources, player budgets, purchased heroes or landmark store. Keep legacy balances inert and preserve existing saves, Classic and dormant dungeons. District leads offer optional short jobs with personal wages saved for future perks. Heroes join on their own; landmarks require high town-development milestones.
+
+
 Repository: `tanjbmath/gameon`
 
 Develop the standalone game here. Read [the owner notes](PLAYSTORE_ROADMAP.md) and [phase plan](GAME_PLAN.md) before changing progression. The approved direction is quiz-free play. Treat proposed mechanics, prices and launch decisions as experiments. The default town uses realm-main.js. The imported educational flow is isolated at /?classic and on existing profile links. Older sections about manual commissions, placement, lessons, chieftains and Design mode apply only to that imported flow. Keep the source repository, deployments, credentials and player data isolated. Use a fresh guest profile or local emulators for testing.
@@ -336,3 +341,7 @@ Visual enjoyment, especially watching citizens perform varied activities, is the
 ### Procedural tree assets
 
 Use the [ProcThreeTree editor](https://samg-coder.github.io/ProcThreeTree/) for new tree-art experiments. The approved Alderbrook assets were generated offline with [ProcThreeTree v2.16.3](https://github.com/SamG-Coder/ProcThreeTree/releases/tag/v2.16.3) and adapted for the game; see [credits and MIT notice](src/assets/forest/TREE-ASSET-CREDITS.md). Keep GLBs checked in and do not add a live generator or third-party asset requests. Use the approved individual-leaf broadleaf and cutout-needle spruce as visual references. Preserve green summer leaves, gradual autumn colour and leaf loss, unchanged winter branch silhouettes, spring regrowth and bloom, and gradually accumulating and melting snow on spruce. Check the result in the actual settlement at close and town zoom before publishing changes.
+
+### Resident home
+- The player owns a private cottage and fenced garden on a saved, road-accessible plot. Automatic development and castle planning keep it clear.
+- Garden and interior decorations use the personal wage purse. Replacing or putting away owned items is free. The player can decorate from first person; visitors retain read-only access to shared buildings, not the private home.

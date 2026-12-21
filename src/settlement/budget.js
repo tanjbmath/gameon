@@ -7,8 +7,14 @@ const matureGoldShare=.60;
 // and away time and speed boosts cannot bring the higher budget forward.
 export const fundingMaturity=s=>Math.max(0,Math.min(1,((s.realm.clock?.active??0)-1800)/3600));
 
+// The old slider selections stay in saves for backwards compatibility.
+const townManagedFunding=new WeakSet();
+export const useTownFunding=s=>townManagedFunding.add(s);
+export const isResidentTown=s=>townManagedFunding.has(s);
+export const districtWeight=(s,id)=>townManagedFunding.has(s)?(id==='industry'?30:id==='watch'?20:10):s.realm.budgets[id].weight;
+
 export function payoutFunding(s,source,gross,payouts=1){
-  if(!Object.values(s.realm.budgets).some(b=>b.weight>0))return goods();
+  if(!Object.keys(s.realm.budgets).some(id=>districtWeight(s,id)>0))return goods();
   const base=contribution.gold*payouts;
   // Apply the same scale to one payday and to its equivalent batch of away
   // paydays. Expedition loot keeps its original contribution.
@@ -20,13 +26,14 @@ export const goods=(lumber=0,gold=0,stone=0)=>({lumber,gold,stone});
 
 export function share(s,id) {
   const budgets=s.realm.budgets;
-  const total=Object.values(budgets).reduce((sum,b)=>sum+b.weight,0);
-  return total ? budgets[id].weight/total : 0;
+  const total=Object.keys(budgets).reduce((sum,k)=>sum+districtWeight(s,k),0);
+  return total ? districtWeight(s,id)/total : 0;
 }
 
 export function receive(s,source,gross,payouts=1) {
+  if(isResidentTown(s))return {source,gross:goods(),spent:goods(),kept:goods()};
   const {budgets}=s.realm;
-  const active=Object.entries(budgets).filter(([,b])=>b.weight>0);
+  const active=Object.entries(budgets).filter(([id])=>districtWeight(s,id)>0);
   const spent=payoutFunding(s,source,gross,payouts),kept=goods();
   for(const k of resources) {
     kept[k]=gross[k]-spent[k];

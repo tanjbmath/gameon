@@ -1,5 +1,12 @@
 # GameOn · An autonomous Alderbrook
 
+## Resident campaign prototype · 2026-12-21 MYT
+
+The player controls one customizable townsperson. First-person walking and the overhead town view are both available. The town uses crew capacity, time and era readiness rather than treasury stock or player allocation. Heroes join at active-time milestones; Owlcrest starts eligible studies on its own. Landmark construction begins no sooner than 16 active hours in Medieval or later with 36 combined civilian district levels. Further landmarks require successive four-hour and four-level thresholds, with more slots opening across eras. If there is no safe site, preserve existing structures.
+
+One optional job at a time starts by speaking to a district lead. Timberworks offers tree chopping and mining; other districts offer doorstep sweeping, harvesting, hanging bunting, sorting books, stocking the market, watering saplings, preparing care supplies and bridge patrol. Job progress and personal wages survive reload. No spending yet; these wages never fund the town. Preserve the town, doors, co-op and Classic. The older economy descriptions below are historical.
+
+
 > **Current scope (2026-12-21 MYT):** The campaign pauses dungeon expeditions and dungeon equipment. Keep existing run checkpoints, earned gear, and art/code intact. Prioritize the living town, heroes and Westwatch defense, and first-person town exploration. Expedition sections below document the retained feature, not active gameplay.
 
 
@@ -224,3 +231,32 @@ Guests can explore outdoors or use any finished building door with an existing f
 The first phase uses the existing vendored PeerJS/WebRTC transport in a distinct GameOn namespace. No new dependency, custom signalling deployment, paid relay, Firebase writes, persistent room list, mic, or chat. After this protocol update, both players reload and use a fresh invite rather than reusing an earlier room code. Same-Wi-Fi is the simplest practical test; success across every pair of networks is not guaranteed. Classic visit mode is unchanged.
 
 The Co-op host panel and guest join form have an optional nickname, up to 20 characters. It is remembered on that device separately from the town save, shared only with the other player in that visit, and replaces their generic name tag outdoors and when both are in the same building. A blank nickname keeps Host or Guest. The host sees the guest nickname with the approval request; no account or real name is required.
+
+### Personal cottage and garden
+- The player starts with an owned cottage on a reserved fenced plot. The front gate is walkable; the fence and house stay solid.
+- The first decoration catalog has garden/exterior and interior tabs and 12 purchases with personal wages. Owned items can be put away or moved without spending. Legacy fitted slots remain compatible with saved layouts.
+- Keep the personal home and purchases on the resident save. No town treasury, money requirement for owning a home, or guest editing.
+
+Each district skill levels once per 10 completed jobs in that district. Repeating a job counts; separate job steps do not.
+
+The bed in the private cottage is optional first-person furniture: approach it and select **Lie down**, then **Get up** or press **E** to return to the same standing spot. Rest never advances or pauses the town clock, changes wages, or saves a sleeping position.
+
+### Resident job animation and classroom
+- Each field step pairs an appropriate hand motion with a visible outcome: mining reshapes the rock and breaks off pieces, woodcutting scatters splinters and sways the tree, sweeping scatters leaves, the fair raises bunting, watering splashes, delivery jobs carry and set down props, and patrols mark checked spots. Work art is bounded and respects reduced motion. It is visual only and does not change budgets or payout rules.
+- Owlcrest also offers a short arithmetic class. The resident enters the schoolhouse, takes a seat and answers **one Hard question** using MiniSTEP’s arithmetic generator, sourced from `tanjbmath/kids/js/app.js` (blob `4a25488727b689327fdd115d945bdab5401638d9`). Only Hard is available in the classroom. One correct answer pays wages and advances Knowledge once; a mistake can be retried without penalty. The classroom does not open MiniSTEP’s difficulty selector or contact student services.
+
+### Classroom rounds, resident inventory and visiting work
+- Owlcrest uses a ten-question MiniSTEP Hard round with 10/5/0 scoring (first try, retry, missed). A completed round needs 70/100 to pay the job once or advance Knowledge.
+- Player shows equipped items, wardrobe selections, and one skill level per district. Personal Store sells cosmetic equipment and house/garden decorations, using only earned wages. Purchases are stored until equipped from Player or placed with Decorate at home.
+- Guests still explore and enter shared buildings. The visitor work board lets guests complete the host town's task locations while saving wages and district work credit only on their device. No store, decorating rights, remote save mutation, or transfer of anyone's purse. Visit jobs use base pay; guest work credits count toward future district skill levels in the guest's own town.
+
+### Zodiac flower collection
+- The personal Store sells all 24 original Chinese and Western Zodiac flowers from Lumvee2 for 110 personal gold each, with six flowers unlocking per all-skill tier (Lv 3, 5, 7 and 9), without random seed packs or time gates. The fifty ordinary Fernbank varieties stay in the previous flower collection.
+- Use Decorate → Flowers to plant purchased flowers where you aim in the cottage garden. Moving or swapping an owned flower is free. Flower ownership and planted positions save with the cottage. Load on demand from the existing compressed Fernbank asset bundle; new decoration stock does not modify any legacy seed or town balance.
+
+### Shop rarity gates
+- Starter goods need no skill unlock. All nine skills must reach Lv 3, 5, 7 or 9 for each successive tier. Nine starter choices, then 12 items at each of the four tiers, including six Zodiac flowers per tier. The shop uses the lowest skill, not the average, and explains the required level before purchase. Existing ownership, house placement, and equipment remain valid.
+
+### Aim-to-place décor
+- Open Decorate in the cottage or garden, choose an owned item and aim down. A green footprint means the item fits; a red footprint is blocked. Confirm places it at that coordinate and Cancel does not move anything.
+- Floor, garden ground and reachable flat furniture surfaces are supported. A raised spot must fit the full footprint without overhang; tall items also need vertical clearance. Keep walls, fixed furniture, other décor, doors and the garden gate clear. Move or store items freely without repurchasing. Save both old fitted slots and new positions; navigation uses current solid decorations.
