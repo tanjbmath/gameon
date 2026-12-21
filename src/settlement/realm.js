@@ -48,6 +48,12 @@ export const gates = [
   {name:'Glowcap Grotto',theme:'Deep forest',x:0,z:50,bonus:'lumber',relic:'Glowcap lantern'},
   {name:'Starfall Vault',theme:'Seaside ruins',x:57,z:0,bonus:'gold',relic:'Star vault'},
 ];
+export function showTownJournalEntry(s,event) {
+  if(expeditionsEnabled(s))return true;
+  return event.title!=='Dungeon discovered'
+    && !gates.some(g=>event.title===g.name||event.title==='Back from '+g.name)
+    && !(event.title==='Back to town'&&event.text.endsWith('They left the chest unopened.'));
+}
 const roles = {chop:'Lumberjack',mine:'Miner',farm:'Farmer',home:'Housekeeper',play:'Entertainer',
   study:'Teacher',trade:'Merchant',tend:'Gardener',builder:'Builder',healer:'Healer',story:'Storyteller',joiner:'Carpenter'};
 const names = ['Finch','Dell','Brook','Jay','Basil','Ember','Pearl','Oak','Holly','Dawn','Rowan','Sol','Alder','Sky','Aspen','Clay'];
@@ -95,10 +101,43 @@ const validLog = event=>event && typeof event.title==='string' && typeof event.t
   && Array.isArray(event.location) && event.location.length===2 && event.location.every(Number.isFinite);
 const validPerson = p=>p && Object.hasOwn(districts,p.sector) && typeof p.name==='string' && typeof p.role==='string'
   && validLevel(p.level) && validNumber(p.rest) && validNumber(p.xp);
+// The flag is session policy, not part of a player-controlled save. The
+// standalone simulation/expedition tests can still exercise the full engine.
+const suspendedCampaigns=new WeakSet();
+export const expeditionsEnabled=s=>!suspendedCampaigns.has(s);
+
+export function configureExpeditions(s,enabled) {
+  if(enabled){
+    suspendedCampaigns.delete(s);
+    restoreSuspendedTrip(s);
+  }else{
+    suspendedCampaigns.add(s);
+    const r=s.realm;
+    if(r.trip)r.suspendedExpedition={trip:r.trip,pausedAt:s.time};
+    r.gate=null;
+    r.trip=null;
+  }
+  return s;
+}
+
+function restoreSuspendedTrip(s) {
+  const r=s.realm,parked=r.suspendedExpedition;
+  if(!parked||r.gate||r.trip||parked.trip.ids.some(id=>!r.people[id]||status(s,id)))return;
+  const shift=s.time-parked.pausedAt;
+  r.trip={...parked.trip,start:parked.trip.start+shift,end:parked.trip.end+shift};
+  delete r.suspendedExpedition;
+}
+
 export function decodeRealm(raw) {
   if (raw===null) return newRealm();
   const s=decodeSettlement(raw),r=s.realm;
   const present=id=>typeof id==='string' && Object.hasOwn(r.people,id);
+  const validTrip=(trip,requirePresent)=>trip&&validGate(trip.index)&&validNumber(trip.start)&&validNumber(trip.end)
+    &&Array.isArray(trip.ids)&&trip.ids.length>0&&trip.ids.length<=3&&new Set(trip.ids).size===trip.ids.length
+    &&trip.ids.every(id=>typeof id==='string'&&(!requirePresent||present(id)));
+  const validRun=trip=>!trip?.dungeon||(validateDungeon(trip.dungeon)&&trip.dungeon.index===trip.index&&
+    trip.dungeon.party.length===trip.ids.length&&
+    trip.dungeon.party.every(p=>trip.ids.includes(p.id)&&p.hero===isHero(p.id)));
   const validBudget=b=>validGoods(b?.stock)&&validNumber(b.weight)&&b.weight<=100;
   if (r?.version!==1 || !validGoods(s) || !r.budgets || Object.keys(r.budgets).length!==keys.length || !keys.every(k=>validBudget(r.budgets[k]))
       || !validReceipt(r.payday,['work','idle']) || !validReceipt(r.windfall,['trade','dungeon','idle'])
@@ -110,14 +149,12 @@ export function decodeRealm(raw) {
       || !r.people || Array.isArray(r.people) || !Object.values(r.people).every(validPerson)
       || (r.study && (!Object.hasOwn(studies,r.study.id)||!validNumber(r.study.left)))
       || (r.training && !validNumber(r.training.left)) || (r.gate && (!validGate(r.gate.index)||!validNumber(r.gate.until)))
-      || (r.trip && (r.gate||!validGate(r.trip.index)||!validNumber(r.trip.start)||!validNumber(r.trip.end)
-        || !Array.isArray(r.trip.ids)||!r.trip.ids.length||r.trip.ids.length>3||new Set(r.trip.ids).size!==r.trip.ids.length
-        || !r.trip.ids.every(present)))
+      || (r.trip && (r.gate||r.suspendedExpedition||!validTrip(r.trip,true)))
+      || (r.suspendedExpedition!=null && (!validTrip(r.suspendedExpedition.trip,false)
+        || !validNumber(r.suspendedExpedition.pausedAt)||r.suspendedExpedition.pausedAt>s.time))
       || (r.raid && (!validNumber(r.raid.start)||!validLevel(r.raid.count)||r.raid.count>7||!Array.isArray(r.raid.ids)
         || (!r.raid.resolved && !r.raid.ids.every(id=>present(id)&&!r.trip?.ids.includes(id)))))) throw Error('Invalid town save');
-  if(r.trip?.dungeon&&(!validateDungeon(r.trip.dungeon)||r.trip.dungeon.index!==r.trip.index||
-      r.trip.dungeon.party.length!==r.trip.ids.length||
-      r.trip.dungeon.party.some(p=>!r.trip.ids.includes(p.id)||p.hero!==isHero(p.id))))throw Error('Invalid dungeon checkpoint');
+  if(!validRun(r.trip)||!validRun(r.suspendedExpedition?.trip))throw Error('Invalid dungeon checkpoint');
   for(const id of Object.keys(heroes)){
     if(!r.people[id])continue;
     if(!validateHeroGear(r.people[id]))throw Error('Invalid hero gear');
@@ -225,7 +262,7 @@ export function status(s,id) {
 }
 export function stats(s,id) {
   const p=s.realm.people[id], h=heroes[id];
-  const gear=h?gearStats(p):null;
+  const gear=h&&expeditionsEnabled(s)?gearStats(p):null;
   return {power:(h?.power??(p.sector==='watch'?3:1))+p.level-1+(gear?.power??0),
     guard:(h?.guard??2)+Math.floor((p.level-1)/2)+(gear?.guard??0)};
 }
@@ -238,7 +275,7 @@ function learn(p,xp) {
 }
 export function depart(s,ids,rng=Math.random) {
   const r=s.realm;
-  if (!r.gate || r.gate.until<=s.time || r.trip || !Array.isArray(ids) || !ids.length ||
+  if (!expeditionsEnabled(s) || !r.gate || r.gate.until<=s.time || r.trip || r.suspendedExpedition || !Array.isArray(ids) || !ids.length ||
       ids.length>3 || new Set(ids).size!==ids.length || ids.filter(isHero).length!==1 ||
       ids.some(id=>!Object.hasOwn(r.people,id)||status(s,id))) return false;
   const index=r.gate.index;
@@ -256,12 +293,12 @@ export function depart(s,ids,rng=Math.random) {
 }
 
 export function descend(s) {
-  return !!s.realm.trip?.dungeon && advanceDungeon(s.realm.trip.dungeon);
+  return expeditionsEnabled(s) && !!s.realm.trip?.dungeon && advanceDungeon(s.realm.trip.dungeon);
 }
 
 export function collectExpedition(s,rng=Math.random) {
   const run=s.realm.trip?.dungeon;
-  if(!run)return false;
+  if(!expeditionsEnabled(s)||!run)return false;
   const chest=claimDungeon(run);
   if(!chest)return false;
   const leader=run.party[0].id;
@@ -281,7 +318,7 @@ export function collectExpedition(s,rng=Math.random) {
 
 export function retireExpedition(s,rng=Math.random) {
   const r=s.realm,run=r.trip?.dungeon;
-  if(!run)return false;
+  if(!expeditionsEnabled(s)||!run)return false;
   r.trip=null;
   r.nextGate=s.time+waitFor(pace.gateQuiet,pace.gateJitter,rng);
   record(s,'Back to town',run.party[0].name+' came home with the team. They left the chest unopened.',districts.watch.badge);
@@ -352,16 +389,19 @@ function outcome(s,rng) {
 }
 function events(s,rng) {
   const r=s.realm;
-  if(r.trip && !r.trip.dungeon && s.time>=r.trip.end) returnParty(s,rng);
-  if(r.gate&&!hasRecruitedHero(r))r.gate=null;
-  if(r.gate && s.time>=r.gate.until) {
-    r.gate=null;
-    r.nextGate=s.time+waitFor(pace.gateQuiet,pace.gateJitter,rng);
-  }
-  if(!r.gate&&!r.trip&&s.time>=r.nextGate&&!r.raid&&hasRecruitedHero(r)) {
-    const g=pick(gates,rng);
-    r.gate={index:gates.indexOf(g),until:s.time+110};
-    record(s,'Dungeon discovered',g.name+' opened at the edge of town.',[g.x,g.z]);
+  if(expeditionsEnabled(s)){
+    restoreSuspendedTrip(s);
+    if(r.trip && !r.trip.dungeon && s.time>=r.trip.end) returnParty(s,rng);
+    if(r.gate&&!hasRecruitedHero(r))r.gate=null;
+    if(r.gate && s.time>=r.gate.until) {
+      r.gate=null;
+      r.nextGate=s.time+waitFor(pace.gateQuiet,pace.gateJitter,rng);
+    }
+    if(!r.gate&&!r.trip&&!r.suspendedExpedition&&s.time>=r.nextGate&&!r.raid&&hasRecruitedHero(r)) {
+      const g=pick(gates,rng);
+      r.gate={index:gates.indexOf(g),until:s.time+110};
+      record(s,'Dungeon discovered',g.name+' opened at the edge of town.',[g.x,g.z]);
+    }
   }
   if(!r.gathering&&(r.visitor||s.time>=r.nextVisitor))stepVisitor(s,battleEra(s),rng,record);
   if(!r.raid&&!r.visitor&&!r.gathering&&!s.incidents?.active&&s.time>=r.nextRaid&&!r.gate) invasion(s,rng);

@@ -4,7 +4,7 @@ import {fitHeroGear} from './hero-gear-view.js';
 import * as THREE from 'three';
 import {assetObject} from '../view/models.js';
 import {battleEra,creatures,raidStyles} from './raid-catalog.js';
-import {heroes,status,clashAt,outcomeAt,homeAt} from './realm.js';
+import {heroes,status,expeditionsEnabled,clashAt,outcomeAt,homeAt} from './realm.js';
 
 const mix=THREE.MathUtils.lerp;
 const clamp=n=>THREE.MathUtils.clamp(n,0,1);
@@ -282,10 +282,11 @@ export function createBattleView(scene,assets,walkingHeight,traveller,reduced) {
       const reserve=close&&rank>0&&!hero;
       // Heroes always carry their personal weapon, even without rare gear.
       // At range the weapon projects a spell across the battle line.
-      const weapon=hero?(gearItems[r.people[key].gear?.weapon]??starterWeapons[key]):null;
+      const activeGear=hero&&expeditionsEnabled(s)?r.people[key].gear:null;
+      const weapon=hero?(gearItems[activeGear?.weapon]??starterWeapons[key]):null;
       const kind=hero?(close&&!rank&&weapon.weaponClass!=='staff'?'slash':'spell'):
         enemy?(close?'slash':'spell'):style.effect;
-      if(hero)fitHeroGear(body,r.people[key],key);
+      if(hero)fitHeroGear(body,{gear:activeGear},key);
       else if(!enemy)equip(actor,style,fighting||!travel);
       let motion='Walking_A';
       if(travel) {
@@ -305,7 +306,7 @@ export function createBattleView(scene,assets,walkingHeight,traveller,reduced) {
         const light=lighting?.id===key&&keeperLightingPose(lighting,{x,z},lighting.age);
         if(light){body.position.set(light.x,0,light.z);body.rotation.y=light.face;motion=light.motion;}
       }
-      Object.assign(actor,{weapon,motion,sign,kind,i,rank,enemy,target:null,hit:-1,strike:-1});
+      Object.assign(actor,{weapon,gearWeapon:activeGear?.weapon,motion,sign,kind,i,rank,enemy,target:null,hit:-1,strike:-1});
       if(combat&&fighting&&!reserve)lines[Number(enemy)].push(actor);
       if(combat&&reserve&&!enemy)actor.motion='Cheer';
     }
@@ -356,7 +357,7 @@ export function createBattleView(scene,assets,walkingHeight,traveller,reduced) {
         const low=body.position.y+actor.height*.64,high=body.position.y+actor.height*.86;
         const headY=actor.head?actor.head.getWorldPosition(scratch).y:body.position.y+actor.height*.76;
         Object.assign(actor.pov,{x:body.position.x,z:body.position.z,y:THREE.MathUtils.clamp(headY+.11,low,high),
-          yaw:body.rotation.y,strike,weapon:r.people[actor.key].gear?.weapon,weaponClass:actor.weapon.weaponClass});
+          yaw:body.rotation.y,strike,weapon:actor.gearWeapon,weaponClass:actor.weapon.weaponClass});
       }
       actor.center.copy(body.position);
       actor.center.y+=actor.height*.58;
