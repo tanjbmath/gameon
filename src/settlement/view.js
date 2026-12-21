@@ -1,3 +1,4 @@
+import {createHomeSurfaceProbe} from './resident-surfaces.js';
 import {makeResidentJobArt} from './resident-job-art.js';
 import {createResidentHomeArt,dressResidentRoom} from './resident-home-art.js';
 import {residentId,residentLook,residentSpawn} from './resident-profile.js';
@@ -187,11 +188,25 @@ export async function createSettlementView(container, state, village, {extension
       .catch(error=>{personalRoom=null;throw error;});
   }
   let decorMarker=null,decorMarkerKey='';
+  const surfaceProbe=createHomeSurfaceProbe();
+  function homePlacementSize(item,footprint){
+    const size=assets[item.asset]?.size;
+    if(!size)return {...footprint,height:item.size??.25};
+    const scale=item.size/Math.max(size.x,size.y,size.z);
+    return {w:Math.max(.05,size.x*scale),d:Math.max(.05,size.z*scale),height:Math.max(.025,size.y*scale)};
+  }
+  function probeHomeSurface(eye,side,ground,size,omit){
+    const root=side==='interior'?roomView?.scene:homeDraw?.placementRoot();
+    if(!root)return null;
+    root.updateMatrixWorld(true);
+    return surfaceProbe({roots:root.children.filter(node=>node!==decorMarker),eye,side,
+      height:side==='interior'?0:walkingHeight(eye.x,eye.z),ground,size,omit});
+  }
   function homePlacementMarker(point,side,size,good){
     if(!point){if(decorMarker?.visible){decorMarker.visible=false;dirty=true;}decorMarkerKey='';return;}
     const parent=side==='interior'?roomView?.scene:scene;
     if(!parent)return;
-    const key=side+':'+point.x+':'+point.z+':'+size.w+':'+size.d+':'+good;
+    const key=side+':'+point.x+':'+point.z+':'+point.y+':'+size.w+':'+size.d+':'+good;
     if(decorMarkerKey===key&&decorMarker?.parent===parent)return;
     decorMarkerKey=key;
     decorMarker??=new THREE.Mesh(new THREE.RingGeometry(.76,1,40).rotateX(-Math.PI/2),
@@ -199,7 +214,7 @@ export async function createSettlementView(container, state, village, {extension
     if(decorMarker.parent!==parent)parent.add(decorMarker);
     decorMarker.visible=true;
     decorMarker.scale.set(size.w*.5+.19,1,size.d*.5+.19);
-    decorMarker.position.set(point.x,(side==='interior'?0:walkingHeight(point.x,point.z))+.055,point.z);
+    decorMarker.position.set(point.x,(point.y??(side==='interior'?0:walkingHeight(point.x,point.z)))+.055,point.z);
     decorMarker.material.color.set(good?'#68ff96':'#ff5b48');
     decorMarker.renderOrder=5;dirty=true;
   }
@@ -2953,7 +2968,7 @@ export async function createSettlementView(container, state, village, {extension
       }
       dirty=true;
     }, setResidentCarry:(tool)=>heroHands?.setWorkCarry(tool),
-    resetMiningVisual:()=>jobArt.resetMine(),homeTerrainHeight:walkingHeight,homePlacementMarker, prepareCottage, prepareInterior, preparePersonalHome, hasTownDoor, setCottage, setSelection, setBuildableAreas, setPreview, touchesPreview, buildingAt, previewAnchor, reveal,
+    resetMiningVisual:()=>jobArt.resetMine(),homeTerrainHeight:walkingHeight,homePlacementMarker,homePlacementSize,probeHomeSurface, prepareCottage, prepareInterior, preparePersonalHome, hasTownDoor, setCottage, setSelection, setBuildableAreas, setPreview, touchesPreview, buildingAt, previewAnchor, reveal,
     playerAvatar:()=>playerWalk?.person, setVisitorAvatar, santaVisitor:()=>santaWalk?.person, santaGiftVisual,
     lostDuckling:()=>duckActor?duck:null, travellingFiddler:()=>fiddleActor?fiddler:null, fiddlerInFocus:()=>followed===fiddler,
     cancelEventCamera:(restore=true)=>{if(followed===duck||followed===fiddler)stopFollowing(restore);} };

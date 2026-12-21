@@ -251,12 +251,12 @@ The bed in the private cottage is optional first-person furniture: approach it a
 - Guests still explore and enter shared buildings. The visitor work board lets guests complete the host town's task locations while saving wages and district work credit only on their device. No store, decorating rights, remote save mutation, or transfer of anyone's purse. Visit jobs use base pay; guest work credits count toward future district skill levels in the guest's own town.
 
 ### Zodiac flower collection
-- The personal Store sells all 24 original Chinese and Western Zodiac flowers from Lumvee2 for 120 personal gold each once all nine district skills reach Level 9, without random seed packs or time gates. The fifty ordinary Fernbank varieties stay in the previous flower collection.
+- The personal Store sells all 24 original Chinese and Western Zodiac flowers from Lumvee2 for 110 personal gold each, with six flowers unlocking per all-skill tier (Lv 3, 5, 7 and 9), without random seed packs or time gates. The fifty ordinary Fernbank varieties stay in the previous flower collection.
 - Use Decorate → Flowers to plant purchased flowers where you aim in the cottage garden. Moving or swapping an owned flower is free. Flower ownership and planted positions save with the cottage. Load on demand from the existing compressed Fernbank asset bundle; new decoration stock does not modify any legacy seed or town balance.
 
 ### Shop rarity gates
-- Starter goods need no skill unlock. All nine skills must reach Lv 3, 5, 7 or 9 for each successive tier. Zodiac flowers and the top cosmetics require Lv 9. The shop uses the lowest skill, not the average, and explains the required level before purchase. Existing ownership, house placement, and equipment remain valid.
+- Starter goods need no skill unlock. All nine skills must reach Lv 3, 5, 7 or 9 for each successive tier. Nine starter choices, then 12 items at each of the four tiers, including six Zodiac flowers per tier. The shop uses the lowest skill, not the average, and explains the required level before purchase. Existing ownership, house placement, and equipment remain valid.
 
 ### Aim-to-place décor
 - Open Decorate in the cottage or garden, choose an owned item and aim down. A green footprint means the item fits; a red footprint is blocked. Confirm places it at that coordinate and Cancel does not move anything.
-- Floor and garden ground are supported; keep walls, fixed furniture, other décor, doors and the garden gate clear. Move or store items freely without repurchasing. Save both old fitted slots and new positions; navigation uses current solid decorations.
+- Floor, garden ground and reachable flat furniture surfaces are supported. A raised spot must fit the full footprint without overhang; tall items also need vertical clearance. Keep walls, fixed furniture, other décor, doors and the garden gate clear. Move or store items freely without repurchasing. Save both old fitted slots and new positions; navigation uses current solid decorations.

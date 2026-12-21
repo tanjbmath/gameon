@@ -15,12 +15,12 @@ test('all 24 original Zodiac flower models are sold in the resident garden colle
 test('buying and moving Zodiac flowers preserves personal funds, bed limits, and saved placement',()=>{
   const state=newRealm(()=>.4);setUpHome(state);const legacy=state.gold;
   const id='zodiac-rabbit',other='zodiac-pisces';
-  residentWork(state).gold=240;
+  residentWork(state).gold=220;
   Object.assign(residentWork(state).skills,Object.fromEntries(Object.keys(residentSkills).map(k=>[k,80])));
   assert.equal(placeHomeDecoration(state,id,'flowerEast'),false);
-  assert.deepEqual(purchaseHomeDecoration(state,id),{paid:120});
+  assert.deepEqual(purchaseHomeDecoration(state,id),{paid:110});
   assert.deepEqual(purchaseHomeDecoration(state,id),{paid:0});
-  assert.deepEqual(purchaseHomeDecoration(state,other),{paid:120});
+  assert.deepEqual(purchaseHomeDecoration(state,other),{paid:110});
   assert.equal(purchaseHomeDecoration(state,'zodiac-tiger'),null);
   assert.equal(placeHomeDecoration(state,id,'hearth'),false);
   assert.equal(placeHomeDecoration(state,id,'flowerEast'),true);

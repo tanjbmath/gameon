@@ -385,16 +385,25 @@ function aimHomeDecoration(id,side){
   if(side==='interior')heroPOV.updateSpaceNavigation(personalRoomNavigation(id));
   dismissPOVDialogue();updatePOVInteractions();view.invalidate();
 }
-function homePlacementPoint(){
+function homePlacementPoint(fresh=false){
   if(!homePlacement)return null;
   const eye=heroPOV.pose,{id,side}=homePlacement;
   const inside=side==='interior';
   if(inside?!personalInside:cottageInside||!atHomeGarden(s,eye))return null;
-  const p=aimHomeGround(eye,inside?()=>0:view.homeTerrainHeight);
-  return p?{p,valid:canPlaceHomeDecoration(s,id,p,side,eye,heroPOV.navigation,privateRoomLayouts.cabin)}:null;
+  const stamp=[eye.x,eye.z,eye.yaw,eye.pitch].map(v=>Math.round(v*80)).join(':');
+  const now=performance.now();
+  if(!fresh&&homePlacement.stamp===stamp&&now-(homePlacement.t??0)<450)return homePlacement.hit;
+  if(!fresh&&now-(homePlacement.t??0)<75)return homePlacement.hit;
+  const ground=aimHomeGround(eye,inside?()=>0:view.homeTerrainHeight),item=homeCatalog[id];
+  const size={...view.homePlacementSize(item,homeDecorFootprint(item)),floorOnly:item.paint||item.slot==='seat'||item.asset==='treeSmall'||item.slot==='door'};
+  const surface=view.probeHomeSurface(eye,side,ground,size,id);
+  const p=surface?.point??ground;
+  const hit=p?{p,valid:surface?.ok!==false&&canPlaceHomeDecoration(s,id,p,side,eye,heroPOV.navigation,privateRoomLayouts.cabin)}:null;
+  Object.assign(homePlacement,{stamp,t:now,hit});
+  return hit;
 }
 function confirmHomePlacement(){
-  const hit=homePlacementPoint();
+  const hit=homePlacementPoint(true);
   if(!hit?.valid)return;
   const {id,side}=homePlacement;
   if(!relocateHomeDecoration(s,id,hit.p,side,heroPOV.pose,heroPOV.navigation,privateRoomLayouts.cabin))return;
@@ -459,8 +468,8 @@ function updatePOVInteractions(now=performance.now()){
     targetMarker.hidden=true;povButton.hidden=false;
     povButton.disabled=!hit?.valid;setText(povButton,'Place here');
     $('#home-place-hud').hidden=false;
-    setText($('#home-place-instructions'),hit?.valid?'Place '+homeCatalog[id].name+' here':hit?'That spot is blocked':'Look down at a clear '+(side==='interior'?'floor':'garden')+' spot');
-    view.homePlacementMarker(hit?.p,side,homeDecorFootprint(homeCatalog[id]),hit?.valid);
+    setText($('#home-place-instructions'),hit?.valid?'Place '+homeCatalog[id].name+' here':hit?'That spot is blocked or too small':'Aim at clear ground or a flat surface');
+    view.homePlacementMarker(hit?.p,side,hit?.p?.surface?view.homePlacementSize(homeCatalog[id],homeDecorFootprint(homeCatalog[id])):homeDecorFootprint(homeCatalog[id]),hit?.valid);
     return;
   }
   povButton.disabled=false;

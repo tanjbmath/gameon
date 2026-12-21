@@ -1,4 +1,4 @@
-import {homeFlowerBeds,homeCatalog,homeDecor,personalLand,removeHomeDecoration} from './resident-home.js';
+import {homeHasSurfaceItems,homeFlowerBeds,homeCatalog,homeDecor,personalLand,removeHomeDecoration} from './resident-home.js';
 import {residentWork} from './resident-jobs.js';
 export function mountResidentHomeMenu({dialog,state,changed,openStore,aimPlacement}){
   const wallet=dialog.querySelector('#home-wallet'),list=dialog.querySelector('#home-catalog'),notice=dialog.querySelector('#home-notice');
@@ -26,10 +26,12 @@ export function mountResidentHomeMenu({dialog,state,changed,openStore,aimPlaceme
         action.disabled=true;action.textContent=item.side==='interior'?'Go inside':'Go to garden';
         action.setAttribute('aria-label',action.textContent+' to place '+item.name);
       }
+      const supportsItems=homeHasSurfaceItems(state,id);
+      if(supportsItems){action.disabled=true;action.textContent='Clear top first';action.setAttribute('aria-label','Clear items from '+item.name+' first');}
       action.onclick=()=>{dialog.close();aimPlacement(id,item.side);};
       if(old){
         const remove=document.createElement('button');
-        remove.type='button';remove.textContent='Store';remove.setAttribute('aria-label','Put away '+item.name);
+        remove.type='button';remove.disabled=supportsItems;remove.textContent='Store';remove.setAttribute('aria-label','Put away '+item.name);
         remove.onclick=()=>{
           if(removeHomeDecoration(state,id)){notice.textContent=item.name+' put away.';changed();render();}
         };

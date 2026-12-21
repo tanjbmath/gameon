@@ -10,9 +10,9 @@ export function createResidentHomeArt(scene,state,assets,ground,loadFlower,inval
   const rimMaterial=new THREE.MeshStandardMaterial({color:'#a57750',roughness:.95});
   const soilMaterial=new THREE.MeshStandardMaterial({color:'#64523e',roughness:1});
   function addArt(parent,key,size,x,z,y,angle=0){
-    if(!assets[key])return;
+    if(!assets[key])return null;
     const piece=assetObject(assets[key],size);
-    piece.position.set(x,y,z);piece.rotation.y=angle;parent.add(piece);
+    piece.position.set(x,y,z);piece.rotation.y=angle;parent.add(piece);return piece;
   }
   function fence(parent,x0,z0,x1,z1){
     const steps=Math.max(1,Math.ceil(Math.hypot(x1-x0,z1-z0)/1.1));
@@ -53,24 +53,32 @@ export function createResidentHomeArt(scene,state,assets,ground,loadFlower,inval
     if(looks===ids)return;
     looks=ids;decor.clear();
     for(const item of now){
-      const pos=homeDecorPosition(state,item),xx=pos.x,zz=pos.z,yy=ground(xx,zz);
+      const pos=homeDecorPosition(state,item),xx=pos.x,zz=pos.z,yy=item.point?.surface?pos.y:ground(xx,zz);
       if(item.flower){
         const rim=new THREE.Mesh(planterRim,rimMaterial),soil=new THREE.Mesh(planterSoil,soilMaterial);
         if(item.point){rim.scale.set(.65,1,.65);soil.scale.set(.65,1,.65);}
-        rim.position.set(xx,yy+.09,zz);soil.position.set(xx,yy+.173,zz);decor.add(rim,soil);
+        rim.position.set(xx,yy+.09,zz);soil.position.set(xx,yy+.173,zz);
+        rim.userData.homeItem=soil.userData.homeItem=item.id;decor.add(rim,soil);
       }
-      if(!item.flower){addArt(decor,item.asset,item.size,xx,zz,yy);continue;}
+      if(!item.flower){
+        const prop=addArt(decor,item.asset,item.size,xx,zz,yy);
+        if(prop){
+          prop.userData.homeItem=item.id;
+          if(item.slot==='seat')prop.userData.homeSupport=item.id;
+        }
+        continue;
+      }
       const target=decor;
       loadFlower(item.flower).then(model=>{
         if(!model||decor!==target||looks!==ids||taken!==key)return;
         const bloom=assetObject(prepareAsset({scene:model}),item.size);
         bloom.position.set(xx,yy+.208,zz);
-        bloom.rotation.y=.38;target.add(bloom);invalidate();
+        bloom.rotation.y=.38;bloom.userData.homeItem=item.id;target.add(bloom);invalidate();
       });
     }
   }
   function decorativeGroup(){decor=new THREE.Group();plot.add(decor);}
-  return {sync};
+  return {sync,placementRoot:()=>plot};
 }
 
 export function dressResidentRoom(room,state,assets){
@@ -91,10 +99,10 @@ export function dressResidentRoom(room,state,assets){
       const {x,y,z}=homeDecorPosition(state,item);
       if(item.paint){
         const rug=new THREE.Mesh(new THREE.BoxGeometry(1.37,.012,2.06),new THREE.MeshStandardMaterial({color:item.paint,roughness:1}));
-        rug.position.set(x,y+.014,z);rug.userData.homeRunner=true;art.add(rug);
+        rug.position.set(x,y+.014,z);rug.userData.homeRunner=true;rug.userData.homeItem=item.id;art.add(rug);
       }else if(assets[item.asset]){
         const obj=assetObject(assets[item.asset],item.size);
-        obj.position.set(x,y,z);art.add(obj);
+        obj.position.set(x,y,z);obj.userData.homeItem=item.id;art.add(obj);
       }
     }
   },dispose(){clear();art.removeFromParent();room.dispose();}};

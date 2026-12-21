@@ -4,11 +4,11 @@ import {jobsInDistrict,residentDistrictName,residentSkill,residentSkills,residen
 import {residentLook,residentName} from './resident-profile.js';
 
 const gearPrices=Object.freeze({
-  'moonpoint-hat': [56,3], 'glacier-cap':[40,1], 'teacup-topper':[75,5], 'storm-tunic':[54,1],
-  'parcel-post-jacket':[74,5], 'moonwatch-poncho':[90,7], 'parade-waistcoat':[110,9],
-  'heather-trousers':[40,1], 'puddle-waders':[46,1], 'patch-pocket-shorts':[58,3], 'trail-guard-trousers':[74,5],
-  'festival-cape':[78,7], 'harvest-cape':[62,5], 'starfall-cape':[100,9], 'petal-mantle':[58,3],
-  'trail-mug':[28,1], 'story-journal':[42,1], 'copper-waylamp':[72,5], 'oak-leaf':[24,1], moon:[38,1], sunburst:[58,3],
+  'moonpoint-hat': [56,3], 'glacier-cap':[40,1], 'teacup-topper':[75,5], 'storm-tunic':[54,5],
+  'parcel-post-jacket':[74,5], 'moonwatch-poncho':[90,9], 'parade-waistcoat':[110,9],
+  'heather-trousers':[40,1], 'puddle-waders':[46,3], 'patch-pocket-shorts':[58,3], 'trail-guard-trousers':[74,9],
+  'festival-cape':[78,7], 'harvest-cape':[62,7], 'starfall-cape':[100,9], 'petal-mantle':[58,7],
+  'trail-mug':[28,1], 'story-journal':[42,1], 'copper-waylamp':[72,7], 'oak-leaf':[24,1], moon:[38,3], sunburst:[58,5],
 });
 export const residentGearCatalog=Object.freeze(Object.fromEntries(Object.entries(gearPrices).map(([id,[price,requires]])=>
   [id,Object.freeze({price,requires})])));

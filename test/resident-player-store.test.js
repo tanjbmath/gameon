@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {decodeRealm,newRealm,townLife} from '../src/settlement/realm.js';
 import {avatarGoods} from '../src/settlement/avatar-profile.js';
 import {createResident,residentLookDefaults} from '../src/settlement/resident-profile.js';
-import {homeDecor,placeHomeDecoration,purchaseHomeDecoration,setUpHome} from '../src/settlement/resident-home.js';
-import {buyResidentGear,equipResidentGear} from '../src/settlement/resident-personal-store.js';
+import {homeCatalog,homeDecor,placeHomeDecoration,purchaseHomeDecoration,setUpHome} from '../src/settlement/resident-home.js';
+import {buyResidentGear,equipResidentGear,residentGearCatalog} from '../src/settlement/resident-personal-store.js';
 import {finishResidentClass,residentLead,residentShopRank,residentSkills,residentWork,startResidentJob} from '../src/settlement/resident-jobs.js';
 import {advanceClassRound,answerClassRound,classRoundLength,newClassRound} from '../src/settlement/resident-class.js';
 import {nextHardArithmetic} from '../src/settlement/resident-hard-arithmetic.js';
@@ -76,12 +76,12 @@ test('rare and top items check the lowest skill, block debits, and respect acqui
   assert.equal(residentShopRank(s),2,'Watchkeeping is counted among all skills');
   assert.equal(buyResidentGear(s,'moonpoint-hat'),null);
   assert.equal(purchaseHomeDecoration(s,'garden-tree'),null);
-  assert.equal(purchaseHomeDecoration(s,'zodiac-rabbit'),null);
+  assert.equal(purchaseHomeDecoration(s,'zodiac-pisces'),null);
   assert.equal(purse.gold,400);
   purse.skills.watch=20;
   assert.equal(residentShopRank(s),3);
   assert.deepEqual(buyResidentGear(s,'moonpoint-hat'),{paid:56});
-  assert.equal(purchaseHomeDecoration(s,'zodiac-rabbit'),null);
+  assert.equal(purchaseHomeDecoration(s,'zodiac-pisces'),null);
   assert.equal(buyResidentGear(s,'parade-waistcoat'),null);
   assert.equal(purchaseHomeDecoration(s,'garden-tree'),null);
   purse.skills.watch=40;
@@ -89,14 +89,27 @@ test('rare and top items check the lowest skill, block debits, and respect acqui
   assert.equal(buyResidentGear(s,'moonwatch-poncho'),null);
   purse.skills.watch=60;
   assert.equal(residentShopRank(s),7);
-  assert.equal(purchaseHomeDecoration(s,'zodiac-rabbit'),null);
+  assert.equal(purchaseHomeDecoration(s,'zodiac-pisces'),null);
   purse.skills.watch=80;
   assert.equal(residentShopRank(s),9);
-  assert.deepEqual(purchaseHomeDecoration(s,'zodiac-rabbit'),{paid:120});
+  assert.deepEqual(purchaseHomeDecoration(s,'zodiac-pisces'),{paid:110});
   assert.deepEqual(buyResidentGear(s,'parade-waistcoat'),{paid:110});
   purse.skills.watch=0;
   assert.ok(equipResidentGear(s,'parade-waistcoat'));
-  assert.ok(placeHomeDecoration(s,'zodiac-rabbit','flowerEast'));
-  assert.deepEqual(purchaseHomeDecoration(s,'zodiac-rabbit'),{paid:0});
-  assert.equal(purse.gold,114);
+  assert.ok(placeHomeDecoration(s,'zodiac-pisces','flowerEast'));
+  assert.deepEqual(purchaseHomeDecoration(s,'zodiac-pisces'),{paid:0});
+  assert.equal(purse.gold,124);
+});
+
+
+test('shop has 9 starters and 12 items at each tier, including six equal-price Zodiac flowers',()=>{
+  for(const level of [1,3,5,7,9]){
+    const gear=Object.values(residentGearCatalog).filter(item=>item.requires===level);
+    const home=Object.values(homeCatalog).filter(item=>(item.requires??1)===level);
+    assert.equal(gear.length+home.length,level===1?9:12);
+    const flowers=home.filter(item=>item.flower);
+    assert.equal(flowers.length,level===1?0:6);
+    assert.ok(flowers.every(item=>item.price===110));
+    assert.equal(flowers.filter(item=>item.collection==='Chinese Zodiac').length,level===1?0:3);
+  }
 });
