@@ -30,7 +30,7 @@ Start the commercial rights inventory now. Record source, author, license eviden
 
 | Decision | What happens next |
 | --- | --- |
-| Set priorities | Each work payout, trade shipment and dungeon return spends up to 6 lumber, 3 gold and 4 stone from the incoming goods. Divide each contribution by relative slider weight. The treasury keeps the rest. Districts pay project costs from their accumulated stock. With all weights at zero, keep the entire payout. |
+| Set priorities | The first 30 foreground minutes keep contributions capped at 6 lumber, 3 gold and 4 stone per payout. Over the next hour, work and trade gradually route the larger of 3 gold or 60% of the payout to districts; away work follows the same payday formula at its existing reduced rate. Expedition loot and material contributions are unchanged. Relative slider weights split the contribution, and the treasury keeps the remainder. Developed districts above level 4 pay more gold when they begin a project, not for existing projects or stock balances. Setting all weights to zero keeps the entire payout. |
 | Hire a hero | A substantial late-opening contract adds a named hero to Westwatch. Compare power, guard, perk and all three costs. |
 | Research in Owlcrest | Choose forestry, framing, field medicine or caravan routes. Spend once. The effect begins on completion. Research runs at half speed when every scholar is away. |
 | Explore a dungeon | Send one to three residents to a randomly appearing gate. The party leaves work and defense until it returns. |

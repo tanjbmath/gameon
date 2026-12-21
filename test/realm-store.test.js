@@ -14,6 +14,7 @@ const rng=()=>.4;
 function town(){
   const s=newRealm(rng);
   s.gold=100000;
+  s.incidents={nextAt:1e6,lastKind:null,active:null};
   for(const key of ['nextVisitor','nextGathering','nextGate','nextRaid','nextBuild','nextArrival','nextIncome'])s.realm[key]=1e6;
   return s;
 }

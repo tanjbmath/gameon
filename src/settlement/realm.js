@@ -19,7 +19,7 @@ import {newSettlement, decodeSettlement, stepSettlement, discoverySite, developm
 import {clearTownTreesAt} from './town-trees.js';
 import {placementProblem} from './layout.js';
 
-import {resources,goods,receive,share} from './budget.js';
+import {resources,goods,receive,share,fundingMaturity} from './budget.js';
 export {resources,share} from './budget.js';
 export const districts = {...sectors, watch:{name:'Westwatch',short:'Soldiers',icon:'shield',badge:[-39,0]}};
 const keys = Object.keys(districts);
@@ -359,7 +359,8 @@ export function level(s,id) {
 export function projectCost(s,id) {
   const n=level(s,id);
   const materials=s.realm.known.includes('synthesis') ? .8 : 1;
-  return goods((5+n*2)*materials,3+n,(3+n)*materials);
+  const gold=3+n+Math.round(4*Math.max(0,n-4)*fundingMaturity(s));
+  return goods((5+n*2)*materials,gold,(3+n)*materials);
 }
 export const economy=s=>townNeeds(s,id=>!status(s,id));
 function income(s,idleSeconds=0) {

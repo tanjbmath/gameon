@@ -10,7 +10,7 @@ import {heroGearMarkup,handleGearAction} from './hero-gear-ui.js';
 import {constructionPhase} from './construction-material.js';
 import {entrance} from './layout.js';
 import {visitors} from './visitors.js';
-import {contribution} from './budget.js';
+import {payoutFunding} from './budget.js';
 import {specialty,districtService} from './realm-economy.js';
 import {raidStyles} from './raid-catalog.js';
 import './realm.css';
@@ -200,7 +200,9 @@ function refreshBudgets() {
     li.setAttribute('aria-current',era===progress.era?'step':'false');
   }
   $('#chapter').textContent=chapterHint(s);
-  $('#split').textContent=active?'Share of each payout':'Funding paused · Income goes to town';
+  const work=r.payday?.gross;
+  const funding=work?payoutFunding(s,'work',work):null;
+  $('#split').textContent=active?(funding?'Est. per payday: '+amount(funding.gold)+' gold to districts · '+amount(work.gold-funding.gold)+' kept':'Funding estimate after first payday'):'Funding paused · Income goes to town';
   const summary=(returnReceipt?receipt(returnReceipt):'')+(r.payday?receipt(r.payday):'')+(r.windfall?receipt(r.windfall):'');
   if($('#payday').innerHTML!==summary)$('#payday').innerHTML=summary;
   for(const row of sheet.querySelectorAll('.budget')) {
@@ -218,7 +220,7 @@ function refreshBudgets() {
     const slider=row.querySelector('input');
     slider.style.setProperty('--weight',b.weight+'%');
     slider.setAttribute('aria-valuetext',percent+' of the district budget');
-    row.querySelectorAll('.allocation b').forEach((node,i)=>node.textContent=amount(contribution[resources[i]]*fraction));
+    row.querySelectorAll('.allocation b').forEach((node,i)=>node.textContent=funding?amount(funding[resources[i]]*fraction):'—');
   }
 }
 function cards(isHero) {
