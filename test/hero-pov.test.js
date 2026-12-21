@@ -1,4 +1,4 @@
-import {stepHandSwing} from "../src/settlement/hero-hands.js";
+import {heroHandFraming,stepHandSwing} from "../src/settlement/hero-hands.js";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {heroGround,moveHero,turnHero} from '../src/settlement/hero-pov.js';
@@ -63,4 +63,16 @@ test('first-person hands swing with distance, settle at rest and obey reduced mo
   assert.equal(gait.amount,0);
   stepHandSwing(gait,.15,.05,true);
   assert.deepEqual(gait,{phase:0,amount:0});
+});
+
+test('first-person wrists stay near opposite screen edges across aspect ratios',()=>{
+  for(const [aspect,fov] of [[390/844,67],[844/390,55],[1280/900,55]]){
+    const {halfHeight,inward,sideOffset}=heroHandFraming(aspect,fov);
+    const palmDistance=.34;
+    const palmX=sideOffset-palmDistance*Math.sin(inward);
+    const palmDepth=.52+palmDistance*Math.cos(inward);
+    const palmNdc=palmX/(halfHeight*aspect*palmDepth);
+    assert.ok(palmNdc>.68&&palmNdc<.83,'wrist near the side, not lost offscreen');
+    assert.ok(sideOffset/(halfHeight*aspect*.52)>1,'shoulder cropped at the edge');
+  }
 });

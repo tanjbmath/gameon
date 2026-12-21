@@ -14,6 +14,15 @@ export function stepHandSwing(gait,travel,dt,reduced){
   return gait;
 }
 
+export function heroHandFraming(aspect,fov){
+  const halfHeight=Math.tan(THREE.MathUtils.degToRad(fov*.5));
+  const halfWidth=halfHeight*aspect;
+  const inward=THREE.MathUtils.clamp(halfWidth*.29,.08,.34);
+  // Aim the wrist into the outer 15% of the frame. Offset the shoulder
+  // for the inward wrist angle, so it stays cropped by the screen edge.
+  return {halfHeight,inward,sideOffset:halfWidth*.64+.34*Math.sin(inward)};
+}
+
 // Reuse only each hero model's two original arm meshes and materials. These
 // are rigid first-person props; no cloned skeleton, weapons or extra downloads.
 export function createHeroHands(assets){
@@ -25,7 +34,7 @@ export function createHeroHands(assets){
   layer.add(key);
   const models={vale:'hero',orla:'guardian',rune:'keeper'};
   const cache=new Map(),gait={phase:0,amount:0};
-  let active=[],fov=55,ratio=1;
+  let active=[],fov=55,ratio=1,framing=heroHandFraming(ratio,fov);
   function select(id){
     for(const {pivot} of active)pivot.visible=false;
     if(models[id]&&!cache.has(id)){
@@ -62,15 +71,15 @@ export function createHeroHands(assets){
       ratio=camera.aspect=viewportCamera.aspect;
       fov=camera.fov=viewportCamera.fov;
       camera.updateProjectionMatrix();
+      framing=heroHandFraming(ratio,fov);
     }
     stepHandSwing(gait,walk?.distance,walk?.dt,reduced);
-    const halfHeight=Math.tan(THREE.MathUtils.degToRad(fov*.5));
-    const halfWidth=halfHeight*ratio;
-    const sideOffset=Math.min(.32,halfWidth*.48);
+    const {halfHeight,inward,sideOffset}=framing;
     for(const {pivot,side} of active){
       const swing=side*Math.sin(gait.phase)*gait.amount;
-      pivot.position.set(side*sideOffset,-halfHeight*(.72-swing*.045),-.52-swing*.035);
-      pivot.rotation.set(.12+swing*.23,side*(ratio < .8 ? .16 : .05),side*-.055);
+      const rest=side<0 ? .78 : .74;
+      pivot.position.set(side*sideOffset,-halfHeight*(rest-swing*.04),-.52-swing*.03);
+      pivot.rotation.set(.11+swing*.20,side*inward,side*-.055);
     }
     const autoClear=renderer.autoClear;
     try{
