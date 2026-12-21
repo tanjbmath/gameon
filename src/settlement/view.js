@@ -178,13 +178,11 @@ export async function createSettlementView(container, state, village, {extension
     interiorAssets.set(kind,entry);
     return entry.promise;
   }
-  function setCottage(room,shared=false){
-    roomView=room;sharedCottage=!!room&&shared;
+  function setCottage(room,space=null){
+    if(roomView!==room||sharedRoom!==space){roomCoop?.set(null);roomCoop=null;}
+    roomView=room;sharedRoom=room?space:null;
     trimInteriorCache();dirty=true;shadowDirty=true;coopPoint=null;
-    if(sharedCottage){
-      roomCoop??=createCoopAvatar(room.scene,assets,()=>0,reduceMotion);
-      roomCoop.set(remoteCoop?.space==='cottage'?remoteCoop:null);
-    }else roomCoop?.set(null);
+    syncSharedRoomAvatar();
   }
   function resize() {
     const nextWidth = container.clientWidth, nextHeight = container.clientHeight;
@@ -1803,12 +1801,17 @@ export async function createSettlementView(container, state, village, {extension
 
   const people = village.people.map(person => makeActor(scene, person, assets));
   const coopAvatar=createCoopAvatar(scene,assets,walkingHeight,reduceMotion);
-  let coopPoint=null,roomCoop=null,remoteCoop=null,sharedCottage=false;
+  let coopPoint=null,roomCoop=null,remoteCoop=null,sharedRoom=null;
+  function syncSharedRoomAvatar(){
+    const pose=sharedRoom&&sharedRoom===remoteCoop?.space?remoteCoop:null;
+    if(pose&&roomView)roomCoop??=createCoopAvatar(roomView.scene,assets,()=>0,reduceMotion);
+    roomCoop?.set(pose??null);
+  }
   function setCoopAvatar(pose){
     if(!pose||pose.space!==remoteCoop?.space)coopPoint=null;
     remoteCoop=pose;
     coopAvatar.set(!pose?.space?pose:null);
-    roomCoop?.set(sharedCottage&&pose?.space==='cottage'?pose:null);
+    syncSharedRoomAvatar();
     dirty=true;
   }
   const playerWalk=showPlayerAvatar?createPlayerWalker(state):null;
@@ -2370,8 +2373,8 @@ export async function createSettlementView(container, state, village, {extension
     dirty = false;
     if(eye&&roomView&&!eye.spectating){
       roomView.step(eye,animationDt,reduceMotion.matches);
-      const point=sharedCottage?roomCoop?.draw():null;
-      coopPoint=point?{...point,space:'cottage'}:null;
+      const point=sharedRoom?roomCoop?.draw():null;
+      coopPoint=point?{...point,space:sharedRoom}:null;
       renderer.render(roomView.scene,heroCamera);
       heroHands?.draw(renderer,heroCamera,heroWalk,reduceMotion.matches);
       return;

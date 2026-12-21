@@ -1,15 +1,15 @@
 import {nickname,readVisitName,saveVisitName} from './realm-coop-name.js';
-import {availableCottage,cottageNavigation} from './cottage-visit.js';
+import {resolveSharedRoom} from './realm-coop-rooms.js';
 import {heroGround,heroLayoutKey} from './hero-pov.js';
 import {createRealmCoop} from './realm-coop-network.js';
-import {acceptedGuestPose,guestDoorTransition,guestHero,playerPose,readWalkPose,sharedTownFrame,spawnWalkGuest} from './realm-coop-protocol.js';
+import {acceptedGuestPose,guestDoorTransition,guestHero,playerPose,readWalkPose,returnGuestToStreet,sharedTownFrame,spawnWalkGuest} from './realm-coop-protocol.js';
 
 export function mountRealmCoopHost({button,dialog,statusNote,marker,view,state,village,hostEye,hostHero,isRunning}){
   const el=id=>dialog.querySelector('#'+id);
   let remote=null,guest=null,nav=null,lastGuest=0,lastCorrect=0,lastHost='',lastHostSent=0;
   let hostName=readVisitName(),guestName='';
   el('coop-host-name').value=hostName;
-  let street=null,lastDoor=-Infinity;
+  let street=null,lastDoor=-Infinity,guestRoom=null;
   let layout='',lastNavCheck=0,message='';
   function navigate(now){
     if(nav&&now-lastNavCheck<300)return nav;
@@ -44,7 +44,7 @@ export function mountRealmCoopHost({button,dialog,statusNote,marker,view,state,v
     requested(name){guestName=name;marker.textContent=guestName||'Guest';},
     ended(role,reason){
       guestName='';marker.textContent='Guest';
-      remote=guest=street=null;view.setCoopAvatar(null);marker.hidden=true;message=reason||'';refresh();
+      remote=guest=street=guestRoom=null;view.setCoopAvatar(null);marker.hidden=true;message=reason||'';refresh();
     },
     admit(){
       const path=navigate(performance.now());
@@ -57,9 +57,12 @@ export function mountRealmCoopHost({button,dialog,statusNote,marker,view,state,v
     scene:()=>sharedTownFrame(state,village,isRunning()),
     tick(now){
       const path=navigate(now);
-      if(remote?.space==='cottage'&&!availableCottage(state)){
-        remote=street?{...street,...path.project(street),moving:false}:spawnWalkGuest(path);street=null;
-        view.setCoopAvatar({...remote,hero:guest});session.adjust({pose:remote});
+      if(remote?.space){
+        const site=resolveSharedRoom(state,remote.space)?.site;
+        if(!site||!guestRoom||site.x!==guestRoom.x||site.z!==guestRoom.z||site.angle!==guestRoom.angle){
+          ({pose:remote,street}=returnGuestToStreet(street,path));guestRoom=null;lastGuest=now;
+          view.setCoopAvatar({...remote,hero:guest});session.adjust({pose:remote});
+        }
       }
       if(remote&&!remote.space&&!path.clear(remote)){
         const old=remote;
@@ -75,7 +78,7 @@ export function mountRealmCoopHost({button,dialog,statusNote,marker,view,state,v
     pose(payload,now){
       const packet=readWalkPose(payload.avatar),path=navigate(now);
       if(!packet||!guest||!remote)return;
-      const next=acceptedGuestPose(packet,remote,(now-lastGuest)/1000,remote.space==='cottage'?cottageNavigation:path);
+      const next=acceptedGuestPose(packet,remote,(now-lastGuest)/1000,remote.space?resolveSharedRoom(state,remote.space)?.nav:path);
       if(!next){
         if(now-lastCorrect>400){lastCorrect=now;session.adjust({pose:remote});}
         return;
@@ -84,10 +87,11 @@ export function mountRealmCoopHost({button,dialog,statusNote,marker,view,state,v
     },
     door(payload,now){
       if(!guest||!remote||!Number.isSafeInteger(payload.request)||payload.request<1)return;
-      const next=now-lastDoor>350?guestDoorTransition(state,remote,navigate(now),street,payload):null;
+      const next=now-lastDoor>350?guestDoorTransition(state,remote,navigate(now),street,payload,view.hasTownDoor):null;
       lastDoor=now;
       if(next){
         ({pose:remote,street}=next);lastGuest=now;
+        guestRoom=remote.space?{...resolveSharedRoom(state,remote.space)?.site}:null;
         view.setCoopAvatar({...remote,hero:guest});
       }
       session.adjust({pose:remote,request:payload.request,opened:!!next});
@@ -122,7 +126,7 @@ export function mountRealmCoopHost({button,dialog,statusNote,marker,view,state,v
   return {
     draw(eye){
       const point=view.coopPoint();
-      const near=remote&&eye&&point&&Math.hypot(eye.x-point.x,eye.z-point.z)<18&&eye.space===point.space&&(eye.space==='cottage'?cottageNavigation:navigate(performance.now())).lineClear(eye,point);
+      const near=remote&&eye&&point&&Math.hypot(eye.x-point.x,eye.z-point.z)<18&&eye.space===point.space&&(eye.space?resolveSharedRoom(state,eye.space)?.nav:navigate(performance.now()))?.lineClear(eye,point);
       const at=near?view.projectPOV(point.x,point.z,2.02):null;
       marker.hidden=!at?.visible;
       if(!marker.hidden)marker.style.translate='calc('+Math.round(at.x)+'px - 50%) '+Math.round(at.y)+'px';

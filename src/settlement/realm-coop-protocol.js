@@ -1,12 +1,12 @@
-import {cottageRoom,cottageNavigation,cottageDoor,nearCottageExit} from './cottage-visit.js';
+import {resolveSharedRoom,sharedRoomLayout,visitDoorTarget} from './realm-coop-rooms.js';
 import {settlementBounds} from './definitions.js';
 import {seasons} from './seasons.js';
 import {validCastle} from './medieval-castle.js';
 import {validLanternFavor} from './lantern-favor.js';
 import {publicScene,decodeScene,normalizeCode} from './visit-protocol.js';
 
-export const roomLabel='gameon-town-walk-v1';
-export const roomPeerId=code=>'gameon-town-walk-v1-'+code;
+export const roomLabel='gameon-town-walk-v2';
+export const roomPeerId=code=>'gameon-town-walk-v2-'+code;
 export {normalizeCode};
 const maxPacket=256000;
 const types=new Set(['hello','accepted','declined','scene','pose','adjust','door','ping','bye']);
@@ -17,7 +17,7 @@ const defined=(o,keys)=>Object.fromEntries(keys.filter(k=>Object.hasOwn(o??{},k)
 
 export function encodeWalkPacket(type,payload={}){
   if(!types.has(type))throw Error('Unknown co-op message');
-  const data=JSON.stringify({v:1,type,payload});
+  const data=JSON.stringify({v:2,type,payload});
   if(data.length>maxPacket)throw Error('Co-op message is too large');
   return data;
 }
@@ -25,7 +25,7 @@ export function decodeWalkPacket(raw){
   if(typeof raw!=='string'||raw.length>maxPacket)return null;
   try{
     const o=JSON.parse(raw);
-    return o&&o.v===1&&types.has(o.type)&&o.payload&&typeof o.payload==='object'&&!Array.isArray(o.payload)
+    return o&&o.v===2&&types.has(o.type)&&o.payload&&typeof o.payload==='object'&&!Array.isArray(o.payload)
       ?{type:o.type,payload:o.payload}:null;
   }catch{return null;}
 }
@@ -34,8 +34,8 @@ export function readWalkPose(raw){
   const space=raw.space??'town';
   if(space==='town'){
     if(!finite(raw.x,left,right)||!finite(raw.z,top,bottom))return null;
-  }else if(space!=='cottage'||!Number.isFinite(raw.x)||!Number.isFinite(raw.z)||!cottageNavigation.clear(raw))return null;
-  return {x:raw.x,z:raw.z,yaw:raw.yaw,moving:raw.moving,...(space==='cottage'?{space}:{})};
+  }else if(!Number.isFinite(raw.x)||!Number.isFinite(raw.z)||!sharedRoomLayout(space)?.nav.clear(raw))return null;
+  return {x:raw.x,z:raw.z,yaw:raw.yaw,moving:raw.moving,...(space!=='town'?{space}:{})};
 }
 export function playerPose(eye,moving=false,space='town'){
   const trim=n=>Math.round(n*1000)/1000;
@@ -63,17 +63,21 @@ export function acceptedGuestPose(raw,last,seconds,nav){
 
 // A door request only changes this visitor's in-memory pose. The host checks
 // the visitor's own accepted location, and never applies a game interaction.
-export function guestDoorTransition(state,remote,townNav,street,request){
-  if(!remote||!townNav||!request||!finite(request.yaw,-7,7)||!finite(request.pitch,-.62,.62))return null;
+export function guestDoorTransition(state,remote,townNav,street,request,rendered){
+  if(!remote||!townNav||!request||!finite(request.yaw,-7,7)||!finite(request.pitch,-.62,.62)
+    ||!sharedRoomLayout(request.space))return null;
   const eye={...remote,yaw:request.yaw,pitch:request.pitch};
-  if(remote.space==='cottage'){
-    if(!nearCottageExit(eye)||!street)return null;
-    return {pose:{...street,...townNav.project(street),moving:false},street:null};
-  }
-  const door=cottageDoor(state,eye,townNav);
-  if(!door)return null;
-  return {pose:{x:.64,z:cottageRoom.spawn.z,yaw:cottageRoom.spawn.yaw,moving:false,space:'cottage'},
-    street:{...eye,...door.door,moving:false}};
+  const target=visitDoorTarget(state,eye,townNav,rendered,remote.space,request.space);
+  if(!target)return null;
+  if(remote.space)return street?returnGuestToStreet(street,townNav):null;
+  const room=resolveSharedRoom(state,target.space);
+  if(!room||!room.nav.clear(room.spawn))return null;
+  return {pose:{x:room.spawn.x,z:room.spawn.z,yaw:room.spawn.yaw,moving:false,space:room.space},
+    street:{x:remote.x,z:remote.z,yaw:eye.yaw,moving:false}};
+}
+
+export function returnGuestToStreet(street,nav){
+  return {pose:street?{...street,...nav.project(street),moving:false}:spawnWalkGuest(nav),street:null};
 }
 
 export function sharedTownFrame(state,village,running){
@@ -82,7 +86,9 @@ export function sharedTownFrame(state,village,running){
   town.trade={stock:[],cart:null,staffed:true};
   return {town,season:state.season,
     castle:state.realm.castle?defined(state.realm.castle,['version','lot','template','landmark','cursor','work','supplied','openings']):null,
-    watch:state.realm.watch,
+    // Only visual milestones are sent. Mature towns can train past the
+    // previous frame cap; rank above it adds no new guest scene art.
+    watch:Math.min(20,state.realm.watch),
     lantern:state.realm.lanternFavor?defined(state.realm.lanternFavor,['carrying','completedDay']):null};
 }
 export function decodeSharedTown(raw){

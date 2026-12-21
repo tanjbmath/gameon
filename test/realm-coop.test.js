@@ -139,10 +139,10 @@ test('visitors can only cross the cottage door in person, without changing the h
   const s=newRealm(()=>.5), nav=heroGround(s), save=JSON.stringify(s);
   const site=s.buildings.find(p=>p.id==='home-west');
   const stand=entrance(site,1.25),door=entrance(site,0);
-  const yaw=Math.atan2(door.x-stand.x,door.z-stand.z),request={yaw,pitch:0};
+  const yaw=Math.atan2(door.x-stand.x,door.z-stand.z),request={yaw,pitch:0,space:'cottage'};
   const remote={...stand,yaw,moving:false};
   assert.equal(guestDoorTransition(s,spawnWalkGuest(nav),nav,null,request),null);
-  assert.equal(guestDoorTransition(s,remote,nav,null,{yaw:yaw+Math.PI,pitch:0}),null);
+  assert.equal(guestDoorTransition(s,remote,nav,null,{...request,yaw:yaw+Math.PI}),null);
   const entered=guestDoorTransition(s,remote,nav,null,request);
   assert.equal(entered.pose.space,'cottage');
   assert.ok(cottageNavigation.clear(entered.pose));
@@ -150,9 +150,9 @@ test('visitors can only cross the cottage door in person, without changing the h
   assert.equal(acceptedGuestPose({...entered.pose,x:2.69},entered.pose,.65,cottageNavigation),null,'walls bound the room');
   assert.equal(acceptedGuestPose({...entered.pose,x:1.53,z:-.12},entered.pose,.65,cottageNavigation),null,'furniture blocks the guest');
   assert.ok(acceptedGuestPose({...entered.pose,x:.52,z:2.29},entered.pose,.1,cottageNavigation));
-  assert.equal(guestDoorTransition(s,{...entered.pose,x:0,z:0},nav,entered.street,{yaw:0,pitch:0}),null);
-  assert.equal(guestDoorTransition(s,{...entered.pose,...cottageRoom.exit},nav,entered.street,{yaw:Math.PI,pitch:0}),null);
-  const exited=guestDoorTransition(s,{...entered.pose,...cottageRoom.exit},nav,entered.street,{yaw:0,pitch:0});
+  assert.equal(guestDoorTransition(s,{...entered.pose,x:0,z:0},nav,entered.street,{...request,yaw:0}),null);
+  assert.equal(guestDoorTransition(s,{...entered.pose,...cottageRoom.exit},nav,entered.street,{...request,yaw:Math.PI}),null);
+  const exited=guestDoorTransition(s,{...entered.pose,...cottageRoom.exit},nav,entered.street,{...request,yaw:0});
   assert.equal(exited.pose.space,undefined);
   assert.ok(nav.clear(exited.pose));
   assert.ok(Math.hypot(exited.pose.x-stand.x,exited.pose.z-stand.z)<.5);
