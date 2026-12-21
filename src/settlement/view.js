@@ -1347,7 +1347,12 @@ export async function createSettlementView(container, state, village, {extension
     const pendingAsset = eraAsset ?? (lamp && !industrial ? 'lanternPost' : smith ? 'anvil' : null);
     if(pendingAsset)wantExtra(pendingAsset);
     const eraStructure = eraAsset && eraAsset !== 'stonePath' && extras.get(eraAsset);
-    const entranceAsset = eraAsset && pose.kind === 'studyTower' && (!industrial || industryWaiting.length) ? 'medieval/Door' : null;
+    // The school and clinic use the same House_2 shell, whose street side
+    // has a blank bay. Give each a legible entrance on its existing path.
+    const fittedDoor = pose.era===medievalEra&&Object.hasOwn(medievalRooms,pose.kind)
+      &&medievalRooms[pose.kind].frontDoor;
+    const towerDoor = pose.kind === 'studyTower' && (!industrial || industryWaiting.length);
+    const entranceAsset = eraAsset && (towerDoor||fittedDoor) ? 'medieval/Door' : null;
     if (entranceAsset) wantExtra(entranceAsset);
     let structure = null, windows = [];
     if (eraStructure) {
@@ -1356,8 +1361,18 @@ export async function createSettlementView(container, state, village, {extension
       structure = extraObject(eraAsset,Math.min(size,fittedSize),mesh);
       if (!industrial || industryWaiting.length) windows = styleMedievalModel(structure,medievalDye(pose));
       if (entranceAsset && extras.has(entranceAsset)) {
-        const front = eraStructure.size.z * structure.scale.x * .44;
-        extraObject(entranceAsset,1.22,mesh,0,front,.04);
+        const front = eraStructure.size.z * structure.scale.x * (fittedDoor?.405:.44);
+        const door=extraObject(entranceAsset,fittedDoor?1.29:1.22,mesh,0,front,.04);
+        if(fittedDoor){
+          styleMedievalModel(door,medievalDye(pose));
+          door.traverse(part=>{
+            if(!part.isMesh)return;
+            for(const material of [part.material].flat()){
+              material.color.set(material.name==='DarkWood'?'#6d4934':'#a2784d');
+              material.metalness=0;
+            }
+          });
+        }
       }
     } else if (!replacesStructure && !crops && !orchard && !pasture && !lamp && !smith) {
       structure = object(model,size,mesh);
@@ -1504,7 +1519,7 @@ export async function createSettlementView(container, state, village, {extension
     const fan = style === 'mill' ? structure?.getObjectByName(eraStructure ? 'Mill_Blades'
       : `building_windmill_top_fan_${model === 'cloverMill' ? 'green' : 'yellow'}`) : null;
     const waiting = [pendingAsset,eraAsset && 'stonePath',entranceAsset,...industryWaiting].filter(asset=>asset && !extras.has(asset));
-    return { mesh, structure, crops, level: pose.level, era:pose.era, farmDressing, wheel, fan, light, ore, windows, waiting, animate, renderedEraAsset:eraStructure?eraAsset:null };
+    return { mesh, structure, crops, level: pose.level, era:pose.era, farmDressing, wheel, fan, light, ore, windows, waiting, animate, renderedEraAsset:eraStructure&&(!fittedDoor||extras.has(entranceAsset))?eraAsset:null };
   }
   function hasTownDoor(pose){
     return pose.era!=='medieval'||(Object.hasOwn(medievalRooms,pose.kind)

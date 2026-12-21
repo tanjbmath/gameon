@@ -20,7 +20,7 @@ This preview adds eight Forest and four Medieval finished-model interiors withou
 | Willowrest Clinic | Infirmary with screened bed, remedy shelves, and mortar |
 | Firefly Lodge | Inn with a tavern counter, common tables, and stone fireplace |
 
-A rebuilt site uses the room for its own finished exterior, not the era of the overall town. The Medieval prompt waits for its exterior art to load; it does not open a Medieval room from the temporary Forest fallback. Open market stands, gazebos, and gates do not receive a door prompt.
+A rebuilt site uses the room for its own finished exterior, not the era of the overall town. The Medieval prompt waits for its exterior art to load; it does not open a Medieval room from the temporary Forest fallback. The school and clinic add the existing Medieval door asset at the street-facing bay of their shared exterior shell. Open market stands, gazebos, and gates do not receive a door prompt.
 
 Rooms use the existing renderer, are loaded on first entry and cached by room art, and are bounded by furniture and walls. Room visits are not saved and create no rewards, facility upgrades, or new citizen tasks. Town time continues unless the player pauses it; leaving returns to the original doorway approach, or the nearest clear spot if it has become obstructed. If an occupied room’s building is replaced the hero returns to the street safely. Automatic defense still uses the original first-person transition.
 

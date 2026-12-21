@@ -46,8 +46,8 @@ export const townInteriors=Object.freeze({
 // doorway position tied to the resolved exterior variant, not the town era.
 export const medievalRooms=Object.freeze({
   cabin:{id:'medCabin',model:'medieval/House_1',door:0},
-  school:{id:'medSchool',model:'medieval/House_2',door:0},
-  clinic:{id:'medClinic',model:'medieval/House_2',door:0},
+  school:{id:'medSchool',model:'medieval/House_2',door:0,frontDoor:true},
+  clinic:{id:'medClinic',model:'medieval/House_2',door:0,frontDoor:true},
   lodge:{id:'medLodge',model:'medieval/Inn',door:0},
 });
 export const allTownInteriors=Object.freeze({...townInteriors,
