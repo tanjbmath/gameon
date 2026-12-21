@@ -204,7 +204,7 @@ export function createBattleView(scene,assets,walkingHeight,traveller,reduced) {
     });
     const animate=creatures[model]&&!bones.includes(model)?animateCreature(body,model):animateRig(body,asset,assets,model);
     scene.add(body);
-    const actor={key,model,height,body,hand,props,animate,point:new THREE.Vector3(),center:new THREE.Vector3(),anchor:{x:0,z:0}};
+    const actor={key,model,height,body,hand,props,animate,point:new THREE.Vector3(),center:new THREE.Vector3(),head:body.getObjectByName('head'),pov:{}};
     actors.set(key,actor);
     return actor;
   }
@@ -302,7 +302,6 @@ export function createBattleView(scene,assets,walkingHeight,traveller,reduced) {
         body.rotation.y=Math.cos(t*.63+i)>0?0:Math.PI;
         if(r.training&&patrol>.72)motion='Cheer';
       }
-      actor.anchor.x=body.position.x;actor.anchor.z=body.position.z;
       Object.assign(actor,{weapon,motion,sign,kind,i,rank,enemy,target:null,hit:-1,strike:-1});
       if(combat&&fighting&&!reserve)lines[Number(enemy)].push(actor);
       if(combat&&reserve&&!enemy)actor.motion='Cheer';
@@ -348,6 +347,14 @@ export function createBattleView(scene,assets,walkingHeight,traveller,reduced) {
       }
       body.position.y=walkingHeight(body.position.x,body.position.z);
       actor.animate(motion,still?0:t+i*.29,still?-1:strike,still?-1:hit,!!ranged);
+      if(actor.weapon){
+        // Sample the defender rig rather than a spectator offset. Keep the
+        // vertical anchor bounded to the face even on an exaggerated swing.
+        const low=body.position.y+actor.height*.64,high=body.position.y+actor.height*.86;
+        const headY=actor.head?actor.head.getWorldPosition(scratch).y:body.position.y+actor.height*.76;
+        Object.assign(actor.pov,{x:body.position.x,z:body.position.z,y:THREE.MathUtils.clamp(headY+.11,low,high),
+          yaw:body.rotation.y,strike,weapon:r.people[actor.key].gear?.weapon,weaponClass:actor.weapon.weaponClass});
+      }
       actor.center.copy(body.position);
       actor.center.y+=actor.height*.58;
       actor.point.copy(actor.center);
@@ -373,6 +380,13 @@ export function createBattleView(scene,assets,walkingHeight,traveller,reduced) {
       effects.play(actor.kind,actor.color,actor.strike,actor.point,actor.target.center,actor.sign);
     }
   }
-  draw.focus=id=>actors.get(id)?.anchor??null;
+  draw.focus=id=>actors.get(id)?.pov??null;
+  draw.fromEyes=(id,render)=>{
+    const body=actors.get(id)?.body;
+    if(!body)return render();
+    const shown=body.visible;
+    body.visible=false;
+    try{return render();}finally{body.visible=shown;}
+  };
   return draw;
 }

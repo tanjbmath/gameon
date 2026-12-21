@@ -1,9 +1,9 @@
-import {availableForStreetView,spectatorCamera} from './raid-spectator.js';
+import {availableForStreetView,firstPersonRaidCamera} from './raid-spectator.js';
 import {usesTouchPOV,showRotatePrompt} from './pov-device.js';
 import {nearbyTownResident} from './town-favor.js';
 import {cottageRoom,cottageNavigation,cottageDoor,nearCottageExit,nearCottageResident} from './cottage-visit.js';
 import {createParcelHUD} from './town-favor-ui.js';
-import {createHeroPOV,heroGround} from './hero-pov.js';
+import {createHeroPOV} from './hero-pov.js';
 import {groupedLandmarks} from './landmark-catalog.js';
 import {goldStore} from './definitions.js';
 import {cancelLandmark,orderLandmark,storeJob,storePlacement} from './realm-store.js';
@@ -254,7 +254,7 @@ function syncHeroAssignment(){
   dismissPOVDialogue();parcel.reset();
   if(next&&!wasSpectating){
     cottageOpening=null;
-    view.setHeroPOV(heroPOV.spectate(),spectatorCamera(heroGround(s)));
+    view.setHeroPOV(heroPOV.spectate(),firstPersonRaidCamera());
   }else if(!next&&wasSpectating){
     view.setHeroPOV(heroPOV.resume());
   }

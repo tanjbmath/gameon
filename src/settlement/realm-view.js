@@ -95,5 +95,5 @@ export function frontier(s,onReady) {
       battle(s);
     };
   }
-  return {create,clear,battleFocus:id=>battle?.focus(id),traveller:id=>r.people[id]?.sector==='watch'?null:traveller(id)};
+  return {create,clear,battleFocus:id=>battle?.focus(id),fromBattleEyes:(id,draw)=>battle?battle.fromEyes(id,draw):draw(),traveller:id=>r.people[id]?.sector==='watch'?null:traveller(id)};
 }
