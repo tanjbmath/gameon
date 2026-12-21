@@ -1,3 +1,4 @@
+import {sharedRoomId} from './realm-coop-rooms.js';
 import {campaignExpeditions} from './campaign-features.js';
 import {createTownTalk,parcelOfferLine,parcelThanksLine} from './town-dialogue.js';
 import {districtWardrobes} from './workwear.js';
@@ -363,11 +364,11 @@ function updateLanternGuide(now){
     lanternArrow.style.rotate=(eye.yaw-Math.atan2(next.x-eye.x,next.z-eye.z))+'rad';
   }
 }
-// The original Rowan Cottage is shared; other rooms use local coordinates
-// and must never be sent as outdoor coordinates or as Rowan Cottage.
+// Match building identity and fitted variant, not merely the interior art.
 function coopEye(){
-  return povHero&&!povStatus&&!townInterior&&heroPOV.pose
-    ?{...heroPOV.pose,moving:lastWalking,space:cottageInside?'cottage':undefined}:null;
+  if(!povHero||povStatus||!heroPOV.pose)return null;
+  const space=townInterior?sharedRoomId(townInterior.site,townInterior.key):cottageInside?'cottage':undefined;
+  return cottageInside&&!space?null:{...heroPOV.pose,moving:lastWalking,space};
 }
 function cottageHeader(){
   const name=r.people[povHero].name;
@@ -441,7 +442,7 @@ async function openCottage(){
     if(!localEye)return;
     cottageInside=true;dismissPOVDialogue();
     parcel.reset();
-    view.setCottage(room,true);view.setHeroPOV(localEye);
+    view.setCottage(room,'cottage');view.setHeroPOV(localEye);
     cottageHeader();
     $('#pov-name').focus({preventScroll:true});
   }catch(error){
@@ -463,7 +464,7 @@ async function openTownInterior(candidate){
     const localEye=heroPOV.enterSpace(valid.room.spawn,interiorNavigation(valid.room));
     if(!localEye)return;
     townInterior=valid;cottageInside=true;dismissPOVDialogue();parcel.reset();
-    view.setCottage(scene);view.setHeroPOV(localEye);
+    view.setCottage(scene,sharedRoomId(valid.site,valid.key));view.setHeroPOV(localEye);
     cottageHeader();$('#pov-name').focus({preventScroll:true});
   }catch(error){
     if(cottageOpening===pending)sayInPOV(candidate.room.name,'The door didn’t open. Try again.');
