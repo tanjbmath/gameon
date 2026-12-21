@@ -8,6 +8,11 @@ const palettes={
   workshop:['#d9bb8d','#986845','#748385'],
   school:['#eedcbc','#bf8b5a','#487985'],
   clinic:['#f3e7cf','#bb997b','#609c8a'],
+  mill:['#e1d1b4','#a98966','#8e866a'],
+  weighHouse:['#e9dfc6','#ab7750','#3c7974'],
+  lodge:['#e4c9ae','#8f624d','#934f57'],
+  rangersLodge:['#dce3bf','#a87851','#567554'],
+
 };
 export function makeTownInterior(kind,assets){
   const {width:w,depth:d,fixtures:f}=townInteriors[kind],h=3.25;
@@ -178,6 +183,7 @@ export function makeTownInterior(kind,assets){
     box(.12,.038,.035,.31,1.36,chalkZ,'#faf1cc');
     return finish();
   }
+  if(f.hopper||f.balance||f.gathering||f.map)return workingTown();
   const b=f.sofa;
   table(b,.43,oak);box(b.w,.17,b.d,b.x,.55,b.z,accent);
   box(.16,.62,b.d,b.x-b.w/2+.078,.66,b.z,'#75aa90');
@@ -202,6 +208,155 @@ export function makeTownInterior(kind,assets){
   box(.17,.54,.031,.16,2.07,-d/2+.17,accent);
   prop('flowers',.47,2.72,0,1.63);prop('flowers',.30,-2.57,1.52,-3.15);
   return finish();
+
+  function workingTown(){
+    const rear=-d/2+.10;
+    function cylinder(r1,r2,len,c,x,y,z,rx=0,rz=0){
+      return mesh(new THREE.CylinderGeometry(r1,r2,len,12),c,x,y,z,rx,0,rz);
+    }
+    function framed(width,height,x,y,fill){
+      box(width+.14,height+.14,.13,x,y,rear,oak);
+      box(width,height,.034,x,y,rear+.079,fill);
+    }
+    function hanging(x,y,z){
+      box(.027,.39,.027,x,y+.32,z,oak);
+      box(.21,.25,.21,x,y,z,'#ffce79');
+      box(.28,.07,.28,x,y+.15,z,oak);
+      box(.27,.06,.27,x,y-.15,z,oak);
+      for(const dx of [-1,1])for(const dz of [-1,1])box(.024,.31,.024,x+dx*.093,y,z+dz*.093,oak);
+    }
+    function stonework(width,height,x,z){
+      for(let i=0;i<7;i++)for(let j=0;j<6;j++){
+        box(width/6-.014,height/7-.012,.14,x+(j-2.5)*width/6+((i%2)*.06),.10+(i+.5)*height/7,z,
+          [accent,wall,timber][(i*2+j)%3]);
+      }
+    }
+    if(kind==='mill'){
+      stonework(5.2,1.24,0,rear);
+      table(f.hopper,.58,oak);
+      cylinder(.54,.23,.62,timber,-2.16,1.37,-2.05);
+      cylinder(.59,.57,.07,oak,-2.16,1.72,-2.05);
+      cylinder(.47,.47,.03,'#d3ae65',-2.16,1.76,-2.05);
+      box(.22,.72,.22,-2.16,.91,-2.05,oak);
+      box(.33,.09,.92,-2.09,.68,-1.67,timber).rotation.x=-.17;
+      cylinder(.27,.28,.32,cream,-2.10,.77,-1.25);
+      prop('sack',.63,1.65,0,-2.98);prop('sack',.64,2.28,0,-2.85,.16);
+      prop('sack',.67,2.64,0,-2.31,-.4);
+      shelf({...f.flour,w:.95,d:.45},1.36);
+      prop('mug',.24,2.59,1.20,.40);
+      const wheel=new THREE.Group();wheel.position.set(-1.92,1.81,rear+.39);
+      const wood=new THREE.MeshStandardMaterial({color:oak,roughness:.9});
+      wheel.add(new THREE.Mesh(new THREE.TorusGeometry(.61,.095,6,14),wood));
+      for(let i=0;i<4;i++){
+        const slat=new THREE.Mesh(new THREE.BoxGeometry(1.25,.092,.085),wood);
+        slat.rotation.z=i*Math.PI/4;wheel.add(slat);
+      }
+      scene.add(wheel);
+      cylinder(.135,.135,.38,timber,-1.92,1.81,rear+.39,Math.PI/2);
+      framed(1.42,.82,1.47,2.04,cream);
+      for(const x of [1.12,1.45,1.78]){
+        box(.025,.43,.035,x,2.05,rear+.107,oak);
+        for(const sign of [-1,1]){
+          oval(.072,x+sign*.054,2.18,rear+.118,brass).scale.set(.65,1.47,.60);
+        }
+      }
+      return finish({step(eye,dt,reduced){wheel.rotation.z=reduced?0:(elapsed+=dt)*.64;}});
+    }
+    if(kind==='weighHouse'){
+      table(f.balance,.67,oak);table(f.register,.87,timber);
+      const x=f.balance.x,z=f.balance.z;
+      cylinder(.27,.32,.093,iron,x,.778,z);
+      cylinder(.065,.089,.85,iron,x,1.23,z);
+      oval(.12,x,1.69,z,brass);
+      const group=new THREE.Group();group.position.set(x,1.62,z);
+      const metal=new THREE.MeshStandardMaterial({color:brass,metalness:.22,roughness:.61});
+      const line=new THREE.Mesh(new THREE.BoxGeometry(1.44,.075,.089),metal);group.add(line);
+      for(const side of [-1,1]){
+        const tray=new THREE.Mesh(new THREE.CylinderGeometry(.26,.17,.095,10),metal);
+        tray.position.set(side*.63,-.43,0);group.add(tray);
+        for(const k of [-1,1]){
+          const cord=new THREE.Mesh(new THREE.BoxGeometry(.018,.43,.018),metal);
+          cord.position.set(side*.63+k*.09,-.209,0);cord.rotation.z=k*.46;group.add(cord);
+        }
+      }
+      scene.add(group);
+      prop('crate',.84,-2.60,0,1.21);prop('crate',.56,-2.07,0,1.43,.15);
+      prop('openJournal',.46,2.42,.962,-1.17,.25);prop('mug',.24,2.53,.934,-.57);
+      shelf(f.shelves,1.68);
+      for(let i=0;i<4;i++){
+        box(.25,.23,.28,1.79+i*.33,.63,rear+.35,i%2?iron:accent);
+        box(.21,.065,.018,1.79+i*.33,.66,rear+.50,cream);
+      }
+      framed(2.06,1.02,-.72,2.17,accent);
+      // Pictograph of a stationary balance; no shop or ledger interaction.
+      box(1.3,.056,.035,-.72,2.36,rear+.112,cream);
+      box(.051,.58,.035,-.72,2.11,rear+.112,cream);
+      box(.49,.058,.035,-.72,1.87,rear+.112,cream);
+      for(const x of [-1.23,-.21]){
+        box(.036,.31,.035,x,2.18,rear+.112,cream);
+        box(.32,.077,.035,x,2.02,rear+.112,cream);
+      }
+      return finish({step(eye,dt,reduced){group.rotation.z=reduced?0:Math.sin((elapsed+=dt)*.93)*.047;}});
+    }
+    if(kind==='lodge'){
+      const a=f.hearth;
+      box(2.22,.17,.92,a.x,.08,a.z,oak);
+      for(let i=0;i<6;i++)for(let j=0;j<7;j++){
+        if(i<3&&j>0&&j<6)continue;
+        box(.283,.226,.23,a.x+(j-3)*.288+(i%2)*.023,.20+i*.24,a.z+.12,
+          [timber,'#b59073','#a66e5e'][(i+j)%3]);
+      }
+      box(1.57,.74,.047,a.x,.51,a.z+.031,'#503b32');
+      box(2.22,.145,.39,a.x,1.63,a.z+.095,oak);
+      prop('wood',.66,a.x,.187,a.z+.26);
+      const flame=new THREE.Mesh(new THREE.ConeGeometry(.23,.43,6),new THREE.MeshStandardMaterial({color:'#ffcf72',emissive:'#e8832a',emissiveIntensity:.72}));
+      flame.position.set(a.x,.48,a.z+.30);scene.add(flame);
+      const warm=new THREE.PointLight('#ffad62',4.8,5,2);warm.position.set(a.x,.83,a.z+.82);scene.add(warm);
+      table(f.gathering,.72);prop('mug',.23,-2.66,.79,-.31);prop('berryBasket',.50,-2.25,.785,.35,.4);
+      table(f.seat,.43,oak);
+      box(f.seat.w,.11,f.seat.d,f.seat.x,.51,f.seat.z,accent);
+      const st=f.stage;
+      box(st.w,.21,st.d,st.x,.115,st.z,oak);
+      for(let i=0;i<8;i++)box(st.w/8-.009,.036,st.d-.01,st.x+(i-3.5)*st.w/8,.234,st.z,timber);
+      for(const x of [1.17,3.42]){
+        box(.09,2.03,.1,x,1.25,rear+.11,oak);
+        for(let j=0;j<6;j++)box(.069,1.68,.056,x+Math.sign(x-st.x)*(.025+j*.045),1.28,rear+.20+(j%2)*.024,accent);
+      }
+      box(2.49,.12,.11,2.28,2.24,rear+.11,accent);
+      cylinder(.26,.24,.29,'#cfab72',2.50,.405,-2.82);
+      cylinder(.29,.29,.069,cream,2.50,.577,-2.82);
+      hanging(.10,2.38,-1.15);hanging(2.74,2.46,-2.5);
+      rug(1.40,2.65,0,.66,accent);
+      return finish({step(eye,dt,reduced){flame.scale.y=reduced?1:.93+Math.sin((elapsed+=dt)*5.2)*.13;}});
+    }
+    table(f.map,.79,oak);table(f.seeds,.74);
+    prop('openJournal',.54,-1.71,.868,-1.82,.27);
+    prop('wood',.42,2.31,.80,-.56,.1);prop('flowers',.45,2.40,.81,-1.88);
+    prop('berryBasket',.56,2.33,.80,-2.09);
+    prop('crate',.92,-2.35,0,1.06,.18);
+    table(f.boots,.34,oak);
+    prop('bucket',.47,2.50,.405,1.06,-1.0);prop('sapling',.62,2.40,.40,.74,.4);
+    framed(2.75,1.46,-.37,2.05,'#c9ca88');
+    const mapZ=rear+.108;
+    const water=[[-1.48,2.43],[-.98,2.35],[-.55,1.94],[-.13,2.05],[.27,1.74],[.82,1.66]];
+    const trail=[[-1.44,1.79],[-.92,1.66],[-.75,1.91],[-.08,2.38],[.32,2.47],[.79,2.25]];
+    function draw(points,c,thick){
+      for(let i=1;i<points.length;i++){
+        const [x,y]=points[i-1],[a,b]=points[i];
+        box(Math.hypot(a-x,b-y)+.016,thick,.025,(x+a)/2,(y+b)/2,mapZ,c).rotation.z=Math.atan2(b-y,a-x);
+      }
+    }
+    draw(water,'#73a7a4',.12);draw(trail,oak,.047);
+    for(let i=0;i<8;i++){
+      const x=-1.39+(i%4)*.51,y=1.60+Math.floor(i/4)*.77;
+      const dots=oval(.070,x,y,mapZ+.029,accent);dots.scale.set(1,.76,.33);
+    }
+    for(const x of [-1.42,.77])oval(.059,x,x<0?1.77:2.25,mapZ+.029,brass);
+    const pennant=box(.58,.84,.07,1.87,2.02,rear+.018,accent);
+    pennant.rotation.z=-.025;
+    box(.66,.055,.12,1.87,2.46,rear+.04,oak);
+    return finish();
+  }
 
   function finish({step=()=>{}}={}){
     for(const [material,parts] of batches){

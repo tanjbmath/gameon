@@ -1,6 +1,6 @@
 # GameOn first room preview
 
-This Forest-era preview adds four finished-model interiors without changing Rowan Cottage. In the default town, recruit a hero, open **Heroes → First-person view**, then face a nearby door and use **Open door** (E or the touch button). Use the same action at the door from the inside to leave.
+This Forest-era preview adds eight finished-model interiors without changing Rowan Cottage. In the default town, recruit a hero, open **Heroes → First-person view**, then face a nearby door and use **Open door** (E or the touch button). Use the same action at the door from the inside to leave.
 
 | Finished Forest building | Interior |
 | --- | --- |
@@ -8,7 +8,11 @@ This Forest-era preview adds four finished-model interiors without changing Rowa
 | Woodcutters’ Shop | Log and tool benches, a guarded work surface, and stacked planks |
 | Owlcrest Schoolhouse | Four desks and benches, books, and a chalkboard |
 | Willowrest Clinic | Reception, a bench, herbs and a screened care bed |
+| Windwhistle Mill | Turning drive wheel, grain hopper and flour sacks |
+| Coppercross Weigh House | Beam balance, tagged shelves and a ledger counter |
+| Firefly Lodge | Common table, warm masonry hearth and a small music stage |
+| Rangers’ Lodge | Trail-and-river wall map and a seed-sorting station |
 
 Rooms use the existing renderer, are loaded on first entry and cached by room art, and are bounded by furniture and walls. Room visits are not saved and create no rewards, facility upgrades, or new citizen tasks. Town time continues unless the player pauses it; leaving returns to the original doorway approach, or the nearest clear spot if it has become obstructed. If an occupied room’s building is replaced the hero returns to the street safely. Automatic defense still uses the original first-person transition.
 
-Not included: new room occupants or synced resident work, later-era variants, purchasable landmarks, or guest access to these four rooms. No doors are enabled for unfinished buildings, open props or unmatched variants. Co-op preview #22 and the broader catalogue plan (#23) remain separate.
+Not included: new room occupants or synced resident work, later-era variants, purchasable landmarks, or guest access to these rooms. No doors are enabled for unfinished buildings, open props or unmatched variants. Co-op preview #22 and the broader catalogue plan (#23) remain separate.

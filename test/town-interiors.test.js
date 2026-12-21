@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {townInteriors,interiorNavigation,nearInteriorExit,townRoomFor,adjacentTownRooms} from '../src/settlement/town-interiors.js';
-import {entrance} from '../src/settlement/layout.js';
+import {townInteriors,interiorNavigation,nearInteriorExit,townRoomFor,adjacentTownRooms,townDoorPoint} from '../src/settlement/town-interiors.js';
 
 test('each room has an open central aisle and a blocked wall and furniture',()=>{
   for(const room of Object.values(townInteriors)){
@@ -18,7 +17,7 @@ test('doors respect saved rotation, facing, obstructions, and actual Forest vari
   const nav={clear:()=>true,lineClear:()=>true};
   for(const kind of Object.keys(townInteriors)){
     const site={id:'specific-building',kind,x:5,z:10,angle:1.1,era:'forest'};
-    const eye={...entrance(site,1.2),yaw:site.angle+Math.PI,pitch:0};
+    const eye={...townDoorPoint(site,1.2),yaw:site.angle+Math.PI,pitch:0};
     const state={buildings:[site],jobs:[]};
     assert.equal(adjacentTownRooms(state,eye,nav)[0].site.id,site.id);
     assert.equal(adjacentTownRooms(state,{...eye,yaw:site.angle},nav).length,0);
@@ -50,4 +49,19 @@ test('room art stays bounded and safe to step without optional props',async()=>{
     });
     assert.ok(meshes>=8&&meshes<=19,`${kind}: ${meshes} room meshes without shared props`);
   }
+});
+
+test('working-town rooms cover four building uses without opening stalls or scenery',()=>{
+  for(const kind of ['mill','weighHouse','lodge','rangersLodge'])assert.ok(townRoomFor({kind,era:'forest'}),kind);
+  for(const kind of ['field','exchange','tradeStall','festivalTent','orchard','gardenGate','greenWell'])
+    assert.equal(townRoomFor({kind,era:'forest'}),null,kind);
+});
+
+test('the weigh house targets the doorway rather than the open forge mouth',()=>{
+  const site={id:'weigh-house',kind:'weighHouse',x:1,z:5,angle:Math.PI/2};
+  const entry=townDoorPoint(site,1);
+  const facing={...entry,yaw:site.angle+Math.PI,pitch:0};
+  const nav={clear:()=>true,lineClear:()=>true},state={buildings:[site],jobs:[]};
+  assert.ok(adjacentTownRooms(state,facing,nav).length);
+  assert.equal(adjacentTownRooms(state,{...facing,z:5},nav).length,0);
 });

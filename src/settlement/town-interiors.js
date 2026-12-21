@@ -18,6 +18,22 @@ export const townInteriors=Object.freeze({
     deskA:furniture(-1.6,-.81,1.36,1.08),deskB:furniture(1.6,-.81,1.36,1.08),
     deskC:furniture(-1.6,1.09,1.36,1.08),deskD:furniture(1.6,1.09,1.36,1.08),
   }),
+  mill:room('Windwhistle Mill',6.6,7.5,{
+    hopper:furniture(-1.97,-2.13,1.74,2.31),wheels:furniture(-1.81,-3.38,2.15,.58),
+    sacks:furniture(2.18,-2.67,1.37,1.51),flour:furniture(2.56,.47,1.0,1.91),
+  }),
+  weighHouse:room('Coppercross Weigh House',7.1,7.4,{
+    balance:furniture(-1.98,-1.72,1.91,1.75),register:furniture(2.40,-1.35,1.29,2.1),
+    crates:furniture(-2.32,1.21,1.36,1.34),shelves:furniture(2.25,-3.30,1.72,.56),
+  }),
+  lodge:room('Firefly Lodge',8.0,8.4,{
+    hearth:furniture(-1.63,-3.64,2.25,.94),gathering:furniture(-2.50,.12,1.81,2.14),
+    stage:furniture(2.27,-2.81,2.68,1.67),seat:furniture(2.32,.24,1.54,.71),
+  }),
+  rangersLodge:room('Rangers’ Lodge',6.5,7.0,{
+    map:furniture(-1.71,-1.57,1.52,1.4),seeds:furniture(2.35,-1.26,1.21,2.11),
+    chest:furniture(-2.32,1.12,1.19,1.0),boots:furniture(2.44,1.00,1.11,.9),
+  }),
   clinic:room('Willowrest Clinic',6.8,7.0,{
     sofa:furniture(-2.54,1.7,.86,2.32),counter:furniture(-2.55,-.86,1.17,1.95),
     bed:furniture(2.04,-1.93,1.22,2.09),screen:furniture(1.96,-.54,1.95,.21),
@@ -25,6 +41,10 @@ export const townInteriors=Object.freeze({
   }),
 });
 
+// Authored against the finished Forest models: these doors are left
+// of the footprint centre, not at the forge mouth or the lodge patio.
+const doorSides=new Map([['workshop',-.21],['weighHouse',-1.03],['lodge',-.40]]);
+export const townDoorPoint=(site,offset)=>entrance(site,offset,doorSides.get(site.kind)??0);
 const pad=.28;
 const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 export function interiorNavigation(room){
@@ -53,8 +73,7 @@ export function adjacentTownRooms(state,eye,nav){
     if(Math.abs(site.x-eye.x)>6||Math.abs(site.z-eye.z)>6)continue;
     const room=townRoomFor(site,state.jobs);
     if(!room)continue;
-    const side=site.kind==='workshop'?-.21:0;
-    const access=entrance(site,.95,side),focus=entrance(site,0,side);
+    const access=townDoorPoint(site,.95),focus=townDoorPoint(site,0);
     if(gap(access,eye)<1.75&&facingDoor(eye,focus)&&nav.clear(access)&&nav.lineClear(eye,access))
       result.push({site,room,focus});
   }
