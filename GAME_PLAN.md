@@ -196,3 +196,8 @@ In a Forest-era town, walk to the original red Rowan Cottage in first person and
 ### First-person raid spectating preview
 
 If the selected hero is called to Westwatch, the camera moves to the actual defender’s eye position. Their sleeves and equipped weapon are visible while their full model is hidden only from that camera. The hero moves and fights on their own; the player can look around, but movement and interactions are suspended. Select **Spectate raid** from Heroes if a defense is already underway. After the hero is available again, the previous first-person position (including the cottage) and controls return. Raids, injuries, rewards, saves and dungeon rules use the same simulation as before.
+
+
+### Townsfolk conversations preview
+
+Use **Interact** near an awake outdoor resident or an off-duty Westwatch guard. Each resident has short lines based on their current job and activity, with named voices, seasonal or district-era lines, and no immediate repetition. Mira has several cottage greetings. Conversations do not pause the simulation or change resources. After a greeting, a resident may offer the existing market parcel. The same button asks the player to **Take parcel** explicitly, so ordinary conversation never assigns a chore.

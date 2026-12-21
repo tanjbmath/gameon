@@ -84,5 +84,5 @@ export function createParcelHUD({state,village,hero,view,$,take,deliver}){
     nextRefresh=0;nextScan=0;sync();
     return handled;
   }
-  return {reset,sync,interact,canDeliver:()=>canHandOver(hero.pose,route?.point,hero.navigation)};
+  return {reset,sync,interact,canOffer:id=>parcelResident({state,village,eye:hero.pose,nav:hero.navigation})?.id===id,canDeliver:()=>canHandOver(hero.pose,route?.point,hero.navigation)};
 }

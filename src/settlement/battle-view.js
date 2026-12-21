@@ -178,7 +178,7 @@ function effectPool(scene) {
 }
 
 export function createBattleView(scene,assets,walkingHeight,traveller,reduced) {
-  const actors=new Map(),effects=effectPool(scene);
+  const actors=new Map(),effects=effectPool(scene),residents=[];
   const fabrics=Object.fromEntries(Object.entries(raidStyles).map(([era,style])=>
     [era,new THREE.MeshStandardMaterial({color:style.suit,roughness:.82})]));
   function spawn(key,model,height) {
@@ -253,7 +253,7 @@ export function createBattleView(scene,assets,walkingHeight,traveller,reduced) {
   }
 
   function draw(s){
-    effects.reset();
+    effects.reset();residents.length=0;
     const t=s.time,r=s.realm,a=r.raid,age=a?t-a.start:0;
     const era=a?.era??battleEra(s);
     const style=raidStyles[era];
@@ -375,11 +375,18 @@ export function createBattleView(scene,assets,walkingHeight,traveller,reduced) {
       }
       actor.color=actor.weapon?Number.parseInt(actor.weapon.color.slice(1),16):enemy?0xff668f:kind==='spell'?0xc792ff:style?.color;
     }
+    for(const actor of actors.values()){
+      if(!actor.enemy&&!heroes[actor.key]&&r.people[actor.key]&&!a?.ids.includes(actor.key)&&!status(s,actor.key)) {
+        const {x,z}=actor.body.position;
+        residents.push({id:actor.key,x,z,phase:r.training?'drill':'watch',watch:true});
+      }
+    }
     if(!still)for(const actor of actors.values()){
       if(!actor.target)continue;
       effects.play(actor.kind,actor.color,actor.strike,actor.point,actor.target.center,actor.sign);
     }
   }
+  draw.residents=()=>residents;
   draw.focus=id=>actors.get(id)?.pov??null;
   draw.fromEyes=(id,render)=>{
     const body=actors.get(id)?.body;

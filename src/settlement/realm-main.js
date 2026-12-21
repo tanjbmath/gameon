@@ -1,3 +1,5 @@
+import {createTownTalk,parcelOfferLine,parcelThanksLine} from './town-dialogue.js';
+import {districtWardrobes} from './workwear.js';
 import {availableForStreetView,firstPersonRaidCamera} from './raid-spectator.js';
 import {usesTouchPOV,showRotatePrompt} from './pov-device.js';
 import {nearbyTownResident} from './town-favor.js';
@@ -109,7 +111,8 @@ bindTownControls($('#town-controls-toggle'),$('#town-controls'));
 $('#warning').textContent=warning;
 const dialog=$('dialog'),sheet=$('#sheet');
 let dungeonArt;
-const view=await createSettlementView(world,s,game.village,{showPlayerAvatar:false,extension:frontier(s,data=>{dungeonArt=data;})});
+const townFrontier=frontier(s,data=>{dungeonArt=data;});
+const view=await createSettlementView(world,s,game.village,{showPlayerAvatar:false,extension:townFrontier});
 let sheetMarkup='',footMarkup='',report=null;
 const shelves=groupedLandmarks();
 let storeShelf=shelves[0].id,storeReview='',storeNotice='';
@@ -156,9 +159,11 @@ const parcel=createParcelHUD({state:s,village:game.village,hero:heroPOV,view,$,
   deliver:point=>{const changed=finishParcelFavor(s,point);if(changed)void save();return changed;}
 });
 
+const townTalk=createTownTalk();
+let parcelOffer=null;
 const povButton=$('#pov-interact'),povDialogue=$('#pov-dialogue');
 const povSpeaker=povDialogue.querySelector('strong'),povLine=povDialogue.querySelector('span');
-function dismissPOVDialogue(){talkUntil=0;povDialogue.hidden=true;}
+function dismissPOVDialogue(){talkUntil=0;parcelOffer=null;povDialogue.hidden=true;}
 function sayInPOV(name,line,ms=6500){
   povSpeaker.textContent=name;povLine.textContent=line;
   talkUntil=performance.now()+ms;povDialogue.hidden=false;
@@ -174,14 +179,15 @@ function currentPOVTarget(){
   }
   if(cottageDoor(s,eye,nav))return {kind:'enter',label:'Open'};
   if(parcel.canDeliver())return {kind:'market',label:'Interact'};
-  const resident=nearbyTownResident({state:s,village:game.village,eye,nav});
+  const resident=nearbyTownResident({state:s,village:game.village,eye,nav,watch:townFrontier.watchResidents()});
+  if(resident?.id===parcelOffer&&performance.now()<talkUntil&&!r.parcelFavor)return {kind:'parcel-offer',label:'Take parcel',resident};
   return resident?{kind:'resident',label:'Interact',resident}:null;
 }
 function updatePOVInteractions(now=performance.now()){
   const target=currentPOVTarget();
   povButton.hidden=!target;
   if(target&&povButton.textContent!==target.label)povButton.textContent=target.label;
-  if(now>=talkUntil)povDialogue.hidden=true;
+  if(now>=talkUntil){povDialogue.hidden=true;parcelOffer=null;}
 }
 function cottageHeader(){
   const name=r.people[povHero].name;
@@ -206,18 +212,29 @@ function usePOVInteraction(){
   else if(target.kind==='mira'){
     eye.yaw=Math.atan2(cottageRoom.mira.x-eye.x,cottageRoom.mira.z-eye.z);
     eye.pitch=-.19;
-    sayInPOV('Mira','Come in! Mind the rug. I just put the kettle on.');
+    sayInPOV('Mira',townTalk.next({id:'mira',role:'Housekeeper',sector:'residential',season:s.season}));
     view.invalidate();
   }else if(target.kind==='market'){
     if(parcel.interact('market'))dismissPOVDialogue();
-  }else if(target.kind==='resident'){
+  }else if(target.kind==='parcel-offer'){
     const person=target.resident;
     const name=r.people[person.id]?.name??person.name;
-    if(parcel.interact('resident',person.id)){
-      sayInPOV(name,'Thanks for taking this parcel to the market!');
+    const took=parcel.interact('resident',person.id);
+    parcelOffer=null;
+    if(took)sayInPOV(name,parcelThanksLine);
+    else dismissPOVDialogue();
+  }else if(target.kind==='resident'){
+    const person=target.resident;
+    const info=r.people[person.id],name=info?.name??person.name;
+    if(!r.parcelFavor&&!person.watch&&townTalk.readyForFavor(person.id)&&parcel.canOffer(person.id)){
+      parcelOffer=person.id;townTalk.madeOffer(person.id);
+      sayInPOV(name,parcelOfferLine,9000);
     }else{
-      const greetings=['Good to see you!','Lovely day for a walk.','Hello! How’s your day going?'];
-      sayInPOV(name,greetings[person.id.length%greetings.length]);
+      parcelOffer=null;
+      const role=info?.role,sector=info?.sector;
+      const appearance=person.watch?{}:game.village.visual(person);
+      sayInPOV(name,townTalk.next({id:person.id,role,sector,phase:person.phase,tool:appearance.tool,
+        era:districtWardrobes(s)[sector],season:s.season,gathering:r.gathering?.kind}));
     }
   }
   updatePOVInteractions();
