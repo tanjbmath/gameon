@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {assetObject,prepareAsset} from '../view/models.js';
-import {gardenSlots,homeFlowerBeds,homeCottage,homeDecor,homeRoomSlots,personalLand} from './resident-home.js';
+import {homeCottage,homeDecor,homeDecorPosition,personalLand} from './resident-home.js';
 
 export function createResidentHomeArt(scene,state,assets,ground,loadFlower,invalidate){
   let plot=null,decor=null,taken='',looks='';
@@ -47,20 +47,18 @@ export function createResidentHomeArt(scene,state,assets,ground,loadFlower,inval
         const p=z+1.25+i*.56;
         addArt(plot,'flint',.39,x+(i%2?.11:-.10),p,ground(x,p)+.025,1.2*i);
       }
-      for(const bed of Object.keys(homeFlowerBeds)){
-        const [dx,dz]=gardenSlots[bed],bx=x+dx,bz=z+dz,by=ground(bx,bz);
-        const rim=new THREE.Mesh(planterRim,rimMaterial),soil=new THREE.Mesh(planterSoil,soilMaterial);
-        rim.position.set(bx,by+.09,bz);soil.position.set(bx,by+.173,bz);
-        rim.castShadow=true;rim.receiveShadow=true;soil.receiveShadow=true;
-        plot.add(rim,soil);
-      }
       decorativeGroup();
     }
-    const now=homeDecor(state,'garden'),ids=now.map(p=>p.slot+':'+p.id).join('/');
+    const now=homeDecor(state,'garden'),ids=JSON.stringify(now.map(p=>[p.id,p.slot,p.point]));
     if(looks===ids)return;
     looks=ids;decor.clear();
     for(const item of now){
-      const [a,b]=gardenSlots[item.slot],xx=x+a,zz=z+b,yy=ground(xx,zz);
+      const pos=homeDecorPosition(state,item),xx=pos.x,zz=pos.z,yy=ground(xx,zz);
+      if(item.flower){
+        const rim=new THREE.Mesh(planterRim,rimMaterial),soil=new THREE.Mesh(planterSoil,soilMaterial);
+        if(item.point){rim.scale.set(.65,1,.65);soil.scale.set(.65,1,.65);}
+        rim.position.set(xx,yy+.09,zz);soil.position.set(xx,yy+.173,zz);decor.add(rim,soil);
+      }
       if(!item.flower){addArt(decor,item.asset,item.size,xx,zz,yy);continue;}
       const target=decor;
       loadFlower(item.flower).then(model=>{
@@ -86,11 +84,11 @@ export function dressResidentRoom(room,state,assets){
   }
   return {scene:room.scene,step(eye,dt,reduced){
     room.step(eye,dt,reduced);
-    const props=homeDecor(state,'interior'),key=props.map(p=>p.id).join('/');
+    const props=homeDecor(state,'interior'),key=JSON.stringify(props.map(p=>[p.id,p.slot,p.point]));
     if(key===style)return;
     style=key;clear();
     for(const item of props){
-      const [x,y,z]=homeRoomSlots[item.slot];
+      const {x,y,z}=homeDecorPosition(state,item);
       if(item.paint){
         const rug=new THREE.Mesh(new THREE.BoxGeometry(1.37,.012,2.06),new THREE.MeshStandardMaterial({color:item.paint,roughness:1}));
         rug.position.set(x,y+.014,z);rug.userData.homeRunner=true;art.add(rug);

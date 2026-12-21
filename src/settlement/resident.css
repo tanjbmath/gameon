@@ -71,3 +71,12 @@ button[data-act="find-home"],button[data-act="character"]{min-width:40px;min-hei
 #personal-store nav,#resident-home-menu nav{flex-wrap:wrap}
 #home-flower-bed select{font:inherit;background:#fdf4dd;color:#29493c;border-radius:8px;padding:3px 6px}
 .personal-catalog article strong small{font-weight:500;color:#536553}
+.personal-rank{font-size:.88em;background:#f1e6c9;color:#425340;padding:7px 9px;border-radius:8px}
+.personal-lock{font-weight:600;color:#86502a}
+.shop-locked button:disabled{opacity:.77;background:#e9ddc3;color:#665443}
+
+#home-place-hud{position:absolute;top:max(66px,calc(env(safe-area-inset-top) + 56px));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:7px;padding:5px 8px;color:#fff4d2;min-width:210px;z-index:1}
+#home-place-hud[hidden]{display:none}
+#home-place-hud button{background:#f0d597;color:#382a21;border-radius:8px;padding:5px 8px;min-height:36px}
+#home-catalog article:has(button:nth-of-type(2)){grid-template-columns:minmax(0,1fr) auto auto auto}
+.home-placing #pov-interact:disabled{opacity:.65}

@@ -5,7 +5,7 @@ import {avatarGoods} from '../src/settlement/avatar-profile.js';
 import {createResident,residentLookDefaults} from '../src/settlement/resident-profile.js';
 import {homeDecor,placeHomeDecoration,purchaseHomeDecoration,setUpHome} from '../src/settlement/resident-home.js';
 import {buyResidentGear,equipResidentGear} from '../src/settlement/resident-personal-store.js';
-import {finishResidentClass,residentLead,residentWork,startResidentJob} from '../src/settlement/resident-jobs.js';
+import {finishResidentClass,residentLead,residentShopRank,residentSkills,residentWork,startResidentJob} from '../src/settlement/resident-jobs.js';
 import {advanceClassRound,answerClassRound,classRoundLength,newClassRound} from '../src/settlement/resident-class.js';
 import {nextHardArithmetic} from '../src/settlement/resident-hard-arithmetic.js';
 import {claimVisitWork,recordVisitJob} from '../src/settlement/resident-visit-work.js';
@@ -33,15 +33,15 @@ test('a full Hard round uses 10/5/0 scoring; incomplete and under 70 rounds do n
 test('the store buys with personal gold; equip and place never buy an item implicitly',()=>{
   const s=newRealm(()=>.4);setUpHome(s);
   assert.ok(createResident(s,'Robin',residentLookDefaults));
-  const old=s.gold;residentWork(s).gold=50;
+  const old=s.gold;residentWork(s).gold=78;
   assert.equal(equipResidentGear(s,'glacier-cap'),false);
   assert.equal(placeHomeDecoration(s,'garden-bench'),false);
-  assert.deepEqual(buyResidentGear(s,'glacier-cap'),{paid:24});
+  assert.deepEqual(buyResidentGear(s,'glacier-cap'),{paid:40});
   assert.equal(s.avatar.equipped.headwear,'canvas-cap');
   assert.equal(equipResidentGear(s,'glacier-cap'),true);
   assert.equal(s.avatar.equipped.headwear,'glacier-cap');
   assert.ok(avatarGoods[s.avatar.equipped.headwear]);
-  assert.deepEqual(purchaseHomeDecoration(s,'garden-bench'),{paid:18});
+  assert.deepEqual(purchaseHomeDecoration(s,'garden-bench'),{paid:30});
   assert.deepEqual(homeDecor(s,'garden'),[]);
   assert.ok(placeHomeDecoration(s,'garden-bench'));
   assert.deepEqual(buyResidentGear(s,'glacier-cap'),{paid:0});
@@ -65,4 +65,38 @@ test('guest wages reconcile into the guest save exactly once, never the host sav
   assert.equal(residentWork(resumed).skills.industry,1);
   assert.equal(residentWork(resumed).skills.education,1);
   assert.equal(JSON.stringify(host),hostBefore);
+});
+
+
+test('rare and top items check the lowest skill, block debits, and respect acquired ownership',()=>{
+  const s=newRealm(()=>.4);setUpHome(s);createResident(s,'Robin',residentLookDefaults);
+  const purse=residentWork(s);purse.gold=400;
+  for(const d of Object.keys(residentSkills))purse.skills[d]=80;
+  purse.skills.watch=19;
+  assert.equal(residentShopRank(s),2,'Watchkeeping is counted among all skills');
+  assert.equal(buyResidentGear(s,'moonpoint-hat'),null);
+  assert.equal(purchaseHomeDecoration(s,'garden-tree'),null);
+  assert.equal(purchaseHomeDecoration(s,'zodiac-rabbit'),null);
+  assert.equal(purse.gold,400);
+  purse.skills.watch=20;
+  assert.equal(residentShopRank(s),3);
+  assert.deepEqual(buyResidentGear(s,'moonpoint-hat'),{paid:56});
+  assert.equal(purchaseHomeDecoration(s,'zodiac-rabbit'),null);
+  assert.equal(buyResidentGear(s,'parade-waistcoat'),null);
+  assert.equal(purchaseHomeDecoration(s,'garden-tree'),null);
+  purse.skills.watch=40;
+  assert.equal(residentShopRank(s),5);
+  assert.equal(buyResidentGear(s,'moonwatch-poncho'),null);
+  purse.skills.watch=60;
+  assert.equal(residentShopRank(s),7);
+  assert.equal(purchaseHomeDecoration(s,'zodiac-rabbit'),null);
+  purse.skills.watch=80;
+  assert.equal(residentShopRank(s),9);
+  assert.deepEqual(purchaseHomeDecoration(s,'zodiac-rabbit'),{paid:120});
+  assert.deepEqual(buyResidentGear(s,'parade-waistcoat'),{paid:110});
+  purse.skills.watch=0;
+  assert.ok(equipResidentGear(s,'parade-waistcoat'));
+  assert.ok(placeHomeDecoration(s,'zodiac-rabbit','flowerEast'));
+  assert.deepEqual(purchaseHomeDecoration(s,'zodiac-rabbit'),{paid:0});
+  assert.equal(purse.gold,114);
 });

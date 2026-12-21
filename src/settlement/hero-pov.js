@@ -157,6 +157,7 @@ export function createHeroPOV({surface,joystick,state,canControl,changed,leave,i
       eye={...start,id:street.id};nav=interiorNav;
       changed();return eye;
     },
+    updateSpaceNavigation(interiorNav){if(street&&eye&&interiorNav.clear(eye))nav=interiorNav;},
     leaveSpace(){
       if(!street)return eye;
       reset();eye=street;street=null;

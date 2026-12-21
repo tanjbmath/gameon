@@ -1,21 +1,23 @@
 import {avatarDefaults,avatarGoods,restoreAvatar} from './avatar-profile.js';
 import {homeCatalog,personalLand,purchaseHomeDecoration} from './resident-home.js';
-import {jobsInDistrict,residentDistrictName,residentSkill,residentSkills,residentWork} from './resident-jobs.js';
+import {jobsInDistrict,residentDistrictName,residentSkill,residentSkills,residentShopRank,residentWork} from './resident-jobs.js';
 import {residentLook,residentName} from './resident-profile.js';
 
-export const residentGearCatalog=Object.freeze({
-  'moonpoint-hat':32,'glacier-cap':24,'teacup-topper':44,'storm-tunic':34,
-  'parcel-post-jacket':42,'moonwatch-poncho':52,'parade-waistcoat':65,
-  'heather-trousers':24,'puddle-waders':28,'patch-pocket-shorts':36,'trail-guard-trousers':44,
-  'festival-cape':46,'harvest-cape':38,'starfall-cape':58,'petal-mantle':35,
-  'trail-mug':16,'story-journal':25,'copper-waylamp':42,'oak-leaf':14,moon:22,sunburst:36,
+const gearPrices=Object.freeze({
+  'moonpoint-hat': [56,3], 'glacier-cap':[40,1], 'teacup-topper':[75,5], 'storm-tunic':[54,1],
+  'parcel-post-jacket':[74,5], 'moonwatch-poncho':[90,7], 'parade-waistcoat':[110,9],
+  'heather-trousers':[40,1], 'puddle-waders':[46,1], 'patch-pocket-shorts':[58,3], 'trail-guard-trousers':[74,5],
+  'festival-cape':[78,7], 'harvest-cape':[62,5], 'starfall-cape':[100,9], 'petal-mantle':[58,3],
+  'trail-mug':[28,1], 'story-journal':[42,1], 'copper-waylamp':[72,5], 'oak-leaf':[24,1], moon:[38,1], sunburst:[58,3],
 });
+export const residentGearCatalog=Object.freeze(Object.fromEntries(Object.entries(gearPrices).map(([id,[price,requires]])=>
+  [id,Object.freeze({price,requires})])));
 const slots={headwear:'Hat',outfit:'Top',bottom:'Trousers',accessory:'Cape or pack',handheld:'Carry',emblem:'Badge'};
 export function buyResidentGear(state,id){
   if(!Object.hasOwn(residentGearCatalog,id)||!state.realm.residentCreated)return null;
-  const avatar=restoreAvatar(state.avatar),purse=residentWork(state),price=residentGearCatalog[id];
+  const avatar=restoreAvatar(state.avatar),purse=residentWork(state),{price,requires}=residentGearCatalog[id];
   if(avatar.owned.includes(id))return {paid:0};
-  if(purse.gold<price)return null;
+  if(purse.gold<price||residentShopRank(state)<requires)return null;
   purse.gold-=price;avatar.owned.push(id);state.avatar=avatar;
   return {paid:price};
 }
@@ -60,19 +62,27 @@ export function mountResidentPersonalUI({store,player,state,preview,changed,cust
     const purse=residentWork(state).gold,avatar=restoreAvatar(state.avatar);
     wallet.textContent=purse.toLocaleString()+' personal gold';
     catalog.replaceChildren();
-    const home=personalLand(state);
+    const home=personalLand(state),rank=residentShopRank(state);
     const gear=category==='equipment';
-    const entries=gear?Object.entries(residentGearCatalog).map(([id,price])=>[id,{...avatarGoods[id],price}]):
+    const entries=gear?Object.entries(residentGearCatalog).map(([id,offer])=>[id,{...avatarGoods[id],...offer}]):
       Object.entries(homeCatalog).filter(([,item])=>category==='zodiac'?item.flower:item.side===category&&!item.flower);
+    const rankHint=element('p','Lowest district skill: Level '+rank+'. Unlock tiers require every skill at Lv 3, 5, 7, or 9.');
+    rankHint.className='personal-rank';catalog.append(rankHint);
     if(!gear&&!home)catalog.append(element('p','Your cottage needs an available plot before you can buy decorations.'));
     for(const [id,item] of entries){
       const row=element('article'),name=element('strong',item.name);
       const owned=(gear?avatar.owned:home?.owned??[]).includes(id);
-      const price=element('small',owned?'Owned':item.price+' gold'),action=element('button','Buy');
+      const locked=!owned&&rank<(item.requires??1);
+      const price=element('small',owned?'Owned':item.price+' gold'),action=element('button',locked?'Locked':'Buy');
+      if(locked){
+        const reason=element('small','All skills Lv '+item.requires);
+        reason.className='personal-lock';name.append(document.createElement('br'),reason);
+        row.classList.add('shop-locked');
+      }
       if(item.effect)name.title=item.effect;
       if(item.flower){const label=element('small',item.sign+' · '+item.collection);name.append(document.createElement('br'),label);}
       action.dataset.storeGood=id;
-      action.setAttribute('aria-label','Buy '+item.name);action.disabled=owned||(!gear&&!home)||purse<item.price;
+      action.setAttribute('aria-label',locked?item.name+' locked: all skills Level '+item.requires:'Buy '+item.name);action.disabled=owned||locked||(!gear&&!home)||purse<item.price;
       action.onclick=()=>{
         const result=gear?buyResidentGear(state,id):purchaseHomeDecoration(state,id);
         if(result?.paid){

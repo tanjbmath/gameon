@@ -52,6 +52,10 @@ export function residentSkill(state,district){
   const jobs=safeInt(n)?Math.min(maxSkillJobs,n):0;
   return {name:residentSkills[district],jobs,level:1+Math.floor(jobs/jobsPerSkillLevel),toNext:jobs<maxSkillJobs?jobsPerSkillLevel-jobs%jobsPerSkillLevel:0};
 }
+// The shop tracks the lowest of the nine skills, not their average.
+export function residentShopRank(state){
+  return Math.min(...Object.keys(residentSkills).map(district=>residentSkill(state,district).level));
+}
 export function residentWage(state,id){
   if(!Object.hasOwn(residentJobs,id))return 0;
   const job=residentJobs[id],level=residentSkill(state,job.district).level;

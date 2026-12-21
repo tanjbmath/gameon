@@ -186,6 +186,23 @@ export async function createSettlementView(container, state, village, {extension
     return personalRoom??=import('./town-interior-scene.js').then(m=>dressResidentRoom(m.makeTownInterior('cabin',assets),state,assets))
       .catch(error=>{personalRoom=null;throw error;});
   }
+  let decorMarker=null,decorMarkerKey='';
+  function homePlacementMarker(point,side,size,good){
+    if(!point){if(decorMarker?.visible){decorMarker.visible=false;dirty=true;}decorMarkerKey='';return;}
+    const parent=side==='interior'?roomView?.scene:scene;
+    if(!parent)return;
+    const key=side+':'+point.x+':'+point.z+':'+size.w+':'+size.d+':'+good;
+    if(decorMarkerKey===key&&decorMarker?.parent===parent)return;
+    decorMarkerKey=key;
+    decorMarker??=new THREE.Mesh(new THREE.RingGeometry(.76,1,40).rotateX(-Math.PI/2),
+      new THREE.MeshBasicMaterial({color:'#8df4a1',transparent:true,opacity:.88,side:THREE.DoubleSide,depthWrite:false}));
+    if(decorMarker.parent!==parent)parent.add(decorMarker);
+    decorMarker.visible=true;
+    decorMarker.scale.set(size.w*.5+.19,1,size.d*.5+.19);
+    decorMarker.position.set(point.x,(side==='interior'?0:walkingHeight(point.x,point.z))+.055,point.z);
+    decorMarker.material.color.set(good?'#68ff96':'#ff5b48');
+    decorMarker.renderOrder=5;dirty=true;
+  }
   function setCottage(room,space=null){
     if(roomView!==room||sharedRoom!==space){roomCoop?.set(null);roomCoop=null;}
     roomView=room;sharedRoom=room?space:null;
@@ -2936,7 +2953,7 @@ export async function createSettlementView(container, state, village, {extension
       }
       dirty=true;
     }, setResidentCarry:(tool)=>heroHands?.setWorkCarry(tool),
-    resetMiningVisual:()=>jobArt.resetMine(), prepareCottage, prepareInterior, preparePersonalHome, hasTownDoor, setCottage, setSelection, setBuildableAreas, setPreview, touchesPreview, buildingAt, previewAnchor, reveal,
+    resetMiningVisual:()=>jobArt.resetMine(),homeTerrainHeight:walkingHeight,homePlacementMarker, prepareCottage, prepareInterior, preparePersonalHome, hasTownDoor, setCottage, setSelection, setBuildableAreas, setPreview, touchesPreview, buildingAt, previewAnchor, reveal,
     playerAvatar:()=>playerWalk?.person, setVisitorAvatar, santaVisitor:()=>santaWalk?.person, santaGiftVisual,
     lostDuckling:()=>duckActor?duck:null, travellingFiddler:()=>fiddleActor?fiddler:null, fiddlerInFocus:()=>followed===fiddler,
     cancelEventCamera:(restore=true)=>{if(followed===duck||followed===fiddler)stopFollowing(restore);} };

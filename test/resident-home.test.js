@@ -27,9 +27,9 @@ test('decorations use personal wages only and stay owned across placement, stora
   const s=newRealm(()=>.4);setUpHome(s);
   const balances=[s.gold,s.lumber,s.stone];
   assert.equal(homeOrder(s,'garden-flowers'),null);
-  residentWork(s).gold=30;
-  assert.deepEqual(homeOrder(s,'garden-flowers'),{paid:12});
-  assert.deepEqual(homeOrder(s,'shelf-mug'),{paid:10});
+  residentWork(s).gold=46;
+  assert.deepEqual(homeOrder(s,'garden-flowers'),{paid:20});
+  assert.deepEqual(homeOrder(s,'shelf-mug'),{paid:18});
   assert.equal(residentWork(s).gold,8);
   assert.deepEqual([s.gold,s.lumber,s.stone],balances);
   assert.ok(removeHomeDecoration(s,'garden-flowers'));

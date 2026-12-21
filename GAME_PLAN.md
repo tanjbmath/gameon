@@ -234,7 +234,7 @@ The Co-op host panel and guest join form have an optional nickname, up to 20 cha
 
 ### Personal cottage and garden
 - The player starts with an owned cottage on a reserved fenced plot. The front gate is walkable; the fence and house stay solid.
-- The first decoration catalog has garden/exterior and interior tabs, six fitting spots in total, and 12 purchases with personal wages. Owned items can be put away and placed again without spending. Freeform furniture arrangement is not part of this first pass.
+- The first decoration catalog has garden/exterior and interior tabs and 12 purchases with personal wages. Owned items can be put away or moved without spending. Legacy fitted slots remain compatible with saved layouts.
 - Keep the personal home and purchases on the resident save. No town treasury, money requirement for owning a home, or guest editing.
 
 Each district skill levels once per 10 completed jobs in that district. Repeating a job counts; separate job steps do not.
@@ -251,5 +251,12 @@ The bed in the private cottage is optional first-person furniture: approach it a
 - Guests still explore and enter shared buildings. The visitor work board lets guests complete the host town's task locations while saving wages and district work credit only on their device. No store, decorating rights, remote save mutation, or transfer of anyone's purse. Visit jobs use base pay; guest work credits count toward future district skill levels in the guest's own town.
 
 ### Zodiac flower collection
-- The personal Store sells all 24 original Chinese and Western Zodiac flowers from Lumvee2 for 42 personal gold each, without random seed packs or time gates. The fifty ordinary Fernbank varieties stay in the previous flower collection.
-- Use Decorate → Flowers to plant purchased flowers in three fixed cottage garden beds. Moving or swapping an already-owned flower is free. Flower ownership and each planted bed save with the cottage. Load on demand from the existing compressed Fernbank asset bundle; new decoration stock does not modify any legacy seed or town balance.
+- The personal Store sells all 24 original Chinese and Western Zodiac flowers from Lumvee2 for 120 personal gold each once all nine district skills reach Level 9, without random seed packs or time gates. The fifty ordinary Fernbank varieties stay in the previous flower collection.
+- Use Decorate → Flowers to plant purchased flowers where you aim in the cottage garden. Moving or swapping an owned flower is free. Flower ownership and planted positions save with the cottage. Load on demand from the existing compressed Fernbank asset bundle; new decoration stock does not modify any legacy seed or town balance.
+
+### Shop rarity gates
+- Starter goods need no skill unlock. All nine skills must reach Lv 3, 5, 7 or 9 for each successive tier. Zodiac flowers and the top cosmetics require Lv 9. The shop uses the lowest skill, not the average, and explains the required level before purchase. Existing ownership, house placement, and equipment remain valid.
+
+### Aim-to-place décor
+- Open Decorate in the cottage or garden, choose an owned item and aim down. A green footprint means the item fits; a red footprint is blocked. Confirm places it at that coordinate and Cancel does not move anything.
+- Floor and garden ground are supported; keep walls, fixed furniture, other décor, doors and the garden gate clear. Move or store items freely without repurchasing. Save both old fitted slots and new positions; navigation uses current solid decorations.

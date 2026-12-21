@@ -3,7 +3,7 @@ import {classroomSeat} from './resident-class.js';
 import {makeClassPanel} from './resident-class-panel.js';
 import {mountResidentPersonalUI} from './resident-personal-store.js';
 import {residentJobCarry,residentJobCue} from './resident-job-art.js';
-import {atHomeGarden,homeBedInReach,homeBedView,homeDoor,personalLand,setUpHome} from './resident-home.js';
+import {aimHomeGround,atHomeGarden,canPlaceHomeDecoration,homeCatalog,homeDecorFootprint,homeInteriorFixtures,homeBedInReach,homeBedView,homeDoor,personalLand,relocateHomeDecoration,setUpHome} from './resident-home.js';
 import {mountResidentHomeMenu} from './resident-home-menu.js';
 import {castleObstacles} from './medieval-castle.js';
 import {interiorNavigation as personalNavigation,townInteriors as privateRoomLayouts} from './town-interiors.js';
@@ -124,6 +124,7 @@ document.body.insertAdjacentHTML('beforeend',`
   <span id="parcel-pin" aria-hidden="true" hidden>${icon('envelope')}</span>
   <div id="pov-dialogue" class="plate" role="status" hidden><strong></strong><span></span><div class="resident-job-options" hidden></div></div>
   <button id="pov-interact" class="plate" type="button" data-act="pov-interact" hidden></button>
+  <div id="home-place-hud" class="plate" hidden><span id="home-place-instructions" role="status"></span><button data-act="home-place-cancel" type="button">Cancel</button></div>
   <div id="pov-stick" aria-hidden="true"><i></i></div>
   <p class="pov-tip" id="pov-tip"></p>
   <div id="pov-rotate" role="dialog" aria-modal="true" aria-labelledby="pov-rotate-title" hidden>
@@ -173,7 +174,7 @@ document.body.insertAdjacentHTML('beforeend',`<dialog id="resident-creator" aria
 document.body.insertAdjacentHTML('beforeend',`<dialog id="resident-home-menu" aria-labelledby="home-menu-title">
   <div class="home-heading"><h2 id="home-menu-title">Decorate your home</h2><button id="home-close" aria-label="Close decorations">×</button></div>
   <div class="home-menu-content"><p id="home-wallet"></p><nav aria-label="Decoration area"><button data-home-side="garden">Garden & exterior</button><button data-home-side="interior">Interior</button><button data-home-side="zodiac">Flowers</button></nav>
-  <label id="home-flower-bed" hidden>Choose a bed <select aria-label="Choose a flower bed"><option value="flowerWest">Left bed</option><option value="flowerEast">Right bed</option><option value="flowerPorch">Porch bed</option></select></label>
+
   <button type="button" id="home-shop">Open Store</button><p id="home-notice" role="status"></p><div id="home-catalog"></div></div>
 </dialog>`);
 document.body.insertAdjacentHTML('beforeend',`<dialog id="personal-store" aria-labelledby="personal-store-title">
@@ -214,7 +215,7 @@ coopButton.addEventListener('click',async()=>{
   }catch{$('#coop-state').textContent='Co-op could not open. Reload the game to try again.';}
   finally{coopStarting=false;}
 });
-let povHero='',povRestoreFocus=null,cottageInside=false,personalInside=false,restingAtHome=false,classSession=null,townInterior=null,cottageOpening=null,talkUntil=0,povStatus='',povLookMode='touch';
+let povHero='',povRestoreFocus=null,cottageInside=false,personalInside=false,homePlacement=null,restingAtHome=false,classSession=null,townInterior=null,cottageOpening=null,talkUntil=0,povStatus='',povLookMode='touch';
 const rotatePanel=$('#pov-rotate'),povRoot=$('#hero-pov'),portrait=matchMedia('(orientation: portrait)');
 const coarsePointer=matchMedia('(pointer: coarse)');
 let touchPOV=false,continuedPortrait=false;
@@ -306,7 +307,7 @@ function updateLookMode(mode){
 }
 const obscured=()=>[world,...document.querySelectorAll('body > :is(header,aside,#alerts,#bottom,#pins)')];
 const heroPOV=createHeroPOV({surface:$('#pov-surface'),joystick:$('#pov-stick'),state:s,
-  sensitivity:()=>preferences.sensitivity/100,canControl:()=>!!povHero&&!restingAtHome&&!classSession&&!controlsOpen&&!homeMenuDialog.open&&!personalStoreDialog.open&&!document.hidden&&rotatePanel.hidden,lookMode:updateLookMode,changed:()=>view.invalidate(),leave:()=>cottageInside&&!povStatus?dismissPOVDialogue():exitHeroView(),interact:usePOVInteraction});
+  sensitivity:()=>preferences.sensitivity/100,canControl:()=>!!povHero&&!restingAtHome&&!classSession&&!controlsOpen&&!homeMenuDialog.open&&!personalStoreDialog.open&&!document.hidden&&rotatePanel.hidden,lookMode:updateLookMode,changed:()=>view.invalidate(),leave:()=>homePlacement?cancelHomePlacement():cottageInside&&!povStatus?dismissPOVDialogue():exitHeroView(),interact:usePOVInteraction});
 
 const parcel=createParcelHUD({state:s,village:game.village,hero:heroPOV,view,$,
   take:id=>{const changed=startParcelFavor(s,id);if(changed)void save();return changed;},
@@ -364,6 +365,42 @@ const raidCue=$('#pov-raid-cue'), lanternGuide=$('#pov-lantern-guide');
 const lanternLabel=$('#pov-lantern-label'), lanternArrow=$('#pov-lantern-arrow');
 const setText=(element,value)=>{if(element.textContent!==value)element.textContent=value;};
 const privateBed=privateRoomLayouts.cabin.fixtures.bed;
+function personalRoomNavigation(omit=''){
+  const room=privateRoomLayouts.cabin;
+  return personalNavigation({...room,fixtures:{...room.fixtures,...homeInteriorFixtures(s,omit)}});
+}
+function cancelHomePlacement(){
+  if(!homePlacement)return;
+  homePlacement=null;
+  $('#home-place-hud').hidden=true;
+  povRoot.classList.remove('home-placing');
+  view.homePlacementMarker(null);
+  if(personalInside)heroPOV.updateSpaceNavigation(personalRoomNavigation());
+}
+function aimHomeDecoration(id,side){
+  if(!povHero||!Object.hasOwn(homeCatalog,id)||restingAtHome)return;
+  if(side==='interior'?!personalInside:cottageInside||!atHomeGarden(s,heroPOV.pose))return;
+  homePlacement={id,side};
+  povRoot.classList.add('home-placing');
+  if(side==='interior')heroPOV.updateSpaceNavigation(personalRoomNavigation(id));
+  dismissPOVDialogue();updatePOVInteractions();view.invalidate();
+}
+function homePlacementPoint(){
+  if(!homePlacement)return null;
+  const eye=heroPOV.pose,{id,side}=homePlacement;
+  const inside=side==='interior';
+  if(inside?!personalInside:cottageInside||!atHomeGarden(s,eye))return null;
+  const p=aimHomeGround(eye,inside?()=>0:view.homeTerrainHeight);
+  return p?{p,valid:canPlaceHomeDecoration(s,id,p,side,eye,heroPOV.navigation,privateRoomLayouts.cabin)}:null;
+}
+function confirmHomePlacement(){
+  const hit=homePlacementPoint();
+  if(!hit?.valid)return;
+  const {id,side}=homePlacement;
+  if(!relocateHomeDecoration(s,id,hit.p,side,heroPOV.pose,heroPOV.navigation,privateRoomLayouts.cabin))return;
+  cancelHomePlacement();view.invalidate();void save();updatePOVInteractions();
+}
+
 function currentPOVTarget(){
   if(!povHero||povStatus||cottageOpening||controlsOpen||homeMenuDialog.open||personalStoreDialog.open||classSession||!rotatePanel.hidden)return null;
   const eye=heroPOV.pose,nav=heroPOV.navigation;
@@ -417,6 +454,16 @@ function currentPOVTarget(){
   return pickPOVTarget(eye,targets,view.projectPOV);
 }
 function updatePOVInteractions(now=performance.now()){
+  if(homePlacement){
+    const hit=homePlacementPoint(),{id,side}=homePlacement;
+    targetMarker.hidden=true;povButton.hidden=false;
+    povButton.disabled=!hit?.valid;setText(povButton,'Place here');
+    $('#home-place-hud').hidden=false;
+    setText($('#home-place-instructions'),hit?.valid?'Place '+homeCatalog[id].name+' here':hit?'That spot is blocked':'Look down at a clear '+(side==='interior'?'floor':'garden')+' spot');
+    view.homePlacementMarker(hit?.p,side,homeDecorFootprint(homeCatalog[id]),hit?.valid);
+    return;
+  }
+  povButton.disabled=false;
   if(restingAtHome){
     targetMarker.hidden=true;povButton.hidden=false;setText(povButton,'Get up');
     return;
@@ -477,6 +524,7 @@ function cottageHeader(){
 }
 function leaveCottage(){
   if(!cottageInside)return;
+  cancelHomePlacement();
   if(classSession)classDialog.close();
   restAtHome(false);cottageInside=false;personalInside=false;townInterior=null;dismissPOVDialogue();
   view.setCottage(null);
@@ -501,6 +549,7 @@ document.addEventListener('keydown',event=>{
   event.preventDefault();restAtHome(false);
 });
 function usePOVInteraction(){
+  if(homePlacement){confirmHomePlacement();return;}
   if(restingAtHome){restAtHome(false);return;}
   const target=currentPOVTarget();
   if(!target)return;
@@ -573,7 +622,7 @@ async function openPersonalHome(){
     const room=await view.preparePersonalHome();
     if(cottageOpening!==pending||heroPOV.pose!==eye||!homeDoor(s,eye,heroPOV.navigation))return;
     const cottage=privateRoomLayouts.cabin;
-    const next=heroPOV.enterSpace(cottage.spawn,personalNavigation(cottage));
+    const next=heroPOV.enterSpace(cottage.spawn,personalRoomNavigation());
     if(!next)return;
     personalInside=cottageInside=true;dismissPOVDialogue();
     view.setCottage(room);view.setHeroPOV(next);
@@ -651,6 +700,7 @@ function enterResidentView(pointer){
 }
 function exitHeroView(){
   if(!povHero)return;
+  cancelHomePlacement();
   if(classSession)classDialog.close();
   restAtHome(false);
   const street=cottageInside?heroPOV.leaveSpace():heroPOV.pose;
@@ -848,6 +898,7 @@ document.body.addEventListener('click',e=>{
     case 'pov-portrait':continuedPortrait=true;setPreferences({portrait:true});setRotatePanel();break;
     case 'pov-fullscreen':void togglePOVFullscreen();break;
     case 'pov-interact':usePOVInteraction();break;
+    case 'home-place-cancel':cancelHomePlacement();updatePOVInteractions();break;
     case 'visit':dialog.close();centre(...districts[id].badge,id==='watch'?16:22);break;
     case 'event':dialog.close();centre(...r.log[id].location);break;
     case 'news':if(following){following='';view.stopFollowing(true);}else if(news.title==='Welcome back')open('journal');else centre(...news.location);break;
@@ -948,7 +999,7 @@ function frame(now) {
     if(now<lanternThanksUntil)view.invalidate();
     view.setResidentCarry(povHero&&!cottageInside?residentJobCarry(residentWork(s).job):null);
     view.render(delta,!!povHero||input.active(),Math.min(.25,delta),heroWalk);
-    if(povHero){if(!cottageInside&&!povStatus)parcel.sync(now);updateLanternGuide(now);updateJobGuide();updatePOVInteractions(now);$('#resident-home-decor').hidden=restingAtHome||!(personalInside||(!cottageInside&&atHomeGarden(s,heroPOV.pose)));}
+    if(povHero){if(!cottageInside&&!povStatus)parcel.sync(now);updateLanternGuide(now);updateJobGuide();updatePOVInteractions(now);$('#resident-home-decor').hidden=Boolean(homePlacement)||restingAtHome||!(personalInside||(!cottageInside&&atHomeGarden(s,heroPOV.pose)));}
     coopHost?.draw(coopEye());
     const pin=$('#portal'),g=campaignExpeditions&&gates[r.gate?.index];
     const spot=!povHero&&g&&view.project(g.x,g.z,4);
@@ -994,7 +1045,8 @@ const personalUI=mountResidentPersonalUI({store:personalStoreDialog,player:$('#r
     updatePocket();view.invalidate();void save();
   }});
 const homeMenuDialog=$('#resident-home-menu');
-const homeMenu=mountResidentHomeMenu({dialog:homeMenuDialog,state:s,openStore:side=>personalUI.openStore(side),changed(){
+const homeMenu=mountResidentHomeMenu({dialog:homeMenuDialog,state:s,openStore:side=>personalUI.openStore(side),aimPlacement:aimHomeDecoration,changed(){
+  if(personalInside)heroPOV.updateSpaceNavigation(personalRoomNavigation());
   updatePocket();view.invalidate();void save();
 }});
 function ensurePersonalHome(){
