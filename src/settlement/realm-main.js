@@ -227,7 +227,7 @@ function currentPOVTarget(){
   }else{
     const door=cottageDoor(s,eye,nav),market=parcel.deliveryPoint();
     if(door)add('enter','Open door',door.focus,1.28);
-    for(const candidate of adjacentTownRooms(s,eye,nav)){
+    for(const candidate of adjacentTownRooms(s,eye,nav,view.hasTownDoor)){
       add('town-interior','Open door',candidate.focus,1.28,candidate);
     }
     if(market)add('market','Deliver parcel',market,1.35);
@@ -379,9 +379,9 @@ async function openTownInterior(candidate){
   const eye=heroPOV.pose;
   const pending=Symbol();cottageOpening=pending;updatePOVInteractions();
   try{
-    const scene=await view.prepareInterior(candidate.site.kind);
+    const scene=await view.prepareInterior(candidate.key);
     if(cottageOpening!==pending||heroPOV.pose!==eye)return;
-    const valid=adjacentTownRooms(s,eye,heroPOV.navigation).find(c=>c.site.id===candidate.site.id&&c.room===candidate.room);
+    const valid=adjacentTownRooms(s,eye,heroPOV.navigation,view.hasTownDoor).find(c=>c.site.id===candidate.site.id&&c.room===candidate.room);
     if(!valid)return;
     const localEye=heroPOV.enterSpace(valid.room.spawn,interiorNavigation(valid.room));
     if(!localEye)return;

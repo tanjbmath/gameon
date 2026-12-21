@@ -50,6 +50,7 @@ import { occupied } from './simulation.js';
 import { createMedievalWardrobe } from './medieval-citizens.js';
 import { createTownIncidentScene } from './town-incident-scene.js';
 import { medievalDye, styleMedievalModel } from './medieval-appearance.js';
+import {medievalRooms} from './town-interiors.js';
 import { eraModel, industrialEra, industrialOpenSite, medievalEra, modernEra, modernSite, spaceSite, spaceLandmark } from './building-eras.js';
 import { industrialAssets, installIndustrialSite } from './industrial-view.js';
 import { coveredSites, installIndustrialDistrict } from './industrial-district-view.js';
@@ -1503,7 +1504,11 @@ export async function createSettlementView(container, state, village, {extension
     const fan = style === 'mill' ? structure?.getObjectByName(eraStructure ? 'Mill_Blades'
       : `building_windmill_top_fan_${model === 'cloverMill' ? 'green' : 'yellow'}`) : null;
     const waiting = [pendingAsset,eraAsset && 'stonePath',entranceAsset,...industryWaiting].filter(asset=>asset && !extras.has(asset));
-    return { mesh, structure, crops, level: pose.level, era:pose.era, farmDressing, wheel, fan, light, ore, windows, waiting, animate };
+    return { mesh, structure, crops, level: pose.level, era:pose.era, farmDressing, wheel, fan, light, ore, windows, waiting, animate, renderedEraAsset:eraStructure?eraAsset:null };
+  }
+  function hasTownDoor(pose){
+    return pose.era!=='medieval'||(Object.hasOwn(medievalRooms,pose.kind)
+      &&houses.get(pose.id)?.renderedEraAsset===medievalRooms[pose.kind].model);
   }
   function syncBuildings() {
     const placedIds=new Set(state.buildings.map(pose=>pose.id));
@@ -2821,7 +2826,7 @@ export async function createSettlementView(container, state, village, {extension
       .sort((a,b)=>b.radius-a.radius);
   }
   return { flowerPreview:flowersView.preview, blossomCrowns, loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, projectPOV, blossomAudit:()=>({...blossomAudit}), citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
-    resetCamera, lookToOwlcrest, setHeroPOV, prepareCottage, prepareInterior, setCottage, setSelection, setBuildableAreas, setPreview, touchesPreview, buildingAt, previewAnchor, reveal,
+    resetCamera, lookToOwlcrest, setHeroPOV, prepareCottage, prepareInterior, hasTownDoor, setCottage, setSelection, setBuildableAreas, setPreview, touchesPreview, buildingAt, previewAnchor, reveal,
     playerAvatar:()=>playerWalk?.person, setVisitorAvatar, santaVisitor:()=>santaWalk?.person, santaGiftVisual,
     lostDuckling:()=>duckActor?duck:null, travellingFiddler:()=>fiddleActor?fiddler:null, fiddlerInFocus:()=>followed===fiddler,
     cancelEventCamera:(restore=true)=>{if(followed===duck||followed===fiddler)stopFollowing(restore);} };

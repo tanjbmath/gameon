@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {assetObject} from '../view/models.js';
-import {townInteriors} from './town-interiors.js';
+import {allTownInteriors} from './town-interiors.js';
 
 const palettes={
   cabin:['#eed5a5','#a57049','#648562'],
@@ -12,10 +12,14 @@ const palettes={
   weighHouse:['#e9dfc6','#ab7750','#3c7974'],
   lodge:['#e4c9ae','#8f624d','#934f57'],
   rangersLodge:['#dce3bf','#a87851','#567554'],
+  medCabin:['#dcccb0','#a27654','#577258'],
+  medSchool:['#c9c0ac','#946a4a','#625d93'],
+  medClinic:['#e0d9c0','#96765d','#598c81'],
+  medLodge:['#d5bd9e','#875b42','#9a464a'],
 
 };
 export function makeTownInterior(kind,assets){
-  const {width:w,depth:d,fixtures:f}=townInteriors[kind],h=3.25;
+  const {width:w,depth:d,fixtures:f}=allTownInteriors[kind],medieval=kind.startsWith('med'),h=medieval?3.85:3.25;
   const [wall,timber,accent]=palettes[kind];
   const scene=new THREE.Scene();
   scene.background=new THREE.Color(wall);
@@ -90,6 +94,123 @@ export function makeTownInterior(kind,assets){
   function rug(w,d,x,z,paint){
     box(w,.02,d,x,.017,z,paint);box(w-.11,.015,d-.11,x,.024,z,cream);box(w-.22,.017,d-.22,x,.028,z,paint);
     for(const dx of [-1,1])for(let i=0;i<8;i++)box(.075,.02,.037,x+dx*(w/2+.012),.021,z+(i-3.5)*d/9,cream);
+  }
+
+  if(medieval){
+    // Use the same geometry batches as Forest rooms; stone courses and
+    // arches are shallow shading details, not individual render calls.
+    const rear=-d/2+.025, stone=['#b8ab96','#c1b39b','#aea08e'];
+    for(let row=0;row<6;row++){
+      for(let j=-Math.ceil(w/.95);j<=Math.ceil(w/.95);j++){
+        const a=Math.max(-w/2,j*.9+(row%2)*.45),b=Math.min(w/2,j*.9+(row%2)*.45+.87);
+        if(b>a)box(b-a,.218,.058,(a+b)/2,.14+row*.252,rear,stone[(j+row+27)%3]);
+      }
+    }
+    function arch(x,y,z,paint){
+      function pane(width,height,curve,depth,offset,colour){
+        const outline=new THREE.Shape();
+        outline.moveTo(-width/2,-height);
+        outline.lineTo(width/2,-height);
+        outline.lineTo(width/2,0);
+        outline.absellipse(0,0,width/2,curve,0,Math.PI,false);
+        outline.closePath();
+        mesh(new THREE.ExtrudeGeometry(outline,{depth,curveSegments:8,bevelEnabled:false}),colour,x,y+.20,z+offset);
+      }
+      pane(1.19,.91,.46,.08,0,oak);
+      pane(.97,.81,.37,.032,.086,paint);
+      box(1.19,.084,.16,x,y-.71,z+.091,oak);
+      for(let j=0;j<=10;j++){
+        const a=Math.PI*j/10;
+        box(.146,.26,.13,x+.62*Math.cos(a),y+.20+.47*Math.sin(a),z+.035,stone[j%3]).rotation.z=a-Math.PI/2;
+      }
+      box(.08,1.18,.032,x,y-.03,z+.13,cream);
+      box(.95,.08,.08,x,y-.24,z+.125,cream);
+    }
+    function banner(x,y,z,paint){
+      box(.78,1.02,.034,x,y,z,paint);
+      box(.17,.17,.044,x,y+.08,z+.021,brass).rotation.z=Math.PI/4;
+      box(.94,.073,.077,x,y+.54,z,oak);
+    }
+    function fire(b){
+      box(b.w,.16,b.d,b.x,.08,b.z,stone[2]);
+      box(b.w*.68,1.27,.18,b.x,.76,b.z-.24,iron);
+      for(const dx of [-1,1]){
+        box(.35,1.72,b.d*.75,b.x+dx*b.w*.38,.89,b.z,stone[0]);
+        box(.43,.14,b.d*.9,b.x+dx*b.w*.38,1.70,b.z,stone[1]);
+      }
+      box(b.w,.23,b.d,b.x,1.62,b.z+.013,stone[2]);
+      box(b.w*.79,1.35,.30,b.x,2.38,b.z-.25,stone[1]);
+      for(const dx of [-.24,.24]){
+        const ember=oval(.18,b.x+dx,.38,b.z+.12,'#ffb653');ember.scale.set(.73,1.58,.55);
+      }
+      prop('wood',.74,b.x,.16,b.z+.16);
+    }
+    if(kind==='medCabin'){
+      fire(f.hearth);mattress(f.bed,accent);arch(1.56,2.50,rear,'#b9d5c1');
+      rug(1.48,2.87,0,.12,accent);
+      const l=f.loom;
+      for(const dx of [-1,1]){
+        box(.12,1.63,.109,l.x+dx*.54,.82,l.z,oak);
+        box(.43,.10,.83,l.x+dx*.46,.05,l.z,oak);
+      }
+      box(1.18,.09,.09,l.x,1.50,l.z,oak);
+      box(1.12,.08,.12,l.x,.63,l.z,oak);
+      box(.81,.69,.058,l.x,1.05,l.z+.02,accent);
+      for(let j=0;j<16;j++)box(.012,.77,.062,l.x+(j-7.5)*.054,1.06,l.z+.042,cream);
+      for(let j=0;j<4;j++)box(.82,.077,.07,l.x,1.01-j*.14,l.z+.052,j%2?accent:brass);
+      prop('crate',1.04,f.chest.x,0,f.chest.z,.1);
+      banner(1.93,2.24,rear+.077,accent);
+    }
+    if(kind==='medSchool'){
+      const b=f.lectern;
+      table(b,1.00);
+      prop('openJournal',.86,b.x,1.065,b.z,.4);
+      const library=f.library;shelf(library,2.04);
+      for(const y of [.65,1.29,1.86])for(let i=0;i<12;i++){
+        const bookHeight=.18+(i%4)*.079;
+        box(.104,bookHeight,.25,library.x+(i-5.5)*.156,y+bookHeight/2-.064,library.z,[accent,'#a9584c','#68805f',oak][i%4]);
+      }
+      for(const [i,desk] of [f.deskA,f.deskB,f.deskC].entries()){
+        table(desk,.76);prop('openJournal',.56,desk.x,.825,desk.z,.23-i*.31);
+        box(.23,.023,.29,desk.x+.54,.84,desk.z-.2,cream);
+        box(.019,.019,.27,desk.x+.54,.87,desk.z-.20,brass).rotation.y=.44;
+      }
+      arch(-.28,2.68,rear,'#9ebdcd');banner(-1.67,2.74,rear+.085,accent);rug(1.36,3.15,0,.44,accent);
+    }
+    if(kind==='medClinic'){
+      mattress(f.bed,accent);table(f.mortar,.83);table(f.bench,.40);shelf(f.cabinet,1.75);
+      const b=f.mortar;
+      oval(.235,b.x,.96,b.z,stone[0]).scale.y=.54;
+      box(.12,.4,.102,b.x+.10,1.103,b.z,oak).rotation.z=-.53;
+      for(let i=0;i<8;i++){
+        const x=f.cabinet.x+(i-3.5)*.245,z=f.cabinet.z;
+        box(.13,.23+(i%2)*.06,.118,x,1.23,z,i%2?accent:cream);
+        box(.097,.054,.08,x,1.39+(i%2)*.028,z,oak);
+      }
+      const screen=f.screen;
+      for(const sign of [-1,1])box(.085,1.62,.098,screen.x+sign*.89,.82,screen.z,oak);
+      for(let j=0;j<12;j++)box(.143,1.29,.054,screen.x+(j-5.5)*.144,.91,screen.z+(j%2)*.058,j%2?cream:'#d6d7b8');
+      box(1.94,.064,.064,screen.x,1.59,screen.z,oak);
+      prop('flowers',.56,b.x,.90,b.z+.54);
+      arch(-.31,2.58,rear,'#a9cbcd');rug(1.2,1.93,0,.18,accent);
+    }
+    if(kind==='medLodge'){
+      fire(f.hearth);banner(.12,2.72,rear+.085,accent);
+      const bar=f.bar;
+      box(bar.w,.95,bar.d,bar.x,.48,bar.z,oak);
+      box(bar.w+.13,.113,bar.d+.15,bar.x,.99,bar.z,timber);
+      for(let j=0;j<9;j++)box(.294,.72,.051,bar.x+(j-4)*.313,.51,bar.z+bar.d/2,stone[j%3]);
+      prop('barrel',1.02,2.62,0,-3.46);prop('mug',.41,2.04,1.06,-2.82);prop('mug',.41,2.63,1.06,-2.72);
+      for(const b of [f.tableA,f.tableB]){
+        table(b,.77);prop('mug',.36,b.x-.46,.83,b.z);prop('mug',.36,b.x+.45,.83,b.z-.21);
+        box(.51,.024,.71,b.x,.83,b.z,accent);
+      }
+      table(f.settle,.45);
+      box(f.settle.w,.92,.128,f.settle.x,.65,f.settle.z-.43,oak);
+      arch(2.05,2.73,rear,'#dbb680');arch(3.44,2.73,rear,'#dbb680');
+      rug(1.6,3.60,0,.17,accent);
+    }
+    return finish();
   }
 
   if(kind==='cabin'){
@@ -362,7 +483,7 @@ export function makeTownInterior(kind,assets){
     for(const [material,parts] of batches){
       const geometries=parts.map(m=>{
         m.updateMatrix();
-        const g=m.geometry.toNonIndexed();g.applyMatrix4(m.matrix);m.geometry.dispose();
+        const g=m.geometry.index?m.geometry.toNonIndexed():m.geometry.clone();g.applyMatrix4(m.matrix);m.geometry.dispose();
         return g;
       });
       scene.add(new THREE.Mesh(mergeGeometries(geometries),material));

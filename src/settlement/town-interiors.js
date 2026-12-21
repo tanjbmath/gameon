@@ -1,4 +1,5 @@
 import {entrance} from './layout.js';
+import {eraModel} from './building-eras.js';
 import {facingDoor} from './cottage-visit.js';
 
 const furniture=(x,z,w,d)=>({x,z,w,d});
@@ -41,10 +42,45 @@ export const townInteriors=Object.freeze({
   }),
 });
 
+// The same building ID can be rebuilt over several eras. Keep room art and
+// doorway position tied to the resolved exterior variant, not the town era.
+export const medievalRooms=Object.freeze({
+  cabin:{id:'medCabin',model:'medieval/House_1',door:0},
+  school:{id:'medSchool',model:'medieval/House_2',door:0},
+  clinic:{id:'medClinic',model:'medieval/House_2',door:0},
+  lodge:{id:'medLodge',model:'medieval/Inn',door:0},
+});
+export const allTownInteriors=Object.freeze({...townInteriors,
+  medCabin:room('Greenroof Stone Cottage',6.2,7.0,{
+    bed:furniture(-2.07,-1.17,1.38,2.12),hearth:furniture(-1.27,-3.05,1.89,.87),
+    loom:furniture(2.10,-1.44,1.22,1.07),chest:furniture(2.20,1.17,1.24,.68),
+  }),
+  medSchool:room('Owlcrest Scriptorium',7.4,7.8,{
+    lectern:furniture(-2.07,-2.45,1.36,1.17),library:furniture(2.08,-3.43,2.26,.62),
+    deskA:furniture(-2.09,-.42,1.76,1.15),deskB:furniture(2.09,-.42,1.76,1.15),
+    deskC:furniture(2.09,1.63,1.76,1.15),
+  }),
+  medClinic:room('Willowrest Infirmary',7.4,7.8,{
+    bed:furniture(-2.09,-1.96,1.35,2.05),cabinet:furniture(1.96,-3.44,2.31,.58),
+    mortar:furniture(2.31,-1.12,1.27,1.60),bench:furniture(-2.39,1.33,1.11,1.39),
+    screen:furniture(-2.20,-.27,1.95,.31),
+  }),
+  medLodge:room('Firefly Inn',9.3,9.2,{
+    hearth:furniture(-1.94,-4.11,2.66,.96),bar:furniture(2.57,-2.72,3,1.13),
+    tableA:furniture(-2.73,-1.0,1.93,1.38),tableB:furniture(2.70,.63,1.97,1.38),
+    settle:furniture(-2.94,1.62,1.75,1.03),
+  }),
+});
+
 // Authored against the finished Forest models: these doors are left
 // of the footprint centre, not at the forge mouth or the lodge patio.
 const doorSides=new Map([['workshop',-.21],['weighHouse',-1.03],['lodge',-.40]]);
-export const townDoorPoint=(site,offset)=>entrance(site,offset,doorSides.get(site.kind)??0);
+function medievalRoom(site){
+  if(site?.era!=='medieval'||!Object.hasOwn(medievalRooms,site.kind))return null;
+  const variant=medievalRooms[site.kind];
+  return eraModel(site)===variant.model?variant:null;
+}
+export const townDoorPoint=(site,offset)=>entrance(site,offset,medievalRoom(site)?.door??doorSides.get(site.kind)??0);
 const pad=.28;
 const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 export function interiorNavigation(room){
@@ -60,22 +96,28 @@ export function interiorNavigation(room){
   }};
 }
 
-export function townRoomFor(site,jobs=[]){
-  if(!site||!Object.hasOwn(townInteriors,site.kind)||(site.era&&site.era!=='forest'))return null;
-  return jobs.some(job=>job.demolish===site.id||job.demolish?.id===site.id||job.replace===site.id)
-    ?null:townInteriors[site.kind];
+export function townRoomKey(site){
+  if(!site)return null;
+  if(!site.era||site.era==='forest')return Object.hasOwn(townInteriors,site.kind)?site.kind:null;
+  return medievalRoom(site)?.id??null;
 }
 
-export function adjacentTownRooms(state,eye,nav){
+export function townRoomFor(site,jobs=[]){
+  const key=townRoomKey(site);
+  if(!key||jobs.some(job=>job.demolish===site.id||job.demolish?.id===site.id||job.replace===site.id))return null;
+  return allTownInteriors[key];
+}
+
+export function adjacentTownRooms(state,eye,nav,rendered=()=>true){
   if(!eye||!nav)return [];
   const result=[];
   for(const site of state.buildings){
     if(Math.abs(site.x-eye.x)>6||Math.abs(site.z-eye.z)>6)continue;
     const room=townRoomFor(site,state.jobs);
-    if(!room)continue;
+    if(!room||!rendered(site))continue;
     const access=townDoorPoint(site,.95),focus=townDoorPoint(site,0);
     if(gap(access,eye)<1.75&&facingDoor(eye,focus)&&nav.clear(access)&&nav.lineClear(eye,access))
-      result.push({site,room,focus});
+      result.push({site,room,focus,key:townRoomKey(site)});
   }
   return result;
 }
