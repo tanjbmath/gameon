@@ -1,3 +1,4 @@
+import {createHeroHands} from './hero-hands.js';
 import {createFlowerWorld} from './flower-world.js';
 import { lookForSeason } from './seasons.js';
 import { canopyAt, canopyDuration, isDeciduous, seasonVisual, treeSeasonKey } from './seasonal-canopy.js';
@@ -117,6 +118,8 @@ export async function createSettlementView(container, state, village, {extension
   // Move the camera/clip/fog together so framing and atmosphere stay the same.
   scene.fog = new THREE.Fog(sky, 53+cameraHeadroom, 155+cameraHeadroom);
   const camera = new THREE.OrthographicCamera(-1,1,1,-1,0.1,200+cameraHeadroom);
+  let eye=null,heroCamera=null,heroHands=null,roomView=null,roomAsset=null;
+  const renderCamera=()=>eye?heroCamera:camera;
   const target = new THREE.Vector3(0,0,0.25);
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
   let yaw = .18, pitch = .77, span = 38;
@@ -133,6 +136,27 @@ export async function createSettlementView(container, state, village, {extension
     camera.top = size / 2;
     camera.bottom = -camera.top;
     camera.updateProjectionMatrix();
+    if(heroCamera){
+      heroCamera.aspect=ratio;
+      heroCamera.fov=ratio<.8?67:55;
+      heroCamera.updateProjectionMatrix();
+    }
+  }
+  function setHeroPOV(pose){
+    if(pose&&!heroCamera)heroCamera=new THREE.PerspectiveCamera(55,width/height,.10,88);
+    eye=pose;
+    if(pose)heroHands??=createHeroHands(assets);
+    heroHands?.select(pose?.id);
+    scene.fog.near=pose?19:53+cameraHeadroom;
+    scene.fog.far=pose?72:155+cameraHeadroom;
+    projectViewport();
+  }
+  function prepareCottage(){
+    return roomAsset??=import('./cottage-scene.js').then(m=>m.makeCottageScene(assets))
+      .catch(error=>{roomAsset=null;throw error;});
+  }
+  function setCottage(room){
+    roomView=room;dirty=true;shadowDirty=true;
   }
   function resize() {
     const nextWidth = container.clientWidth, nextHeight = container.clientHeight;
@@ -1779,7 +1803,7 @@ export async function createSettlementView(container, state, village, {extension
     const person=santaWalk.person;
     if(visit.claimedAt==null || state.time-visit.claimedAt>=santaGiftSeconds)santaWalk.step(dt);
     else person.moving=false;
-    projection.set(person.x,walkingHeight(person.x,person.z)+.95,person.z).project(camera);
+    projection.set(person.x,walkingHeight(person.x,person.z)+.95,person.z).project(renderCamera());
     santaActor.draw(dt,Math.abs(projection.x)<1.24&&Math.abs(projection.y)<1.25,state.time,reduceMotion.matches);
   }
   function santaGiftVisual(){
@@ -1792,7 +1816,7 @@ export async function createSettlementView(container, state, village, {extension
   function drawAvatar(actor,dt){
     if(!actor)return;
     const p=actor.person;
-    projection.set(p.x,walkingHeight(p.x,p.z)+.9,p.z).project(camera);
+    projection.set(p.x,walkingHeight(p.x,p.z)+.9,p.z).project(renderCamera());
     actor.draw(dt,Math.abs(projection.x)<1.24&&Math.abs(projection.y)<1.25);
   }
 
@@ -1874,7 +1898,7 @@ export async function createSettlementView(container, state, village, {extension
       const x=crossing.from.x+(crossing.to.x-crossing.from.x)*t;
       const z=crossing.from.z+(crossing.to.z-crossing.from.z)*t;
       const y=elevation(x,z)+crossing.clearance;
-      projection.set(x,y,z).project(camera);
+      projection.set(x,y,z).project(renderCamera());
       const seen=projection.z>=-1&&projection.z<=1&&Math.abs(projection.x)<1.25&&Math.abs(projection.y)<1.25;
       crossingVisual??=createCrossingVisual(scene,crossing.kind,{want:wantExtra,has:name=>extras.has(name),make:(name,size,parent)=>extraObject(name,size,parent),rider:carpetRider});
       crossingVisual.visible(seen);
@@ -1895,7 +1919,7 @@ export async function createSettlementView(container, state, village, {extension
     }
     Object.assign(fiddler,pose);
     fiddleActor??=createFiddlerVisual(scene,assets,fiddler);
-    projection.set(fiddler.x,walkingHeight(fiddler.x,fiddler.z)+1,fiddler.z).project(camera);
+    projection.set(fiddler.x,walkingHeight(fiddler.x,fiddler.z)+1,fiddler.z).project(renderCamera());
     fiddleActor.draw(dt,Math.abs(projection.x)<1.3&&Math.abs(projection.y)<1.3,state.time,reduceMotion.matches,age);
   }
 
@@ -1971,7 +1995,7 @@ export async function createSettlementView(container, state, village, {extension
       showKey=key;showLayout=incidentLayout;
     }
     if(showVisual&&event){
-      projection.set(showSite.x,elevation(showSite.x,showSite.z)+1,showSite.z).project(camera);
+      projection.set(showSite.x,elevation(showSite.x,showSite.z)+1,showSite.z).project(renderCamera());
       showVisual.draw(state.time-event.startedAt,reduceMotion.matches,
         Math.abs(projection.x)<1.55&&Math.abs(projection.y)<1.55);
     }
@@ -1985,7 +2009,7 @@ export async function createSettlementView(container, state, village, {extension
   function syncEstuary(){
     const t=state.time, still=reduceMotion.matches;
     const phase=(t%85)/85, z=33+(still?.35:phase)*19;
-    projection.set(riverAt(z),0,z).project(camera);
+    projection.set(riverAt(z),0,z).project(renderCamera());
     const visible=Math.abs(projection.x)<1.18&&Math.abs(projection.y)<1.18&&(still||phase>.07&&phase<.94);
     if(!visible){estuaryFlock?.draw({},t,true,false);return;}
     estuaryFlock??=createDucklingVisual(scene);
@@ -2078,7 +2102,7 @@ export async function createSettlementView(container, state, village, {extension
       else letterPose=letterArrivalPose(visit,visitPlan,age,steady);
     }
     const inView=(x,z)=>{
-      projection.set(x,walkingHeight(x,z)+.9,z).project(camera);
+      projection.set(x,walkingHeight(x,z)+.9,z).project(renderCamera());
       return projection.z>=-1&&projection.z<=1&&Math.abs(projection.x)<1.25&&Math.abs(projection.y)<1.25;
     };
     const seen=inView(visit.x,visit.z), carrierSeen=letterPose&&inView(letterPose.x,letterPose.z);
@@ -2204,7 +2228,7 @@ export async function createSettlementView(container, state, village, {extension
   const soundPoint = new THREE.Vector3();
   function worldSound(kind,x,z){
     if(!onWorldSound)return false;
-    soundPoint.set(x,elevation(x,z)+.7,z).project(camera);
+    soundPoint.set(x,elevation(x,z)+.7,z).project(renderCamera());
     if(soundPoint.z<-1||soundPoint.z>1)return false;
     const mix=screenSound(soundPoint.x,soundPoint.y,span);
     return Boolean(mix&&onWorldSound(kind,mix));
@@ -2215,7 +2239,7 @@ export async function createSettlementView(container, state, village, {extension
     const callbacks={start,play:()=>Boolean(mix&&onWorldSound?.(kind,{...mix,tag}))};
     return dt=>{
       const {x,y,z}=mesh.position;
-      soundPoint.set(x,y+.75,z).project(camera);
+      soundPoint.set(x,y+.75,z).project(renderCamera());
       mix=mesh.visible&&soundPoint.z>=-1&&soundPoint.z<=1 ? landmarkSoundMix(soundPoint.x,soundPoint.y,span) : null;
       onWorldSoundTrack?.(tag,mix);
       perform(dt,Boolean(mix?.volume>.12),callbacks);
@@ -2256,7 +2280,7 @@ export async function createSettlementView(container, state, village, {extension
     roadCrew??=makeActor(scene,{id:'road-paver',model:'guardian',role:'builder',facing:task.facing,tint:'#ffe6b8'},assets);
     const {group,clips,tools,mixer}=roadCrew;
     const floor=elevation(task.x,task.z);
-    projection.set(task.x,floor+.8,task.z).project(camera);
+    projection.set(task.x,floor+.8,task.z).project(renderCamera());
     group.visible=Math.abs(projection.x)<1.18&&Math.abs(projection.y)<1.18;
     if(roadProps)roadProps.visible=false;
     if(!group.visible)return;
@@ -2280,14 +2304,20 @@ export async function createSettlementView(container, state, village, {extension
     if(dt&&!task.walk&&before<strike&&action.time>=strike)worldSound('paving',task.x,task.z);
   }
 
-  function render(dt, interacting = false, animationDt = dt) {
+  function render(dt, interacting = false, animationDt = dt, heroWalk = null) {
     if (playerWalk && dt) playerWalk.step(dt);
     if (followed && dt) updateFollow(dt);
-    if (!dt && !dirty) return;
+    if (!dt && !dirty && !(eye && heroWalk?.dt && heroHands?.settling())) return;
     const activeDt=dt;
     dt=animationDt;
     updateCamera();
     dirty = false;
+    if(eye&&roomView){
+      roomView.step(eye,animationDt,reduceMotion.matches);
+      renderer.render(roomView.scene,heroCamera);
+      heroHands?.draw(renderer,heroCamera,heroWalk,reduceMotion.matches);
+      return;
+    }
     baseTime = state.time;
     syncBuildings();
     renderTownTrees(dt);
@@ -2309,7 +2339,7 @@ export async function createSettlementView(container, state, village, {extension
     syncTownShow();
     syncPassingTraffic(dt,activeDt);
     syncEstuary();
-    projection.set(-13.4,elevation(-13.4,-37)+1,-37).project(camera);
+    projection.set(-13.4,elevation(-13.4,-37)+1,-37).project(renderCamera());
     if(drawHighland(state,dt,reduceMotion.matches,Math.abs(projection.x)<1.4&&Math.abs(projection.y)<1.4))shadowDirty=true;
     drawAvatar(playerActor,dt);
     drawAvatar(guestActor,dt);
@@ -2397,7 +2427,7 @@ export async function createSettlementView(container, state, village, {extension
         continue;
       }
       const floor = walkingHeight(person.x,person.z);
-      projection.set(person.x,floor + .8,person.z).project(camera);
+      projection.set(person.x,floor + .8,person.z).project(renderCamera());
       if (Math.abs(projection.x) > 1.24 || Math.abs(projection.y) > 1.25) continue;
       actor.group.visible = true;
       dressMedieval(actor,medievalDistricts);
@@ -2527,9 +2557,10 @@ export async function createSettlementView(container, state, village, {extension
       shadowsAt = baseTime;
     }
     renderExtension?.(dt);
-    renderer.render(scene,camera);
+    renderer.render(scene,renderCamera());
     blossomAudit.calls=renderer.info.render.calls;
     blossomAudit.triangles=renderer.info.render.triangles;
+    if(eye)heroHands?.draw(renderer,heroCamera,heroWalk,reduceMotion.matches);
     // The flower cut is a distance from the camera, so it follows the camera. Rebuilding
     // only when the view has moved a few units keeps it off the per-frame path.
     if(seasonalView.season==='spring'&&blossomMesh?.visible
@@ -2541,6 +2572,14 @@ export async function createSettlementView(container, state, village, {extension
   }
   function updateCamera() {
     if (!dirty) return;
+    if(eye){
+      const {x,z,yaw,pitch}=eye;
+      const y=(roomView?0:walkingHeight(x,z))+1.62;
+      heroCamera.position.set(x,y,z);
+      const flat=Math.cos(pitch);
+      heroCamera.lookAt(x+Math.sin(yaw)*flat,y+Math.sin(pitch),z+Math.cos(yaw)*flat);
+      heroCamera.updateMatrixWorld();
+    }
     const tilt = Math.cos(pitch);
     cameraOffset.set(Math.sin(yaw) * tilt,Math.sin(pitch),Math.cos(yaw) * tilt).multiplyScalar(68+cameraHeadroom);
     camera.position.copy(target).add(cameraOffset);
@@ -2548,7 +2587,7 @@ export async function createSettlementView(container, state, village, {extension
     camera.updateMatrixWorld();
   }
   function project(x,z,lift = 0) {
-    projection.set(x,elevation(x,z) + lift,z).project(camera);
+    projection.set(x,elevation(x,z) + lift,z).project(renderCamera());
     return { x: (projection.x + 1) * width / 2, y: (1 - projection.y) * height / 2,
       visible: Math.abs(projection.x) < .95 && Math.abs(projection.y) < .94 };
   }
@@ -2597,7 +2636,7 @@ export async function createSettlementView(container, state, village, {extension
       if (!actor?.group.visible) continue;
       const center = actor.group.position.clone();
       center.y += actor.height * (actor.person.resume === 'rise' && actor.person.phase === 'sleep' ? .28 : .55);
-      projection.copy(center).project(camera);
+      projection.copy(center).project(renderCamera());
       const px = (projection.x + 1) * width / 2, py = (1 - projection.y) * height / 2;
       const gap = Math.hypot(x - px,y - py);
       if (gap <= Math.max(touch ? 16 : 7,actor.height * scale * .82)) candidates.push({ actor, center, px, py, gap });
@@ -2755,7 +2794,7 @@ export async function createSettlementView(container, state, village, {extension
       .sort((a,b)=>b.radius-a.radius);
   }
   return { flowerPreview:flowersView.preview, blossomCrowns, loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, blossomAudit:()=>({...blossomAudit}), citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
-    resetCamera, lookToOwlcrest, setSelection, setBuildableAreas, setPreview, touchesPreview, buildingAt, previewAnchor, reveal,
+    resetCamera, lookToOwlcrest, setHeroPOV, prepareCottage, setCottage, setSelection, setBuildableAreas, setPreview, touchesPreview, buildingAt, previewAnchor, reveal,
     playerAvatar:()=>playerWalk?.person, setVisitorAvatar, santaVisitor:()=>santaWalk?.person, santaGiftVisual,
     lostDuckling:()=>duckActor?duck:null, travellingFiddler:()=>fiddleActor?fiddler:null, fiddlerInFocus:()=>followed===fiddler,
     cancelEventCamera:(restore=true)=>{if(followed===duck||followed===fiddler)stopFollowing(restore);} };

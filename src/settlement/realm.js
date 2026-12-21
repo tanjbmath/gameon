@@ -1,3 +1,4 @@
+import {isParcelFavor} from './town-favor.js';
 import {cancelLandmark,planLandmark,validLandmarkOrder} from './realm-store.js';
 import {castlePlacement,clearCastleFor,validCastle,validCastleClearance,stepCastle,castleLayout,castleMilestone} from './medieval-castle.js';
 import {specialty,practiceLimit,townNeeds,townProduction,onMoraleBreak} from './realm-economy.js';
@@ -131,6 +132,8 @@ export function decodeRealm(raw) {
     if(!r.gate&&!r.trip)r.nextGate=Math.max(r.nextGate,s.time+pace.gateQuiet);
     if(!r.raid)r.nextRaid=Math.max(r.nextRaid,s.time+pace.raidQuiet);
   }
+  // This optional favor must not prevent an older or damaged save from opening.
+  if(!isParcelFavor(r.parcelFavor))delete r.parcelFavor;
   if(!validLandmarkOrder(s))throw Error('Invalid landmark order');
   restoreClock(s);
   r.buildQuietUntil??=0;
@@ -158,6 +161,20 @@ export function decodeRealm(raw) {
       v.start>s.time||(v.host!==null&&!present(v.host)))))throw Error('Invalid visitor');
   if(r.raid)restoreWave(r.raid);
   return s;
+}
+export function startParcelFavor(s,id){
+  const giver=s.realm.people[id]?.name;
+  const favor={stage:'carrying',giver};
+  if(s.realm.parcelFavor||!isParcelFavor(favor))return false;
+  s.realm.parcelFavor=favor;
+  return true;
+}
+export function finishParcelFavor(s,point){
+  const favor=s.realm.parcelFavor;
+  if(favor?.stage!=='carrying'||!Number.isFinite(point?.x)||!Number.isFinite(point?.z))return false;
+  favor.stage='done';
+  record(s,'Parcel delivered','You helped '+favor.giver+' deliver a parcel to Coppercross Market.',[point.x,point.z]);
+  return true;
 }
 export function canPay(stock,cost) {
   return resources.every(k=>stock[k]>=cost[k]);

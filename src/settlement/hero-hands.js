@@ -1,0 +1,92 @@
+import * as THREE from 'three';
+
+const fullStride=2.35;
+const tau=2*Math.PI;
+
+export function stepHandSwing(gait,travel,dt,reduced){
+  const frame=Number.isFinite(dt)?Math.max(0,Math.min(dt,.075)):0;
+  if(reduced){gait.phase=0;gait.amount=0;return gait;}
+  const distance=Number.isFinite(travel)?Math.max(0,travel):0;
+  if(distance>.00001)gait.phase=(gait.phase+tau*distance/fullStride)%tau;
+  const target=frame?Math.min(1,distance/(frame*2.7)):0;
+  gait.amount+=(target-gait.amount)*(1-Math.exp(-frame*(target>gait.amount?14:19)));
+  if(gait.amount<.001&&target===0)gait.amount=0;
+  return gait;
+}
+
+export function heroHandFraming(aspect,fov){
+  const halfHeight=Math.tan(THREE.MathUtils.degToRad(fov*.5));
+  const halfWidth=halfHeight*aspect;
+  const inward=THREE.MathUtils.clamp(halfWidth*.29,.08,.34);
+  // Aim the wrist into the outer 15% of the frame. Offset the shoulder
+  // for the inward wrist angle, so it stays cropped by the screen edge.
+  return {halfHeight,inward,sideOffset:halfWidth*.64+.34*Math.sin(inward)};
+}
+
+// Reuse only each hero model's two original arm meshes and materials. These
+// are rigid first-person props; no cloned skeleton, weapons or extra downloads.
+export function createHeroHands(assets){
+  const layer=new THREE.Scene();
+  const camera=new THREE.PerspectiveCamera(55,1,.05,4);
+  layer.add(new THREE.HemisphereLight('#fff3dd','#8e9eae',2.1));
+  const key=new THREE.DirectionalLight('#fff5db',2.15);
+  key.position.set(-2,4,1);
+  layer.add(key);
+  const models={vale:'hero',orla:'guardian',rune:'keeper'};
+  const cache=new Map(),gait={phase:0,amount:0};
+  let active=[],fov=55,ratio=1,framing=heroHandFraming(ratio,fov);
+  function select(id){
+    for(const {pivot} of active)pivot.visible=false;
+    if(models[id]&&!cache.has(id)){
+      const source=assets[models[id]].scene;
+      const pair=[];
+      for(const [index,side] of [-1,1].entries()){
+        let arm;
+        source.traverse(node=>{
+          if(node.isMesh&&node.name.endsWith(index?'_ArmRight':'_ArmLeft'))arm=node;
+        });
+        if(!arm)continue;
+        const pivot=new THREE.Group();
+        // The GLB is in T pose. Move the shoulder to the local pivot and
+        // aim the arm away from the viewer, leaving its original UVs intact.
+        const geometry=arm.geometry.clone();
+        geometry.deleteAttribute('skinIndex');
+        geometry.deleteAttribute('skinWeight');
+        geometry.translate(index ? .16 : -.16,-1.104,0);
+        geometry.rotateY(index?-Math.PI/2:Math.PI/2);
+        geometry.scale(.46,.46,.46);
+        pivot.add(new THREE.Mesh(geometry,arm.material));
+        layer.add(pivot);
+        pair.push({pivot,side});
+      }
+      cache.set(id,pair);
+    }
+    active=cache.get(id)??[];
+    gait.phase=0;gait.amount=0;
+    for(const {pivot} of active)pivot.visible=true;
+  }
+  function draw(renderer,viewportCamera,walk,reduced){
+    if(!active.length)return;
+    if(ratio!==viewportCamera.aspect||fov!==viewportCamera.fov){
+      ratio=camera.aspect=viewportCamera.aspect;
+      fov=camera.fov=viewportCamera.fov;
+      camera.updateProjectionMatrix();
+      framing=heroHandFraming(ratio,fov);
+    }
+    stepHandSwing(gait,walk?.distance,walk?.dt,reduced);
+    const {halfHeight,inward,sideOffset}=framing;
+    for(const {pivot,side} of active){
+      const swing=side*Math.sin(gait.phase)*gait.amount;
+      const rest=side<0 ? .78 : .74;
+      pivot.position.set(side*sideOffset,-halfHeight*(rest-swing*.04),-.52-swing*.03);
+      pivot.rotation.set(.11+swing*.20,side*inward,side*-.055);
+    }
+    const autoClear=renderer.autoClear;
+    try{
+      renderer.autoClear=false;
+      renderer.clearDepth();
+      renderer.render(layer,camera);
+    }finally{renderer.autoClear=autoClear;}
+  }
+  return {select,draw,settling:()=>gait.amount>0};
+}
