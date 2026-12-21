@@ -1,3 +1,4 @@
+import {nickname} from './realm-coop-name.js';
 import {loadPeer} from './visit-network.js';
 import {inviteCode} from './visit-protocol.js';
 import {decodeWalkPacket,encodeWalkPacket,normalizeCode,roomLabel,roomPeerId} from './realm-coop-protocol.js';
@@ -58,7 +59,10 @@ export function createRealmCoop(hooks,options={}){
       if(!current())return;
       stage=hosting?'handshake':'waiting';
       deadline(hosting?14000:60000,hosting?'The visitor did not finish connecting.':'The host did not answer in time.',hosting);
-      if(!hosting)post('hello');
+      if(!hosting){
+        const name=nickname(hooks.guestName?.());
+        post('hello',name?{name}:{});
+      }
       statusChanged();
     });
     c.on('data',raw=>{
@@ -68,6 +72,7 @@ export function createRealmCoop(hooks,options={}){
       const {type,payload}=message,time=now();
       if(type==='declined'&&!hosting&&stage==='waiting')return stop('The host declined the visit.');
       if(type==='hello'&&hosting&&stage==='handshake'){
+        hooks.requested?.(nickname(payload.name));
         stage='approval';deadline(55000,'The visit request expired.',true);statusChanged();return;
       }
       if(type==='accepted'&&!hosting&&stage==='waiting'){

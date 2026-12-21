@@ -126,7 +126,11 @@ document.body.insertAdjacentHTML('beforeend',`
 document.body.insertAdjacentHTML('beforeend',`<dialog id="gameon-coop-dialog" aria-labelledby="gameon-coop-title">
   <div class="coop-title"><h2 id="gameon-coop-title">Visit a friend</h2><button id="coop-close" aria-label="Close co-op" type="button">×</button></div>
   <div class="coop-content">
-    <p id="coop-state" role="status">Opening co-op…</p><output id="coop-code" aria-label="Room code" hidden></output>
+    <p id="coop-state" role="status">Opening co-op…</p>
+    <label class="coop-nickname" id="coop-name-field" hidden>Nickname <small>(optional)</small>
+      <input id="coop-host-name" maxlength="40" autocomplete="off" spellcheck="false" placeholder="Host">
+      <small>Pick a short name to show your guest.</small>
+    </label><output id="coop-code" aria-label="Room code" hidden></output>
     <div class="coop-controls">
       <button class="primary" id="coop-host-start" type="button" hidden>Host a visit</button>
       <button id="coop-join" type="button" hidden>Join a friend</button>

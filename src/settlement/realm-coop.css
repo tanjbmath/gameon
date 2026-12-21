@@ -26,3 +26,10 @@
 
 #guest-door-focus{position:absolute;inset:0 auto auto 0;width:19px;height:19px;margin:-9.5px;border-radius:50%;border:2px solid #ffe5a4;box-shadow:0 0 5px #492a15;pointer-events:none}
 #guest-door-note{position:absolute;left:50%;bottom:24%;transform:translateX(-50%);max-width:64%;text-align:center;padding:.4rem .75rem;pointer-events:none}
+
+.coop-nickname{display:block;margin:.55rem 0;color:inherit}
+.coop-nickname small{font-weight:400}
+.coop-nickname input{display:block;width:100%;min-height:44px;margin:.25rem 0;padding:7px 10px;border:1px solid #ba965e;border-radius:10px;background:#fff7da;color:#302d23;font:inherit;pointer-events:auto;user-select:auto}
+.coop-remote-tag,#guest-location{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.coop-remote-tag{max-width:min(28vw,148px);margin-left:0}
+#guest-location{display:block;align-content:center;min-width:0;max-width:48vw}

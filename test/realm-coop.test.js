@@ -1,3 +1,4 @@
+import {nickname,readVisitName,saveVisitName} from '../src/settlement/realm-coop-name.js';
 import * as THREE from 'three';
 import {prepareAsset} from '../src/view/models.js';
 import {createCoopAvatar} from '../src/settlement/realm-coop-avatar.js';
@@ -79,10 +80,10 @@ async function wait(predicate){
 test('private host approval gates snapshots, a second guest is rejected, and leaving clears the room actor',async()=>{
   const fixed=()=>new Uint8Array(10);
   const opts={loadPeer:async()=>FakePeer,random:fixed};
-  let frames=0,inputs=0,ended=0,seen=null;
+  let frames=0,inputs=0,ended=0,seen=null,requestName=null;
   const spawn={x:6.2,z:-.72,yaw:-1.57,moving:false};
-  const host=createRealmCoop({admit:()=>({guest:'orla',spawn}),scene:()=>({demo:1}),pose:()=>inputs++,ended:()=>ended++},opts);
-  const guest=createRealmCoop({joined:v=>seen=v,frame:()=>frames++},opts);
+  const host=createRealmCoop({requested:name=>{requestName=name;},admit:()=>({guest:'orla',spawn,name:'Sky'}),scene:()=>({demo:1}),pose:()=>inputs++,ended:()=>ended++},opts);
+  const guest=createRealmCoop({guestName:()=> '  小松鼠  ',joined:v=>seen=v,frame:()=>frames++},opts);
   const extra=createRealmCoop({frame:()=>assert.fail('Second guest received a town')},opts);
   try{
     await host.host();await wait(()=>host.status().stage==='hosting');
@@ -92,7 +93,7 @@ test('private host approval gates snapshots, a second guest is rejected, and lea
     assert.equal(guest.pose({avatar:spawn}),false);
     assert.equal(host.approve(true),true);
     await wait(()=>frames>0);
-    assert.deepEqual(seen,{guest:'orla',spawn});
+    assert.deepEqual(seen,{guest:'orla',spawn,name:'Sky'});
     guest.pose({avatar:spawn});
     await wait(()=>inputs>0);
     await extra.join(host.status().code);
@@ -159,4 +160,21 @@ test('visitors can only cross the cottage door in person, without changing the h
   assert.equal(JSON.stringify(s),save);
   site.kind='longhouse';
   assert.equal(guestDoorTransition(s,remote,nav,null,request),null,'unavailable cottage is not enterable');
+});
+
+test('optional nicknames support international text, a clean fallback and device-only persistence',()=>{
+  const map=new Map([['settlement-save','unchanged']]);
+  const storage={getItem:k=>map.get(k),setItem:(k,v)=>map.set(k,v),removeItem:k=>map.delete(k)};
+  assert.equal(readVisitName(storage),'');
+  assert.equal(nickname({toString:()=>{throw Error('Do not coerce remote data');}}),'');
+  assert.equal(nickname('     '),'');
+  assert.equal(nickname('---  '),'');
+  assert.equal(nickname('A\u202eB<>\n'),'AB');
+  assert.equal(nickname('  E\u0301lodie  小星   '),'Élodie 小星');
+  assert.equal(Array.from(nickname('𠮷'.repeat(25))).length,20);
+  assert.equal(saveVisitName(' Rain Cloud ',storage),'Rain Cloud');
+  assert.equal(readVisitName(storage),'Rain Cloud');
+  assert.equal(saveVisitName(' ',storage),'');
+  assert.equal(readVisitName(storage),'');
+  assert.deepEqual([...map],[['settlement-save','unchanged']]);
 });

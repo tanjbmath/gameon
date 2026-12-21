@@ -1,3 +1,4 @@
+import {nickname,readVisitName,saveVisitName} from './realm-coop-name.js';
 import {availableCottage,cottageNavigation} from './cottage-visit.js';
 import {heroGround} from './hero-pov.js';
 import {createRealmCoop} from './realm-coop-network.js';
@@ -6,6 +7,8 @@ import {acceptedGuestPose,guestDoorTransition,guestHero,playerPose,readWalkPose,
 export function mountRealmCoopHost({button,dialog,statusNote,marker,view,state,village,hostEye,hostHero,isRunning}){
   const el=id=>dialog.querySelector('#'+id);
   let remote=null,guest=null,nav=null,lastGuest=0,lastCorrect=0,lastHost='',lastHostSent=0;
+  let hostName=readVisitName(),guestName='';
+  el('coop-host-name').value=hostName;
   let street=null,lastDoor=-Infinity;
   let layout='',lastNavCheck=0,message='';
   function navigate(now){
@@ -20,11 +23,12 @@ export function mountRealmCoopHost({button,dialog,statusNote,marker,view,state,v
     const {stage,code}=session.status();
     const texts={idle:message||'Invite one friend to walk around your town.',connecting:'Opening a private room…',
       'connecting-guest':'Connecting a guest…',handshake:'Connecting a guest…',declining:'Declining the request…',
-      hosting:message||'Share this code with a friend.',approval:'A friend wants to visit.',
-      connected:'Your guest is visiting. Open Heroes to walk together.'};
+      hosting:message||'Share this code with a friend.',approval:guestName?guestName+' wants to visit.':'A friend wants to visit.',
+      connected:(guestName||'Your guest')+' is visiting. Open Heroes to walk together.'};
     el('coop-state').textContent=texts[stage]??'';
     el('coop-code').textContent=stage==='hosting'||stage==='approval'||stage==='connected'?code:'';
     el('coop-code').hidden=!el('coop-code').textContent;
+    el('coop-name-field').hidden=stage!=='idle';
     el('coop-host-start').hidden=stage!=='idle';
     el('coop-host-stop').hidden=stage==='idle';
     el('coop-join').hidden=stage!=='idle';
@@ -38,7 +42,9 @@ export function mountRealmCoopHost({button,dialog,statusNote,marker,view,state,v
   }
   const session=createRealmCoop({
     status:refresh,
+    requested(name){guestName=name;marker.textContent=guestName||'Guest';},
     ended(role,reason){
+      guestName='';marker.textContent='Guest';
       remote=guest=street=null;view.setCoopAvatar(null);marker.hidden=true;message=reason||'';refresh();
     },
     admit(){
@@ -47,7 +53,7 @@ export function mountRealmCoopHost({button,dialog,statusNote,marker,view,state,v
       remote=spawnWalkGuest(path);lastGuest=performance.now();lastCorrect=0;lastDoor=-Infinity;
       lastHost='';lastHostSent=0;
       view.setCoopAvatar({...remote,hero:guest});
-      return {guest,spawn:remote};
+      return {guest,spawn:remote,...(hostName?{name:hostName}:{})};
     },
     scene:()=>sharedTownFrame(state,village,isRunning()),
     tick(now){
@@ -93,7 +99,10 @@ export function mountRealmCoopHost({button,dialog,statusNote,marker,view,state,v
     refresh();
   });
   el('coop-close').onclick=()=>dialog.close();
-  el('coop-host-start').onclick=()=>{message='';void session.host();};
+  el('coop-host-start').onclick=()=>{
+    hostName=saveVisitName(el('coop-host-name').value);el('coop-host-name').value=hostName;
+    message='';void session.host();
+  };
   el('coop-host-stop').onclick=()=>session.stop('The visit is closed.');
   el('coop-accept').onclick=()=>{if(session.approve(true))dialog.close();};
   el('coop-decline').onclick=()=>session.approve(false);
@@ -117,7 +126,7 @@ export function mountRealmCoopHost({button,dialog,statusNote,marker,view,state,v
       const near=remote&&eye&&point&&Math.hypot(eye.x-point.x,eye.z-point.z)<18&&eye.space===point.space&&(eye.space==='cottage'?cottageNavigation:navigate(performance.now())).lineClear(eye,point);
       const at=near?view.projectPOV(point.x,point.z,2.02):null;
       marker.hidden=!at?.visible;
-      if(!marker.hidden)marker.style.translate=Math.round(at.x)+'px '+Math.round(at.y)+'px';
+      if(!marker.hidden)marker.style.translate='calc('+Math.round(at.x)+'px - 50%) '+Math.round(at.y)+'px';
     }
   };
 }

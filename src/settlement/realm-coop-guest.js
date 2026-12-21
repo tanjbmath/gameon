@@ -1,5 +1,6 @@
 import './realm.css';
 import './realm-coop.css';
+import {nickname,readVisitName,saveVisitName} from './realm-coop-name.js';
 import {cottageRoom,cottageNavigation,cottageDoor,nearCottageExit} from './cottage-visit.js';
 import {createCitizens} from './citizens.js';
 import {createSettlementView} from './view.js';
@@ -25,6 +26,10 @@ document.body.insertAdjacentHTML('beforeend',`
       <p id="guest-state" role="status">Enter the room code from your friend.</p>
       <form id="guest-join">
         <label>Room code<input id="coop-room" maxlength="14" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label>
+        <label class="coop-nickname">Nickname <small>(optional)</small>
+          <input id="coop-guest-name" maxlength="40" autocomplete="off" spellcheck="false" placeholder="Guest">
+          <small>Pick a short name to show your host.</small>
+        </label>
         <div class="coop-controls"><button class="primary" type="submit">Request to join</button></div>
       </form>
       <div class="coop-guest-actions">
@@ -61,6 +66,9 @@ document.body.insertAdjacentHTML('beforeend',`
 
 const el=id=>document.getElementById(id),shell=el('coop-guest-intro'),hud=el('hero-pov');
 const query=new URLSearchParams(location.search);
+const nameField=el('coop-guest-name');
+let ownName=readVisitName(),hostName='';
+nameField.value=ownName;
 const room=el('coop-room'),path=new URL('.',location.href);
 room.value=normalizeCode(query.get('room'))??'';
 if(query.has('room')){
@@ -198,11 +206,12 @@ function render(now){
       ?view.projectPOV(other.x,other.z,2.04):null;
     const tag=el('host-tag');
     tag.hidden=!pos?.visible;
-    if(!tag.hidden)tag.style.translate=Math.round(pos.x)+'px '+Math.round(pos.y)+'px';
+    if(!tag.hidden)tag.style.translate='calc('+Math.round(pos.x)+'px - 50%) '+Math.round(pos.y)+'px';
   }
   requestAnimationFrame(render);
 }
 const session=createRealmCoop({
+  guestName:()=>ownName,
   status({stage}){
     el('guest-join').hidden=stage!=='idle';
     el('guest-cancel').hidden=!['connecting','waiting'].includes(stage);
@@ -221,7 +230,8 @@ const session=createRealmCoop({
   joined(payload){
     const character=readGuestHero(payload.guest),point=readWalkPose(payload.spawn);
     if(!character||!point)return session.stop('This invitation is not compatible.');
-    avatar=character;spawn=point;
+    avatar=character;spawn=point;hostName=nickname(payload.name);
+    el('host-tag').textContent=hostName||'Host';
     el('guest-cancel').hidden=true;
     message('Loading your friend’s town…');
   },
@@ -262,7 +272,7 @@ const session=createRealmCoop({
       inside=nextInside;
       view.setCottage(inside?roomScene:null);
       view.setHeroPOV(pose);
-      el('guest-location').textContent=inside?'Guest · Rowan Cottage':'Guest · First person';
+      el('guest-location').textContent=(ownName||'Guest')+(inside?' · Rowan Cottage':' · First person');
       const note=el('coop-visit-note');
       note.textContent=!remote?'Waiting for host to walk':remote.space==='cottage'&&!inside?'Host is inside Rowan Cottage':'';
       note.hidden=!note.textContent;
@@ -279,13 +289,18 @@ const session=createRealmCoop({
     if(data&&(key!==lastPose||now-sentAt>1400)&&session.pose({avatar:data})){lastPose=key;sentAt=now;}
   }
 });
-el('guest-join').addEventListener('submit',e=>{e.preventDefault();void session.join(room.value);});
+el('guest-join').addEventListener('submit',e=>{
+  e.preventDefault();
+  ownName=saveVisitName(nameField.value);nameField.value=ownName;
+  void session.join(room.value);
+});
 el('guest-cancel').onclick=()=>session.stop('Request cancelled.');
 el('guest-start').onclick=e=>{
   if(!controller||!spawn||session.status().stage!=='connected')return;
   touch=usesTouchPOV({pointer:e.pointerType,coarse:matchMedia('(pointer:coarse)').matches,
     touchPoints:navigator.maxTouchPoints,mobile:navigator.userAgentData?.mobile,agent:navigator.userAgent,platform:navigator.platform});
   active=true;shell.hidden=true;hud.hidden=false;
+  el('guest-location').textContent=(ownName||'Guest')+' · First person';
   const pose=controller.enter(avatar,{touch});
   Object.assign(pose,{x:spawn.x,z:spawn.z,yaw:spawn.yaw,pitch:-.08});
   view.setHeroPOV(pose);syncRotate();
