@@ -127,3 +127,5 @@ export function fitHeroGear(body,p,id) {
   if(armor)chest?.add(mantle(armor));
   hand?.add(heldWeapon(weapon,id));
 }
+
+export {heldWeapon as firstPersonHeldWeapon};

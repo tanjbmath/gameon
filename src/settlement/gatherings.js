@@ -51,7 +51,7 @@ export function gather(s,people,completed,rng,record) {
   const names=guests.map(p=>p.name);
   const company=names.slice(0,-1).join(', ')+' and '+names.at(-1);
   record(s,opening?'Opening day':'Market break',company+(opening?
-    ' are celebrating the new '+buildingName(site)+'.':' are meeting for a drink at Coppercross.'),[point.x,point.z]);
+    ' are cheering for the new '+buildingName(site)+'.':' are taking a break at Coppercross.'),[point.x,point.z]);
 }
 
 // A short detour borrows the regular walking routes. It never changes a

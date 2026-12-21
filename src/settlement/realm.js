@@ -80,7 +80,7 @@ export function newRealm(rng=Math.random) {
   s.realm.castleSeed=Math.round(s.realm.nextVisitor*1000000);
   enlist(s);
   enlist(s);
-  record(s,'A new summer','Set priorities in Districts or watch the town grow.',[0,0]);
+  record(s,'A new summer','Choose what to help in Districts, or just watch the town grow.',[0,0]);
   return s;
 }
 
@@ -173,7 +173,7 @@ export function finishParcelFavor(s,point){
   const favor=s.realm.parcelFavor;
   if(favor?.stage!=='carrying'||!Number.isFinite(point?.x)||!Number.isFinite(point?.z))return false;
   favor.stage='done';
-  record(s,'Parcel delivered','You helped '+favor.giver+' deliver a parcel to Coppercross Market.',[point.x,point.z]);
+  record(s,'Parcel delivered','You took '+favor.giver+'’s parcel to Coppercross Market. Thanks!',[point.x,point.z]);
   return true;
 }
 export function canPay(stock,cost) {
@@ -205,7 +205,7 @@ export function research(s,id) {
   const r=s.realm;
   if (!Object.hasOwn(studies,id)||r.study||r.known.includes(id)||researchLock(s,id)||!pay(s,studies[id].cost)) return false;
   r.study={id,left:studies[id].duration};
-  record(s,'Owlcrest','The scholars began work on '+studies[id].name+'.',sectors.education.badge);
+  record(s,'Owlcrest','Owlcrest is learning about '+studies[id].name+'.',sectors.education.badge);
   return true;
 }
 export function status(s,id) {
@@ -276,7 +276,7 @@ export function retireExpedition(s,rng=Math.random) {
   if(!run)return false;
   r.trip=null;
   r.nextGate=s.time+waitFor(pace.gateQuiet,pace.gateJitter,rng);
-  record(s,'Back to town',run.party[0].name+' brought the party home without opening the treasure chest.',districts.watch.badge);
+  record(s,'Back to town',run.party[0].name+' came home with the team. They left the chest unopened.',districts.watch.badge);
   return true;
 }
 
@@ -302,7 +302,7 @@ function returnParty(s,rng,earned=null,leader=null) {
   for (const id of ids) learn(r.people[id],48);
   r.trip=null;
   r.nextGate=s.time+waitFor(pace.gateQuiet,pace.gateJitter,rng);
-  record(s,'Back from '+g.name,ids.map(id=>r.people[id].name).join(', ')+' returned with '+gains.join(', ')+'.'+(costs.length?' Districts received '+costs.join(', ')+'.':''),districts.watch.badge);
+  record(s,'Back from '+g.name,ids.map(id=>r.people[id].name).join(', ')+' came home with '+gains.join(', ')+'.'+(costs.length?' The districts got '+costs.join(', ')+'.':''),districts.watch.badge);
 }
 
 export const clashAt=10, outcomeAt=22, homeAt=32;
@@ -312,7 +312,7 @@ function invasion(s,rng) {
   const count=2+Math.floor(rng()*3)+Math.min(3,Math.floor(r.watch/2));
   const era=battleEra(s);
   r.raid={start:s.time,count,ids,resolved:false,era,foes:wave(era,count,rng)};
-  record(s,raidStyles[era].title+' raid',waveName(r.raid)+' at the bridge. '+ids.length+' defenders answered the call.',[-44,0]);
+  record(s,raidStyles[era].title+' raid',waveName(r.raid)+' at the bridge. '+ids.length+' defenders went to help.',[-44,0]);
 }
 function outcome(s,rng) {
   const r=s.realm, a=r.raid;
@@ -339,7 +339,7 @@ function outcome(s,rng) {
   const loss=held?0:Math.min(14,Math.floor(s.gold));
   s.gold-=loss;
   record(s,held?'Westwatch held':'The bridge fell',
-    waveName(a)+'. '+(lost.length?'Fallen — '+lost.join(', ')+'. ':'No deaths. ')+(hurt.length?'Wounded — '+hurt.join(', ')+'.':'No injuries.')+(loss?' Lost '+loss+' gold.':''),[-39,0]);
+    waveName(a)+'. '+(lost.length?'We lost '+lost.join(', ')+'. ':'Everyone made it home. ')+(hurt.length?'Hurt and resting: '+hurt.join(', ')+'.':'No one was hurt.')+(loss?' Lost '+loss+' gold.':''),[-39,0]);
   r.report=r.log[0];
 }
 function events(s,rng) {
@@ -399,7 +399,7 @@ function income(s,idleSeconds=0) {
   for(const [rank,people] of promotions){
     const [first]=people;
     const who=people.length===1?first.name:first.name+' and '+(people.length-1)+' more';
-    record(s,'Career milestone',who+' reached '+rank.title+' rank. District output bonus +'+rank.gain*100+'%.',districts[first.sector].badge);
+    record(s,'Career milestone',who+' reached '+rank.title+' rank. Their district makes '+rank.gain*100+'% more.',districts[first.sector].badge);
   }
   if(!idleSeconds)return receive(s,'work',production);
   const payouts=idleSeconds*idleRate/pace.workPayout;
@@ -410,8 +410,8 @@ export function resumeTown(s,now=Date.now()){
   const seconds=checkpoint(s.realm.clock,now,true);
   if(!seconds)return null;
   const receipt=income(s,seconds);
-  if(seconds>=60)record(s,'Welcome back',Math.floor(seconds/60)+' min away at 15%: '+
-    resources.map(k=>Math.floor(receipt.gross[k])+' '+k).join(', ')+'. District shares included.',[0,0]);
+  if(seconds>=60)record(s,'Welcome back',Math.floor(seconds/60)+' min away. The town kept working at 15%: '+
+    resources.map(k=>Math.floor(receipt.gross[k])+' '+k).join(', ')+'. That includes the districts’ share.',[0,0]);
   return {...receipt,seconds};
 }
 
@@ -508,7 +508,7 @@ export function townLife(s,rng=Math.random) {
     const needs=economy(s);
     if(soldiers<2&&!r.raid&&needs.people<needs.capacity){
       const name=enlist(s);
-      record(s,'Westwatch volunteer',name+' joined the watch to keep the bridge staffed.',districts.watch.badge);
+      record(s,'Westwatch volunteer',name+' joined the watch to help guard the bridge.',districts.watch.badge);
       return;
     }
     const choices=[];
@@ -576,7 +576,7 @@ export function townLife(s,rng=Math.random) {
     if(!site){
       if(!s.jobs.length){
         cancelLandmark(s);
-        record(s,'Landmark refunded','No safe site was available for '+buildingName({kind})+'. Gold returned.',[0,0]);
+        record(s,'Landmark refunded','There’s no safe spot for '+buildingName({kind})+'. Gold returned.',[0,0]);
       }
       return false;
     }
@@ -588,7 +588,7 @@ export function townLife(s,rng=Math.random) {
       cozyRate:true,...(demolish?{previous:demolish}:{})});
     noSite.clear();
     r.buildQuietUntil=s.time+pace.buildQuiet;
-    record(s,'Landmark works',buildingName(pose)+(demolish?' replaces '+buildingName(demolish)+'.':' is under construction.'),[pose.x,pose.z]);
+    record(s,'Landmark works',buildingName(pose)+(demolish?' replaces '+buildingName(demolish)+'.':' is being built.'),[pose.x,pose.z]);
     return true;
   }
   const fundedForBuild=id=>r.budgets[id].weight>0&&canPay(r.budgets[id].stock,projectCost(s,id));
@@ -626,7 +626,7 @@ export function townLife(s,rng=Math.random) {
       r.buildQuietUntil=s.time+pace.buildQuiet;
       pay(r.budgets[id].stock,projectCost(s,id));
       r.training={left:duration,duration,cozyRate:true};
-      record(s,'Westwatch','The company began fortifying the watch for rank '+(r.watch+1)+'.',districts.watch.badge);
+      record(s,'Westwatch','The crew started building up Westwatch for rank '+(r.watch+1)+'.',districts.watch.badge);
       return;
     }
     const {pose,upgrade,demolish,heritage}=site;
@@ -638,7 +638,7 @@ export function townLife(s,rng=Math.random) {
         // Archive the original record: no longer in the town, but still
         // discovered, with its original ID and era.
         s.storedBuildings.push(demolish);
-        record(s,'Town heritage',buildingName(demolish)+' was archived for '+buildingName(pose)+'.',[pose.x,pose.z]);
+        record(s,'Town heritage',buildingName(demolish)+' is now in storage. There’s room to build '+buildingName(pose)+'.',[pose.x,pose.z]);
       }
     }
     if(pose.reserve>(s.reserveTiers[id]??0)) s.reserveTiers[id]=pose.reserve;
@@ -647,7 +647,7 @@ export function townLife(s,rng=Math.random) {
     const cleared=clearCastleFor(s,job,battleEra(s));
     if(cleared.length){
       job.castleClearance=cleared;
-      record(s,'Old castle walls','The crew is clearing a section for '+buildingName(pose)+'.',[pose.x,pose.z]);
+      record(s,'Old castle walls','The crew is taking down part of the wall for '+buildingName(pose)+'.',[pose.x,pose.z]);
     }
     s.jobs.push(job);
     village.rebuild();
@@ -704,7 +704,7 @@ export function townLife(s,rng=Math.random) {
     if(r.training && (r.training.left-=dt*(r.training.cozyRate===true?buildingPace('watch'):1))<=0) {
       r.watch++;
       r.training=null;
-      record(s,'Westwatch','Fortification complete. The watch reached rank '+r.watch+'.',districts.watch.badge);
+      record(s,'Westwatch','The new defenses are ready. Westwatch is now rank '+r.watch+'.',districts.watch.badge);
     }
     if(s.time>=r.nextIncome) {
       r.nextIncome=s.time+pace.workPayout;

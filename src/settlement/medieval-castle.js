@@ -193,7 +193,7 @@ export function stepCastle(s,village,era,active,record,cancel=false){
     const plan=surveyCastle(s);
     if(!plan)return false;
     r.castle=plan;
-    record(s,'Castle works','The masons are staking out a walled district.',[0,0]);
+    record(s,'Castle works','The builders are marking where the castle walls will go.',[0,0]);
   }
   const c=r.castle,layout=castleLayout(c);
   if(!c||c.cursor>=layout.length||active<=0)return false;
@@ -224,6 +224,6 @@ export function stepCastle(s,village,era,active,record,cancel=false){
   c.cursor++;
   c.work=0;
   c.supplied=false;
-  if(c.cursor===layout.length)record(s,'Castle works complete',landmarks[c.landmark]+' now crowns the old town.',[p.x,p.z]);
+  if(c.cursor===layout.length)record(s,'Castle works complete',landmarks[c.landmark]+' is ready! The castle walls are finished too.',[p.x,p.z]);
   return !c.openings.includes(p.id);
 }

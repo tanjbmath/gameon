@@ -17,6 +17,7 @@ const files=import.meta.glob([
 ],{eager:true,query:'?url',import:'default'});
 export function frontier(s,onReady) {
   const r=s.realm;
+  let battle;
   // Reuse each resident's own rig and clothing for both sides of the journey.
   function traveller(id) {
     const trip=r.trip,index=trip?.ids.indexOf(id)??-1;
@@ -64,7 +65,7 @@ export function frontier(s,onReady) {
       new THREE.MeshBasicMaterial({color:'#70ffdf',transparent:true,depthWrite:false}));
     scene.add(aura);
     const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-    const battle=createBattleView(scene,assets,walkingHeight,traveller,reduced);
+    battle=createBattleView(scene,assets,walkingHeight,traveller,reduced);
     const visitor=createVisitorView(scene,assets,walkingHeight,reduced);
     const opening=createOpeningView(scene,walkingHeight);
     const castle=createCastleView(scene,assets,walkingHeight);
@@ -94,5 +95,5 @@ export function frontier(s,onReady) {
       battle(s);
     };
   }
-  return {create,clear,traveller:id=>r.people[id]?.sector==='watch'?null:traveller(id)};
+  return {create,clear,watchResidents:()=>battle?.residents()??[],battleFocus:id=>battle?.focus(id),fromBattleEyes:(id,draw)=>battle?battle.fromEyes(id,draw):draw(),traveller:id=>r.people[id]?.sector==='watch'?null:traveller(id)};
 }

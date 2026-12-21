@@ -1,11 +1,11 @@
 // The main east-west lane stays open even after all reserves are filled.
 export const visitors={
   mossHopper:{name:'Moss Hopper',x:-12.4,z:1.45,sector:'agriculture',item:'berries',size:1.65,
-    arrival:'A little hopper has spotted a berry basket by the fields.',farewell:'The hopper took a berry and bounced back to the woods.'},
+    arrival:'Look! A Moss Hopper found the berry basket.',farewell:'The hopper took one berry. Then it hopped home!'},
   scrapGolem:{name:'Scrap Golem',x:-11,z:-1.45,sector:'industry',item:'cog',size:2.22,
-    arrival:'A clanking visitor is looking for a missing gear.',farewell:'The golem found its gear and rolled home.'},
+    arrival:'Clank, clank! A Scrap Golem is looking for its gear.',farewell:'The golem found its gear. Off it rolls!'},
   sporeFloater:{name:'Spore Floater',x:35.55,z:.85,sector:'environment',item:'beacon',size:2.1,
-    arrival:'A drifting spore has followed the nursery lights.',farewell:'The beacon guided the floater back into the sky.'},
+    arrival:'A Spore Floater followed the lights to the plant nursery.',farewell:'The little light showed the floater the way home.'},
 };
 export const visitLength=22;
 const byEra={forest:'mossHopper',medieval:'mossHopper',industrial:'scrapGolem',modern:'scrapGolem',space:'sporeFloater'};

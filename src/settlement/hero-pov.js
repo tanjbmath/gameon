@@ -45,12 +45,12 @@ export function heroGround(s){
 
 export function createHeroPOV({surface,joystick,state,canControl,changed,leave,interact,lookMode=()=>{}}){
   const saved=new Map(),keys=new Set();
-  let eye=null,nav=null,layout='',remaining=0,look=null,street=null;
+  let eye=null,nav=null,layout='',remaining=0,look=null,street=null,manual=null;
   const allowed=()=>Boolean(eye&&canControl());
   let touchMode=false,lockDenied=false,lockPending=false;
   const locked=()=>document.pointerLockElement===surface;
   const lockSupported=()=>typeof surface.requestPointerLock==='function'&&!lockDenied;
-  const stick=bindFloatingJoystick({world:surface,joystick,canStart:()=>allowed()&&touchMode,
+  const stick=bindFloatingJoystick({world:surface,joystick,canStart:()=>allowed()&&touchMode&&!manual,
     acceptPointer:event=>event.pointerType!=='mouse'});
   const walkingKeys=['KeyW','KeyA','KeyS','KeyD'];
   const turningKeys=['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'];
@@ -114,7 +114,8 @@ export function createHeroPOV({surface,joystick,state,canControl,changed,leave,i
   document.addEventListener('keydown',event=>{
     if(!allowed()||event.altKey||event.ctrlKey||event.metaKey)return;
     if(event.code==='Escape'){event.preventDefault();if(locked()){reset();unlock();}else leave();return;}
-    if(event.code==='KeyE'&&interact){event.preventDefault();if(!event.repeat)interact();return;}
+    if(event.code==='KeyE'&&interact&&!manual){event.preventDefault();if(!event.repeat)interact();return;}
+    if(manual&&walkingKeys.includes(event.code)){event.preventDefault();return;}
     if(![...walkingKeys,...turningKeys].includes(event.code))return;
     event.preventDefault();keys.add(event.code);
   });
@@ -154,18 +155,30 @@ export function createHeroPOV({surface,joystick,state,canControl,changed,leave,i
       layout='';remaining=.4;nav=null;refresh();
       changed();return eye;
     },
+    spectate(){
+      if(!eye||manual)return eye;
+      reset();manual=eye;
+      eye={...eye,spectating:true};
+      changed();return eye;
+    },
+    resume(){
+      if(!manual)return eye;
+      reset();eye=manual;manual=null;
+      if(!street){layout='';remaining=.4;refresh();}
+      changed();return eye;
+    },
     captureMouse,suspend,
-    exit(){eye=null;nav=null;street=null;layout='';lockPending=false;suspend();},
+    exit(){eye=null;nav=null;street=null;manual=null;layout='';lockPending=false;suspend();},
     tick(seconds){
       if(!allowed()||!seconds)return null;
       const dt=Math.min(seconds,.075);
-      if(!street){remaining-=dt;if(remaining<=0){remaining=.4;refresh();}}
+      if(!street&&!manual){remaining-=dt;if(remaining<=0){remaining=.4;refresh();}}
       const v={x:stick.vector.x+Number(keys.has('KeyD'))-Number(keys.has('KeyA')),
         z:stick.vector.z+Number(keys.has('KeyS'))-Number(keys.has('KeyW'))};
       const turned=turnHero(eye,145*dt*(Number(keys.has('ArrowRight'))-Number(keys.has('ArrowLeft'))),
         145*dt*(Number(keys.has('ArrowDown'))-Number(keys.has('ArrowUp'))));
       const {x,z}=eye;
-      const moved=moveHero(eye,v,dt,nav);
+      const moved=!manual&&moveHero(eye,v,dt,nav);
       if(turned||moved)changed();
       return {distance:Math.hypot(eye.x-x,eye.z-z),dt};
     },

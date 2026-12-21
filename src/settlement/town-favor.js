@@ -23,16 +23,18 @@ export function parcelResident({state,village,eye,nav,range=reach}){
   return state.realm.parcelFavor?null:nearbyTownResident({state,village,eye,nav,range});
 }
 
-export function nearbyTownResident({state,village,eye,nav,range=reach}){
+export function nearbyTownResident({state,village,eye,nav,range=reach,watch=[]}){
   let closest=null,best=range;
-  for(const p of village.people){
-    if(p.away||!state.realm.people[p.id])continue;
+  function consider(p,outdoors){
+    if(p.away||!state.realm.people[p.id])return;
     const d=gap(eye,p);
-    if(d>=best)continue;
-    const appearance=village.visual(p);
-    if(appearance.hidden||appearance.sleeping||!nav.lineClear(eye,p))continue;
+    if(d>=best)return;
+    const appearance=outdoors?{}:village.visual(p);
+    if(appearance.hidden||appearance.sleeping||!nav.lineClear(eye,p))return;
     closest=p;best=d;
   }
+  for(const p of village.people)consider(p,false);
+  for(const p of watch)consider(p,true);
   return closest;
 }
 

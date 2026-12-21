@@ -130,7 +130,7 @@ export function mountDungeon({assets,renderer,onExit,onNext,onLoot,onRetreat}) {
     paused=!!mode;menu.hidden=!paused;reset();
     if(!paused){$('[data-do="pause"]').focus();return}
     $('.raid-curtain .plate').innerHTML=mode==='confirm'?
-      'End this trip?<p>Your party returns without the chest.</p>'+button('pause','Keep exploring')+button('retreat','End trip'):
+      'End this trip?<p>Your team goes home without the treasure.</p>'+button('pause','Keep exploring')+button('retreat','End trip'):
       'Dungeon paused'+button('resume','Continue')+button('town','Save & visit town')+button('confirm','End trip');
     $('.raid-curtain button').focus();
   }

@@ -226,3 +226,5 @@ body.hero-pov-active>:is(header,aside,#alerts,#bottom,#pins){visibility:hidden}
 #parcel-guide[hidden]~#pov-dialogue{top:max(65px,calc(env(safe-area-inset-top) + 55px))}
 #pov-dialogue strong{color:#ffda8b;font:var(--round)}
 @media(max-height:440px){#pov-interact{bottom:max(62px,calc(env(safe-area-inset-bottom) + 52px))}}
+
+#hero-pov.pov-spectator #pov-stick{display:none}

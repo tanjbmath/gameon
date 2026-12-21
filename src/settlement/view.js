@@ -118,7 +118,7 @@ export async function createSettlementView(container, state, village, {extension
   // Move the camera/clip/fog together so framing and atmosphere stay the same.
   scene.fog = new THREE.Fog(sky, 53+cameraHeadroom, 155+cameraHeadroom);
   const camera = new THREE.OrthographicCamera(-1,1,1,-1,0.1,200+cameraHeadroom);
-  let eye=null,heroCamera=null,heroHands=null,roomView=null,roomAsset=null;
+  let eye=null,heroCamera=null,heroHands=null,roomView=null,roomAsset=null,followRaid=null;
   const renderCamera=()=>eye?heroCamera:camera;
   const target = new THREE.Vector3(0,0,0.25);
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -142,9 +142,9 @@ export async function createSettlementView(container, state, village, {extension
       heroCamera.updateProjectionMatrix();
     }
   }
-  function setHeroPOV(pose){
+  function setHeroPOV(pose,trackRaid=null){
     if(pose&&!heroCamera)heroCamera=new THREE.PerspectiveCamera(55,width/height,.10,88);
-    eye=pose;
+    eye=pose;followRaid=trackRaid;
     if(pose)heroHands??=createHeroHands(assets);
     heroHands?.select(pose?.id);
     scene.fog.near=pose?19:53+cameraHeadroom;
@@ -2312,7 +2312,7 @@ export async function createSettlementView(container, state, village, {extension
     dt=animationDt;
     updateCamera();
     dirty = false;
-    if(eye&&roomView){
+    if(eye&&roomView&&!eye.spectating){
       roomView.step(eye,animationDt,reduceMotion.matches);
       renderer.render(roomView.scene,heroCamera);
       heroHands?.draw(renderer,heroCamera,heroWalk,reduceMotion.matches);
@@ -2557,10 +2557,21 @@ export async function createSettlementView(container, state, village, {extension
       shadowsAt = baseTime;
     }
     renderExtension?.(dt);
-    renderer.render(scene,renderCamera());
+    const raid=eye?.spectating?extension?.battleFocus(eye.id):null;
+    let step=heroWalk;
+    if(raid&&followRaid){
+      const seconds=heroWalk?.dt??activeDt;
+      const distance=followRaid(eye,raid,seconds,reduceMotion.matches);
+      if(distance){dirty=true;updateCamera();dirty=false;}
+      step={distance,dt:seconds};
+    }
+    const drawTown=()=>renderer.render(scene,renderCamera());
+    if(raid)extension.fromBattleEyes(eye.id,drawTown);
+    else drawTown();
     blossomAudit.calls=renderer.info.render.calls;
     blossomAudit.triangles=renderer.info.render.triangles;
-    if(eye)heroHands?.draw(renderer,heroCamera,heroWalk,reduceMotion.matches);
+    if(eye)heroHands?.draw(renderer,heroCamera,step,reduceMotion.matches,raid);
+
     // The flower cut is a distance from the camera, so it follows the camera. Rebuilding
     // only when the view has moved a few units keeps it off the per-frame path.
     if(seasonalView.season==='spring'&&blossomMesh?.visible
@@ -2574,7 +2585,7 @@ export async function createSettlementView(container, state, village, {extension
     if (!dirty) return;
     if(eye){
       const {x,z,yaw,pitch}=eye;
-      const y=(roomView?0:walkingHeight(x,z))+1.62;
+      const y=(eye.spectating?eye.eyeY:undefined)??((roomView&&!eye.spectating?0:walkingHeight(x,z))+1.62);
       heroCamera.position.set(x,y,z);
       const flat=Math.cos(pitch);
       heroCamera.lookAt(x+Math.sin(yaw)*flat,y+Math.sin(pitch),z+Math.cos(yaw)*flat);

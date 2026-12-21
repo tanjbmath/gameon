@@ -178,7 +178,7 @@ function effectPool(scene) {
 }
 
 export function createBattleView(scene,assets,walkingHeight,traveller,reduced) {
-  const actors=new Map(),effects=effectPool(scene);
+  const actors=new Map(),effects=effectPool(scene),residents=[];
   const fabrics=Object.fromEntries(Object.entries(raidStyles).map(([era,style])=>
     [era,new THREE.MeshStandardMaterial({color:style.suit,roughness:.82})]));
   function spawn(key,model,height) {
@@ -204,7 +204,7 @@ export function createBattleView(scene,assets,walkingHeight,traveller,reduced) {
     });
     const animate=creatures[model]&&!bones.includes(model)?animateCreature(body,model):animateRig(body,asset,assets,model);
     scene.add(body);
-    const actor={key,model,height,body,hand,props,animate,point:new THREE.Vector3(),center:new THREE.Vector3()};
+    const actor={key,model,height,body,hand,props,animate,point:new THREE.Vector3(),center:new THREE.Vector3(),head:body.getObjectByName('head'),pov:{}};
     actors.set(key,actor);
     return actor;
   }
@@ -252,8 +252,8 @@ export function createBattleView(scene,assets,walkingHeight,traveller,reduced) {
     for(const n of actor.props)n.visible=!!active&&!name&&(n.name!=='Badge_Shield'||style===raidStyles.medieval);
   }
 
-  return s=>{
-    effects.reset();
+  function draw(s){
+    effects.reset();residents.length=0;
     const t=s.time,r=s.realm,a=r.raid,age=a?t-a.start:0;
     const era=a?.era??battleEra(s);
     const style=raidStyles[era];
@@ -309,7 +309,7 @@ export function createBattleView(scene,assets,walkingHeight,traveller,reduced) {
     let i=0;
     for(const [id,p] of Object.entries(r.people)) {
       if(p.sector!=='watch')continue;
-      if(traveller(id)||!['Exploring','Recovering'].includes(status(s,id)))enlist(id,i++);
+      if(traveller(id)||a?.ids.includes(id)||!['Exploring','Recovering'].includes(status(s,id)))enlist(id,i++);
     }
     if(a)for(let j=0;j<a.count;j++)enlist('spirit'+j,j,true);
     for(const [side,line] of lines.entries()) {
@@ -347,6 +347,14 @@ export function createBattleView(scene,assets,walkingHeight,traveller,reduced) {
       }
       body.position.y=walkingHeight(body.position.x,body.position.z);
       actor.animate(motion,still?0:t+i*.29,still?-1:strike,still?-1:hit,!!ranged);
+      if(actor.weapon){
+        // Sample the defender rig rather than a spectator offset. Keep the
+        // vertical anchor bounded to the face even on an exaggerated swing.
+        const low=body.position.y+actor.height*.64,high=body.position.y+actor.height*.86;
+        const headY=actor.head?actor.head.getWorldPosition(scratch).y:body.position.y+actor.height*.76;
+        Object.assign(actor.pov,{x:body.position.x,z:body.position.z,y:THREE.MathUtils.clamp(headY+.11,low,high),
+          yaw:body.rotation.y,strike,weapon:r.people[actor.key].gear?.weapon,weaponClass:actor.weapon.weaponClass});
+      }
       actor.center.copy(body.position);
       actor.center.y+=actor.height*.58;
       actor.point.copy(actor.center);
@@ -367,9 +375,25 @@ export function createBattleView(scene,assets,walkingHeight,traveller,reduced) {
       }
       actor.color=actor.weapon?Number.parseInt(actor.weapon.color.slice(1),16):enemy?0xff668f:kind==='spell'?0xc792ff:style?.color;
     }
+    for(const actor of actors.values()){
+      if(!actor.enemy&&!heroes[actor.key]&&r.people[actor.key]&&!a?.ids.includes(actor.key)&&!status(s,actor.key)) {
+        const {x,z}=actor.body.position;
+        residents.push({id:actor.key,x,z,phase:r.training?'drill':'watch',watch:true});
+      }
+    }
     if(!still)for(const actor of actors.values()){
       if(!actor.target)continue;
       effects.play(actor.kind,actor.color,actor.strike,actor.point,actor.target.center,actor.sign);
     }
+  }
+  draw.residents=()=>residents;
+  draw.focus=id=>actors.get(id)?.pov??null;
+  draw.fromEyes=(id,render)=>{
+    const body=actors.get(id)?.body;
+    if(!body)return render();
+    const shown=body.visible;
+    body.visible=false;
+    try{return render();}finally{body.visible=shown;}
   };
+  return draw;
 }

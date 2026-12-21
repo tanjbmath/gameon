@@ -24,32 +24,32 @@ export const townIncidents = {
   outbreak: {
     site: 'willowrest-clinic', sector: 'healthcare', duration: 50, icon: 'care', chance: .06, severity:1.15,
     support: ['apothecary','birchInfirmary','recoveryLodge'], cost: {gold:30,resource:22},
-    title: 'Illness outbreak', message: 'Willowrest Clinic has set out extra care supplies.',
-    recovery: 'The outbreak is easing. A herbalist or infirmary helps prevent future outbreaks.',
+    title: 'Illness outbreak', message: 'Some people feel sick. Willowrest Clinic is ready to help.',
+    recovery: 'Fewer people are sick now. A place to get care helps keep the town well.',
   },
   drought: {
     site: 'barley', sector: 'agriculture', duration: 52, icon: 'sun', chance: .06, severity:1.05,
     support: ['farmWell','irrigationWheel'], cost: {gold:0,resource:28},
-    title: 'Dry spell', message: 'Dust is blowing over the fields. Water buckets are ready.',
-    recovery: 'The fields are getting water. A farm well helps crops weather dry spells.',
+    title: 'Dry spell', message: 'The fields are dry. The farmers have buckets ready.',
+    recovery: 'The plants are getting water. A farm well helps when it doesn’t rain.',
   },
   fire: {
     site: 'shop', sector: 'industry', duration: 38, icon: 'spark', chance: .06, severity:1.30,
     support: ['well'], cost: {gold:36,resource:16},
-    title: 'Workshop fire', message: 'Workers are rushing for buckets to put out a fire by the workshop.',
-    recovery: 'The flames are out. A town well helps crews contain future fires.',
+    title: 'Workshop fire', message: 'There’s a fire by the workshop. The crew is bringing water.',
+    recovery: 'The fire is out. A well helps the crew get water quickly.',
   },
   storm: {
     site: 'fernbank-nursery', sector: 'environment', duration: 44, icon: 'waves', chance: .05, severity:1.1,
     support: ['rangersLodge'], cost: {gold:28,resource:20},
-    title: 'Fernbank storm', message: 'A heavy shower is passing over the nursery. Workers are securing supplies.',
-    recovery: 'The rain is easing. Rangers help Fernbank prepare for severe weather.',
+    title: 'Fernbank storm', message: 'It’s raining hard at Fernbank. The crew is bringing things inside.',
+    recovery: 'The rain is slowing down. Rangers help Fernbank get ready for storms.',
   },
   bees: {
     site: 'green', sector: 'entertainment', duration: 46, icon: 'care', chance: .05, severity:.85,
     support: ['apothecary','rangersLodge'], cost: {gold:14,resource:12},
-    title: 'Bee swarm', message: 'A swarm has settled on the green. A keeper is coaxing it into a skep.',
-    recovery: 'The swarm is going into the skep. Herb gardens and rangers give bees somewhere better to settle.',
+    title: 'Bee swarm', message: 'There are bees on the green. A keeper is helping them into a basket.',
+    recovery: 'The bees are moving into the basket. Gardens and rangers help them find a home.',
   },
   // Measured, not eyeballed: the town with this incident runs at frame mean
   // luminance 0.183 against 0.393 in ordinary weather, and the grass sampled away
@@ -66,8 +66,8 @@ export const townIncidents = {
   coldSnap: {
     site: 'home-east', sector: 'residential', duration: 44, icon: 'waves', chance: .05, severity:1.05, bare:true, cold:true, seasons:['autumn','winter'],
     support: ['well','washhouse'], cost: {gold:24,resource:20},
-    title: 'Cold snap', message: 'Frost is settling over Hearthside. Neighbours are bringing in fuel and covering what they can.',
-    recovery: 'The frost is lifting. A well and a washhouse help the homes through a cold night.',
+    title: 'Cold snap', message: 'There’s frost in Hearthside. Neighbours are getting their homes ready for the cold.',
+    recovery: 'The frost is melting. Wells and washhouses help on cold nights.',
   },
   // A snowfall is the flurry on top of winter, not a second winter: the season
   // already has its own dusting and this fills the ground in while it runs, then
@@ -76,14 +76,14 @@ export const townIncidents = {
   snowfall: {
     site: 'owlcrest-school', sector: 'education', duration: 40, icon: 'waves', chance: .05, severity:1, seasons:['winter'],
     support: ['weatherStation','readingRoom'], cost: {gold:16,resource:14},
-    title: 'Snowfall', message: 'Snow is coming down hard over Owlcrest and settling across the town.',
-    recovery: 'The fall is easing. A weather station gives Owlcrest warning of the next one.',
+    title: 'Snowfall', message: 'Big flakes are falling over Owlcrest. Snow is covering the town.',
+    recovery: 'Less snow is falling now. A weather station helps Owlcrest get ready next time.',
   },
   accident: {
     site: 'coppercross-market', sector: 'commerce', duration: 40, icon: 'storage', chance: .06, severity:.75,
     support: ['tradersHall','weighHouse','exchange'], cost: {gold:18,resource:0},
-    title: 'Market mishap', message: 'Crates toppled at Coppercross. Workers jumped clear and are tidying up.',
-    recovery: 'The crates are gathered. Better market facilities make handling goods safer.',
+    title: 'Market mishap', message: 'Some boxes fell at Coppercross. The crew is picking them up.',
+    recovery: 'The boxes are back in place. A better market makes them easier to move safely.',
   },
 };
 

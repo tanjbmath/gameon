@@ -1254,14 +1254,14 @@ function openGuide() {
       ${symbol('music')} <span>Music: ${soundtrack.enabled ? 'On' : 'Off'}</span>
     </button>
     <div class="guide-steps">
-      <div>${symbol('bolt')} <span>Tap the ground to wake a district. Tap its icon for resources and challenges.</span></div>
-      <div>${symbol('eye')} <span>Tap a citizen to wake them if resting, see what they’re doing and follow them up close.</span></div>
-      <div>${symbol('care')} <span>Busy workshops can wear people out. Look for the heart above a citizen who needs rest, and grow Willowrest to help people stay well.</span></div>
-      <div>${symbol('shop')} <span>When Coppercross fills its storage, a freight wagon comes automatically if the market is active. Industrial Coppercross uses a train. Tap the crate badge to call a shipment. Gold arrives when the load leaves town.</span></div>
-      <div>${symbol('spark')} <span>When a district is ready, take a MiniSTEP challenge and watch the builders reveal a surprise.</span></div>
-      <div>${symbol('design')} <span>Open Design mode, tap a building, drag or rotate it, then tap the check mark. Tap Play to resume.</span></div>
-      <div>${symbol('arrow')} <span>Visit a friend through the eastern wagon road. Share a private invitation code and explore together.</span></div>
-      <div>${symbol('compass')} <span>Drag to pan and pinch to zoom. Open Districts to jump to any part of the village. On desktop, scroll to zoom or right-drag to orbit.</span></div>
+      <div>${symbol('bolt')} <span>Tap the ground to wake a district. Tap its icon to see supplies and challenges.</span></div>
+      <div>${symbol('eye')} <span>Tap someone to follow them. If they’re resting, this wakes them up.</span></div>
+      <div>${symbol('care')} <span>A heart means someone needs rest. Grow Willowrest to help more people stay well.</span></div>
+      <div>${symbol('shop')} <span>A full, busy market sends a wagon. In the Industrial era, it sends a train. Tap the box icon to call it. You get gold when it leaves town.</span></div>
+      <div>${symbol('spark')} <span>Take a MiniSTEP challenge when a district is ready. Then watch the builders!</span></div>
+      <div>${symbol('design')} <span>Open Design and tap a building. Move or turn it, then tap the check mark. Tap Play when you’re done.</span></div>
+      <div>${symbol('arrow')} <span>Use the road on the east side to visit a friend. Share the private code and explore together.</span></div>
+      <div>${symbol('compass')} <span>Drag to move the map. Pinch or scroll to zoom. On a computer, drag with the right mouse button to turn the map. Open Districts to jump to another area.</span></div>
     </div>
     <div class="guide-footer"><label>Rowan’s language
       <select id="advisor-language">${Object.entries(languages).map(([id,name]) => `<option value="${id}" ${id === state.language ? 'selected' : ''}>${name}</option>`).join('')}</select>
@@ -1605,11 +1605,11 @@ async function settleVisit(kind,choice=null){
   try{
     const result=await storage.transact(village.snapshot,()=>settleTownVisit(state,kind,visit.startedAt,choice));
     if(!result){return;}
-    if(result.nothing){notice('The pedlar has nothing worth carrying today.');return;}
+    if(result.nothing){notice('The seller has nothing to trade today.');return;}
     const parts=[];
     if(result.gold>0)parts.push(`${count(result.gold)} Gold`);
     if(result.resource>0)parts.push(`${count(result.resource)} ${sectors[result.district].currency}`);
-    if(kind==='dog'){notice('The dog trots along with the crew. The next project here will go quicker.');chime([587,740]);}
+    if(kind==='dog'){notice('The dog is helping the crew. They’ll build faster next time.');chime([587,740]);}
     else if(parts.length){notice(`A visit brought ${parts.join(' and ')}!`);chime([523,659,784]);}
     updateStats();
   }catch{
@@ -2052,7 +2052,7 @@ async function start() {
         const ridgeAfter=highlandStage(state);
         if(ridgeBefore!==ridgeAfter){
           if(selected===stonewatch)drawPlotDetails(stonewatch);
-          if(ridgeAfter==='grading')notice('Stonewatch crews have started terracing the summit.');
+          if(ridgeAfter==='grading')notice('The Stonewatch crew is making flat steps on the hill.');
           void save();
         }
         if (finishFirstShipmentGuide(state, cartBefore)) updateFirstPlay();
@@ -2072,9 +2072,9 @@ async function start() {
             message=`Rare discovery: ${name}!`;
           }
           if (completed.some(job=>job.pose.id==='coppercross-market' && job.pose.era===industrialEra)) {
-            message='Coppercross rail freight is ready for the next shipment.';
+            message='The Coppercross train is ready for its next load.';
           }
-          if (progress.ready && !previous.ready) message = 'Alderbrook has met its Forest milestones.';
+          if (progress.ready && !previous.ready) message = 'Alderbrook has reached its Forest goals!';
           else if (progress.stageIndex > previous.stageIndex) message += ` Alderbrook is now a ${progress.stage.title.toLowerCase()}.`;
           notice(message,4800);
           if (!design && Object.hasOwn(landPlots,selected)) drawPlotDetails(selected);
@@ -2082,7 +2082,7 @@ async function start() {
           void save();
         }
         if (goldEarned > 0) {
-          if (!completed.length) notice(`Coppercross shipped its goods. +${count(goldEarned)} Gold.`);
+          if (!completed.length) notice(`Coppercross sent out a load. +${count(goldEarned)} Gold.`);
           chime([493,659]);
           void save();
         }
