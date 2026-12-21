@@ -175,3 +175,22 @@ body.expedition-active>:is(header,aside,#alerts,#bottom,#pins,#warning){visibili
  #journey strong{font-size:17px}
  .buy .goods{flex-wrap:wrap}
 }
+
+.top-actions{justify-self:end;display:flex;align-items:center;gap:7px}
+#gold-store{width:48px;height:48px;border-radius:15px;background:linear-gradient(#ffe19b,#bf833b);color:#593b20}
+#gold-store svg{width:27px;height:27px}
+.store-wallet{display:flex;align-items:center;gap:7px;margin-bottom:9px;padding:8px 11px;border-radius:12px;background:#e7ecd0}
+.store-wallet small{margin-left:auto}
+.store-actions,.store-filters{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.store-actions>button:not(.primary),.store-filters>button{min-height:40px;padding:4px 10px;background:#f8dfac;border:1px solid #d0ab62;border-radius:10px;font-size:14px}
+.store-actions button[aria-pressed=true],.store-filters button[aria-pressed=true]{background:#275844;color:#fff2cb}
+.store-card{display:grid;grid-template-columns:58px minmax(0,1fr) auto;gap:9px;align-items:center;padding:8px 9px}
+.store-card h2{font-size:17px;display:block}
+.store-card button{min-width:56px;min-height:42px}
+.store-art{height:53px;display:grid;place-items:center;background:#f2e5bb;border-radius:9px}
+.store-art img{width:100%;height:100%;object-fit:contain}
+.store-notice:empty{display:none}
+.store-notice{color:#775122}
+.store-order button{min-height:44px;text-decoration:underline}
+@media(max-width:760px){#gold-store{width:44px;height:44px}.top-actions{gap:5px}}
+@media(max-height:550px){#gold-store{width:44px;height:42px}.top-actions{grid-column:3}}

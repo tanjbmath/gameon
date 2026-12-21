@@ -1,3 +1,4 @@
+import {cancelLandmark,planLandmark,validLandmarkOrder} from './realm-store.js';
 import {castlePlacement,clearCastleFor,validCastle,validCastleClearance,stepCastle,castleLayout,castleMilestone} from './medieval-castle.js';
 import {specialty,practiceLimit,townNeeds,townProduction,onMoraleBreak} from './realm-economy.js';
 import {chapterTimeMet,newClock,restoreClock,checkpoint,idleRate} from './realm-idle.js';
@@ -18,7 +19,7 @@ import {newSettlement, decodeSettlement, stepSettlement, discoverySite, developm
 import {clearTownTreesAt} from './town-trees.js';
 import {placementProblem} from './layout.js';
 
-import {resources,goods,receive,share} from './budget.js';
+import {resources,goods,receive,share,fundingMaturity} from './budget.js';
 export {resources,share} from './budget.js';
 export const districts = {...sectors, watch:{name:'Westwatch',short:'Soldiers',icon:'shield',badge:[-39,0]}};
 const keys = Object.keys(districts);
@@ -130,6 +131,7 @@ export function decodeRealm(raw) {
     if(!r.gate&&!r.trip)r.nextGate=Math.max(r.nextGate,s.time+pace.gateQuiet);
     if(!r.raid)r.nextRaid=Math.max(r.nextRaid,s.time+pace.raidQuiet);
   }
+  if(!validLandmarkOrder(s))throw Error('Invalid landmark order');
   restoreClock(s);
   r.buildQuietUntil??=0;
   if(!validCastle(r.castle)||s.jobs.some(j=>j.castleClearance!==undefined&&
@@ -357,7 +359,8 @@ export function level(s,id) {
 export function projectCost(s,id) {
   const n=level(s,id);
   const materials=s.realm.known.includes('synthesis') ? .8 : 1;
-  return goods((5+n*2)*materials,3+n,(3+n)*materials);
+  const gold=3+n+Math.round(4*Math.max(0,n-4)*fundingMaturity(s));
+  return goods((5+n*2)*materials,gold,(3+n)*materials);
 }
 export const economy=s=>townNeeds(s,id=>!status(s,id));
 function income(s,idleSeconds=0) {
@@ -416,15 +419,15 @@ export function planSite(s,id,rng=Math.random,people=[]) {
     const era=reward===discovery?'modern':'space';
     if(!chapterTimeMet(s,era)||(!reward.guaranteed&&rng()>=.18))continue;
     const item={id:'building-'+s.nextId,kind:reward.kind,sector:id,era};
-    const pose=discoverySite(s,item,allowed)??(allowFallback?discoverySite(s,item,historic):null);
+    const pose=discoverySite(s,item,allowed,eraNow)??(allowFallback?discoverySite(s,item,historic,eraNow):null);
     if(pose)return {pose,upgrade:false};
     // Even a wall-clearing site takes priority over retiring a wonder.
     if(s.realm.castle&&eraNow==='medieval')continue;
     const replacement=preserveOrReplace(s,item,inUse,historic,id=>storageBlockReason(s,id));
     if(replacement)return replacement;
   }
-  let options=developmentOptions(s,id,allowed);
-  if(!options.length&&allowFallback)options=developmentOptions(s,id,historic);
+  let options=developmentOptions(s,id,allowed,eraNow);
+  if(!options.length&&allowFallback)options=developmentOptions(s,id,historic,eraNow);
   if(options.length) return {pose:pick(options,rng),upgrade:false};
   // A full district can improve its finishes once. Don't demolish the
   // same houses indefinitely while the next chapter is still locked.
@@ -549,9 +552,40 @@ export function townLife(s,rng=Math.random) {
   function crewSlots(){
     return Math.min(2,village.people.filter(p=>p.role==='builder'&&!p.away).length);
   }
-  function build(civilianRoom) {
-    const ready=keys.filter(id=>r.budgets[id].weight>0 && canPay(r.budgets[id].stock,projectCost(s,id)) &&
-      (id==='watch'?!r.training:civilianRoom&&!s.jobs.some(j=>j.pose.sector===id)));
+  function commission(){
+    if(!r.landmarkOrder||s.jobs.length>=crewSlots())return false;
+    const {kind}=r.landmarkOrder;
+    const site=planLandmark(s,kind,village.people);
+    if(!site){
+      if(!s.jobs.length){
+        cancelLandmark(s);
+        record(s,'Landmark refunded','No safe site was available for '+buildingName({kind})+'. Gold returned.',[0,0]);
+      }
+      return false;
+    }
+    const {pose,demolish}=site;
+    if(demolish)s.buildings.splice(s.buildings.indexOf(demolish),1);
+    delete r.landmarkOrder;
+    clearTownTreesAt(s,pose);
+    s.jobs.push({id:'project-'+s.nextId++,pose,commission:true,upgrade:false,elapsed:0,duration:155,
+      cozyRate:true,...(demolish?{previous:demolish}:{})});
+    noSite.clear();
+    r.buildQuietUntil=s.time+pace.buildQuiet;
+    record(s,'Landmark works',buildingName(pose)+(demolish?' replaces '+buildingName(demolish)+'.':' is under construction.'),[pose.x,pose.z]);
+    return true;
+  }
+  const fundedForBuild=id=>r.budgets[id].weight>0&&canPay(r.budgets[id].stock,projectCost(s,id));
+  const districtFree=id=>!s.jobs.some(j=>j.pose.sector===id);
+  function firstEraRebuilds(){
+    return keys.filter(id=>{
+      if(id==='watch'||!fundedForBuild(id)||!districtFree(id))return false;
+      const change=nextConversion(s,id);
+      return change&&chapterTimeMet(s,change[1])&&!districtEnteredEra(s,id,change[1]);
+    });
+  }
+  function build(civilianRoom,priority=[]) {
+    const ready=priority.length?[...priority]:keys.filter(id=>fundedForBuild(id) &&
+      (id==='watch'?!r.training:civilianRoom&&districtFree(id)));
     // Keep funded districts in the draw. Give an eligible era rebuild a
     // head start over cosmetic work, especially the first site on each path.
     const weights={};
@@ -608,7 +642,7 @@ export function townLife(s,rng=Math.random) {
     record(s,districts[id].name,message+'.',[pose.x,pose.z]);
   }
 
-  let lastMoraleShift=-1,civic;
+  let lastMoraleShift=-1,civic,nextCommission=0;
   function step(dt,activeSeconds=dt) {
     const foreground=Math.max(0,Math.min(1,dt,activeSeconds));
     r.clock.active+=foreground;
@@ -659,10 +693,21 @@ export function townLife(s,rng=Math.random) {
       r.nextIncome=s.time+pace.workPayout;
       income(s);
     }
-    if(s.time>=r.nextBuild) {
+    const reviewDue=s.time>=r.nextBuild;
+    const orderDue=r.landmarkOrder&&s.time>=Math.max(nextCommission,r.buildQuietUntil);
+    // A paid decoration cannot keep bumping a first era rebuild. Reserve
+    // the last crew slot until the ordinary build review; don't take over
+    // a job that a builder has already started.
+    const lastCrew=r.landmarkOrder&&(reviewDue||orderDue)&&crewSlots()-s.jobs.length===1;
+    const priority=lastCrew?firstEraRebuilds():[];
+    if(orderDue){
+      nextCommission=s.time+2;
+      if(!priority.length)commission();
+    }
+    if(reviewDue) {
       const review=Math.min(210,Math.max(0,(r.clock.active-900)/20));
       r.nextBuild=s.time+review+waitFor(pace.buildReview,pace.buildJitter,rng);
-      if(s.time>=r.buildQuietUntil)build(s.jobs.length<crewSlots());
+      if(s.time>=r.buildQuietUntil)build(s.jobs.length<crewSlots(),priority);
     }
     if(s.time>=r.nextArrival) {
       arrive();

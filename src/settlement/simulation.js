@@ -1,3 +1,4 @@
+import {plannedLots} from './realm-planning.js';
 import {restoreGarden} from './flowers.js';
 import { advanceSeason, seasons } from './seasons.js';
 import {landmarkPlanPose,restoreLandmarkPlans,restoreChapterShows,registerChapterShow} from './chapter-rewards.js';
@@ -9,7 +10,7 @@ import { buildings, buildingFinishes, buildAreas, clamp, expansionBuildings, gol
   landPlots, sectors, startingBuildings, tuning } from './definitions.js';
 import { eraModel, hasIndustrialModel, hasMedievalModel, hasModernModel, hasSpaceModel, industrialEra, medievalEra, modernEra, spaceEra } from './building-eras.js';
 import { animalRewards, animalRoutes } from './roaming-animals.js';
-import { placementProblem } from './layout.js';
+import { placementProblem, landmarkRoadClear } from './layout.js';
 import { districtIndustrialProgress, districtMedievalProgress, districtModernProgress, districtSpaceProgress, spaceLandmarkProgress, modernDiscoveryProgress, existingMilestone, forestProgress, townshipMilestone } from './progression.js';
 import { advanceTrade, newTrade, railServiceOpen, validTrade } from './trade.js';
 import { recruitSite, validRecruits } from './recruits.js';
@@ -111,10 +112,11 @@ export function decodeSettlement(raw) {
     || (version >= 7 && !validRecruits(state,state.recruits))
     || !validFarmExtras(state)
     || !Array.isArray(state.jobs) || !state.jobs.every(job => {
-      if (!job || !validPose(job.pose) || Object.hasOwn(goldStore,job.pose.kind) || typeof job.id !== 'string'
+      if (!job || !validPose(job.pose) || (Object.hasOwn(goldStore,job.pose.kind) && (!state.realm || job.commission!==true || job.upgrade || unplaced.includes(job.pose.kind))) || typeof job.id !== 'string'
         || !nonnegative(job.elapsed) || !nonnegative(job.duration) || job.duration <= 0
         || typeof job.upgrade !== 'boolean'
         || (job.supplied !== undefined && typeof job.supplied !== 'boolean')) return false;
+      if(job.commission!==undefined&&(!state.realm||job.commission!==true||!Object.hasOwn(goldStore,job.pose.kind)))return false;
       if(job.previous!==undefined) {
         const old=job.previous;
         if(!state.realm || job.upgrade || !validPose(old) || !old.id.startsWith('building-')
@@ -185,7 +187,7 @@ export function decodeSettlement(raw) {
   return state;
 }
 
-export function conditions(state, perks = placedStorePerks(state.buildings)) {
+export function conditions(state, perks = placedStorePerks(state.realm?[]:state.buildings)) {
   const d = state.districts;
   const presence = id => d[id].level * (0.72 + 0.28 * d[id].activity / 100);
   const extra = id => Math.max(0, presence(id) - 1);
@@ -214,7 +216,7 @@ export function healthcareConditions(state) {
   const { industry, healthcare } = state.districts;
   const care = tuning.healthcare;
   const protection = 1 + (healthcare.level - 1) * care.protectionPerLevel;
-  const perks = placedStorePerks(state.buildings);
+  const perks = placedStorePerks(state.realm?[]:state.buildings);
   const output = productivity(industry,conditions(state,perks).industry);
   const workload = (industry.level - 1) * (.45 + .55 * industry.activity / 100);
   return {
@@ -240,7 +242,7 @@ export function stepSettlement(state, seconds, constructionRate) {
     const d = state.districts[id];
     if (state.time - d.energizedAt > tuning.activityRest) d.activity = clamp(d.activity - dt * tuning.activityDecay, 0, 100);
   }
-  const perks = placedStorePerks(state.buildings);
+  const perks = placedStorePerks(state.realm?[]:state.buildings);
   const support = conditions(state,perks);
   state.stress += (support.stressTarget - state.stress) * Math.min(1, dt / 26);
   for (const id of ids) {
@@ -263,8 +265,8 @@ export function stepSettlement(state, seconds, constructionRate) {
     if (job.pose.kind === 'pasture' && !state.cow) state.cow = newCow();
     clearDogBoost(state,job.pose.sector);
     if (Object.hasOwn(sectors,job.pose.sector)) {
-      state.districts[job.pose.sector].level += 1;
-      if (!state.discoveries.includes(job.pose.kind)) state.discoveries.push(job.pose.kind);
+      if(!job.commission)state.districts[job.pose.sector].level += 1;
+      if (!job.commission&&!state.discoveries.includes(job.pose.kind)) state.discoveries.push(job.pose.kind);
     }
     completed.push(job);
   }
@@ -362,13 +364,15 @@ const districtPose=(pose,sector,x,z,angle)=>{
   return {...original,sector,x,z,angle,...(tier?{reserve:tier}:{})};
 };
 
-function districtSite(state,item,preferred,placements,turns,spacing,range,allowed) {
+function districtSite(state,item,preferred,placements,turns,spacing,range,allowed,planningEra) {
   const open=reserveTier(state,item.sector);
   const areas=districtReserves[item.sector]??[];
   const first=range==='next'?open+1:0;
   const last=range==='next'?Math.min(first,areas.length):open;
   for(let tier=first;tier<=last;tier++){
     const target=tier ? reservePose(item,tier) : item;
+    const planned=tryPlanned(state,target,placements,planningEra,allowed);
+    if(planned)return planned;
     const candidates=tier?[areas[tier-1].site]:preferred;
     for(const angle of turns){
       const pose=findPlacement(target,candidates,placements,state.ownedPlots,angle,spacing,state.reserveTiers,allowed);
@@ -378,16 +382,24 @@ function districtSite(state,item,preferred,placements,turns,spacing,range,allowe
   return null;
 }
 
-// The autonomous town and classic rewards use the same legal plots.
-export function discoverySite(state,build,allowed) {
-  const {plots,extraPlots}=sectors[build.sector];
-  const preferred=[...extraPlots,...plots],placements=occupied(state);
-  return districtSite(state,build,preferred,placements,[0,Math.PI/2],1.6,'open',allowed)
-    ?? districtSite(state,build,preferred,placements,[0,Math.PI/2],.64,'open',allowed)
-    ?? districtSite(state,build,preferred,placements,[0,Math.PI/2],.64,'next',allowed);
+function tryPlanned(state,target,placements,era,allowed){
+  for(const {x,z,angle} of plannedLots(era,target.sector,target.reserve)){
+    const pose={...target,x,z,angle,level:1};
+    if((!allowed||allowed(pose))&&landmarkRoadClear(pose,state.ownedPlots)&&!placementProblem(pose,placements,state.ownedPlots,state.reserveTiers))return pose;
+  }
+  return null;
 }
 
-export function developmentOptions(state, sector, allowed) {
+// The autonomous town and classic rewards use the same legal plots.
+export function discoverySite(state,build,allowed,planningEra) {
+  const {plots,extraPlots}=sectors[build.sector];
+  const preferred=[...extraPlots,...plots],placements=occupied(state);
+  return districtSite(state,build,preferred,placements,[0,Math.PI/2],1.6,'open',allowed,planningEra)
+    ?? districtSite(state,build,preferred,placements,[0,Math.PI/2],.64,'open',allowed,planningEra)
+    ?? districtSite(state,build,preferred,placements,[0,Math.PI/2],.64,'next',allowed,planningEra);
+}
+
+export function developmentOptions(state, sector, allowed, planningEra) {
   const builds = occupied(state);
   const { plots, extraPlots, developments, mature } = sectors[sector];
   const catalog = forestProgress(state).stageIndex >= townshipMilestone ? [...developments,mature] : developments;
@@ -397,12 +409,12 @@ export function developmentOptions(state, sector, allowed) {
   const placement=(kind,range) => {
     const item={id,kind,sector};
     const preferred=kind===mature?[...extraPlots,...plots]:[...plots,...extraPlots];
-    const choose=spacing=>districtSite(state,item,preferred,builds,[0,Math.PI/2],spacing,range,allowed);
+    const choose=spacing=>districtSite(state,item,preferred,builds,[0,Math.PI/2],spacing,range,allowed,planningEra);
     return choose(1.6) ?? (kind===mature || range==='next' ? choose(.64) : null);
   };
   const open=picks.map(kind=>placement(kind,'open')).filter(Boolean);
   if(open.length)return open;
-  const tight=picks.map(kind=>districtSite(state,{id,kind,sector},[...plots,...extraPlots],builds,[0,Math.PI/2,Math.PI,-Math.PI/2],.64,'open',allowed)).filter(Boolean);
+  const tight=picks.map(kind=>districtSite(state,{id,kind,sector},[...plots,...extraPlots],builds,[0,Math.PI/2,Math.PI,-Math.PI/2],.64,'open',allowed,planningEra)).filter(Boolean);
   return tight.length ? tight : picks.map(kind=>placement(kind,'next')).filter(Boolean);
 }
 
@@ -460,7 +472,7 @@ export function goldPosition(state,kind,position,{moving=false}={}) {
   return pose;
 }
 
-export function storeBuildSites(state,kind,{limit=Infinity}={}) {
+export function storeBuildSites(state,kind,{limit=Infinity,allowed,planningEra}={}) {
   if (!Object.hasOwn(goldStore,kind)) return [];
   const id = storeId(kind);
   const placed = state.buildings.find(pose=>pose.id === id);
@@ -473,8 +485,11 @@ export function storeBuildSites(state,kind,{limit=Infinity}={}) {
       return;
     }
     const target = {id,kind,...area};
-    const pose = findPlacement(target,preferred,placements,state.ownedPlots,0,1.6,state.reserveTiers)
-      ?? findPlacement(target,preferred,placements,state.ownedPlots,Math.PI/2,1.6,state.reserveTiers);
+    const pose = tryPlanned(state,target,placements,planningEra,allowed)
+      ?? findPlacement(target,preferred,placements,state.ownedPlots,0,1.6,state.reserveTiers,allowed)
+      ?? findPlacement(target,preferred,placements,state.ownedPlots,Math.PI/2,1.6,state.reserveTiers,allowed)
+      ?? (state.realm?findPlacement(target,preferred,placements,state.ownedPlots,0,.64,state.reserveTiers,allowed):null)
+      ?? (state.realm?findPlacement(target,preferred,placements,state.ownedPlots,Math.PI/2,.64,state.reserveTiers,allowed):null);
     if (pose) result.push(pose);
   }
   // Keep every existing custom-plot choice at the front of the list; allow
@@ -623,7 +638,7 @@ export function editBuildingPose(state,position) {
 }
 
 export function townBonuses(state) {
-  const { walking, crops } = placedStorePerks(state.buildings);
+  const { walking, crops } = placedStorePerks(state.realm?[]:state.buildings);
   return { walking:1 + walking / 100, crops:1 + crops / 100 };
 }
 
