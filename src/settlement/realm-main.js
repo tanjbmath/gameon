@@ -5,7 +5,7 @@ import {usesTouchPOV,showRotatePrompt} from './pov-device.js';
 import {townResidentsInReach} from './town-favor.js';
 import {loadPOVControls,storePOVControls,povControlPreferences,pickPOVTarget,povRaidCue} from './pov-focus.js';
 import {lanternPickup,lanternPhase,lanternKeeper,lanternInReach,takeLantern} from './lantern-favor.js';
-import {adjacentTownRooms,interiorNavigation,nearInteriorExit,townRoomFor} from './town-interiors.js';
+import {adjacentTownRooms,interiorNavigation,nearInteriorExit,townRoomFor,resolveTownRoomSite} from './town-interiors.js';
 import {cottageRoom,cottageNavigation,cottageDoor,nearCottageExit,nearCottageResident} from './cottage-visit.js';
 import {createParcelHUD} from './town-favor-ui.js';
 import {createHeroPOV} from './hero-pov.js';
@@ -228,7 +228,7 @@ function currentPOVTarget(){
     const door=cottageDoor(s,eye,nav),market=parcel.deliveryPoint();
     if(door)add('enter','Open door',door.focus,1.28);
     for(const candidate of adjacentTownRooms(s,eye,nav,view.hasTownDoor)){
-      add('town-interior','Open door',candidate.focus,1.28,candidate);
+      add('town-interior','Open door',candidate.focus,candidate.site.era==='medieval'?1.45:1.28,candidate);
     }
     if(market)add('market','Deliver parcel',market,1.35);
     const watch=townFrontier.watchResidents();
@@ -397,7 +397,7 @@ async function openTownInterior(candidate){
 }
 function syncTownInterior(){
   if(!townInterior||povStatus)return;
-  const original=townInterior.site, current=s.buildings.find(site=>site.id===original.id);
+  const original=townInterior.site, current=resolveTownRoomSite(s,original);
   if(townRoomFor(current,s.jobs)!==townInterior.room||
       current.x!==original.x||current.z!==original.z||current.angle!==original.angle)leaveCottage();
 }

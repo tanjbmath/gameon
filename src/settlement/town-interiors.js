@@ -1,7 +1,12 @@
 import {entrance} from './layout.js';
+import {buildings} from './definitions.js';
+import {medievalDistrictRooms,medievalPurposeGroup,districtRoomFixtures} from './medieval-room-catalog.js';
 import {eraModel} from './building-eras.js';
+import {standingCastle} from './medieval-castle.js';
 import {facingDoor} from './cottage-visit.js';
 
+const extendedMedievalRooms=Object.fromEntries(Object.entries(medievalDistrictRooms).map(([kind,[id,model,,side=0,frontDoor]])=>
+  [kind,{id,model:'medieval/'+model,door:side*(buildings[kind].width*.97),frontDoor}]));
 const furniture=(x,z,w,d)=>({x,z,w,d});
 const room=(name,width,depth,fixtures)=>Object.freeze({name,width,depth,fixtures:Object.freeze(fixtures),
   spawn:{x:0,z:depth/2-.75,yaw:Math.PI,pitch:-.075},door:{x:0,z:depth/2-.08}});
@@ -45,12 +50,52 @@ export const townInteriors=Object.freeze({
 // The same building ID can be rebuilt over several eras. Keep room art and
 // doorway position tied to the resolved exterior variant, not the town era.
 export const medievalRooms=Object.freeze({
+  ...extendedMedievalRooms,
   cabin:{id:'medCabin',model:'medieval/House_1',door:0},
-  school:{id:'medSchool',model:'medieval/House_2',door:0,frontDoor:true},
-  clinic:{id:'medClinic',model:'medieval/House_2',door:0,frontDoor:true},
+  school:{id:'medSchool',model:'medieval/House_2',door:0,frontDoor:.405},
+  clinic:{id:'medClinic',model:'medieval/House_2',door:0,frontDoor:.405},
   lodge:{id:'medLodge',model:'medieval/Inn',door:0},
 });
-export const allTownInteriors=Object.freeze({...townInteriors,
+// The four signature buildings are civic masonry, not district buildings.
+const castleDoors=Object.freeze({
+  hall:{id:'medGreatHall',side:-.62*.87,front:2.68*.91},
+  palace:{id:'medManor',side:0,front:2.01},
+  cathedral:{id:'medCathedral',side:0,front:2.088},
+  belfry:{id:'medBelfry',side:.66,front:1.84},
+});
+export function finishedCastleRoomSite(state){
+  const castle=state.realm?.castle;
+  if(!castle||!Object.hasOwn(castleDoors,castle.landmark))return null;
+  const site=standingCastle(state).find(p=>p.type==='landmark');
+  return site?{...site,castleRoom:castle.landmark}:null;
+}
+export function resolveTownRoomSite(state,original){
+  return original.castleRoom?finishedCastleRoomSite(state):state.buildings.find(site=>site.id===original.id);
+}
+
+const extendedInteriors=Object.fromEntries(Object.entries(medievalDistrictRooms).map(([kind,[id,,purpose]])=>{
+  const group=medievalPurposeGroup[purpose];
+  const width=group==='work'||group==='commerce'?8.1:7.2;
+  return [id,room(buildings[kind].name,width,group==='mill'?8.5:7.9,districtRoomFixtures(group,furniture))];
+}));
+export const allTownInteriors=Object.freeze({...townInteriors,...extendedInteriors,
+  medGreatHall:room('Fortified Great Hall',10.4,12.4,{
+    feastA:furniture(-2.75,-1.02,2.3,5.7),feastB:furniture(2.75,-1.02,2.3,5.7),
+    hearth:furniture(-2.12,-5.55,2.9,1.05),chest:furniture(3.50,-5.41,1.58,1.09),
+  }),
+  medManor:room('Crown Manor',9.5,10.5,{
+    mapTable:furniture(2.62,-1.62,2.77,2.26),sideboard:furniture(-3.14,-3.47,1.51,1.52),
+    settle:furniture(-3.34,.80,1.61,2.80),bannerStand:furniture(3.29,-4.54,1.28,.54),
+  }),
+  medCathedral:room('Roseglass Cathedral',10.7,13.5,{
+    pewA:furniture(-2.67,-.30,2.20,5.58),pewB:furniture(2.67,-.30,2.20,5.58),
+    candlesA:furniture(-2.55,-5.52,1.25,.80),candlesB:furniture(2.55,-5.52,1.25,.80),
+    lectern:furniture(1.75,-4.60,.86,1.07),
+  }),
+  medBelfry:room('Copperbell Hall',8.7,9.6,{
+    bellFrame:furniture(-2.64,-2.79,2.16,2.53),workbench:furniture(2.65,-2.05,1.56,2.90),
+    coils:furniture(2.69,1.51,1.45,1.28),steps:furniture(-2.70,1.34,1.45,1.65),
+  }),
   medCabin:room('Greenroof Stone Cottage',6.2,7.0,{
     bed:furniture(-2.07,-1.17,1.38,2.12),hearth:furniture(-1.27,-3.05,1.89,.87),
     loom:furniture(2.10,-1.44,1.22,1.07),chest:furniture(2.20,1.17,1.24,.68),
@@ -80,7 +125,13 @@ function medievalRoom(site){
   const variant=medievalRooms[site.kind];
   return eraModel(site)===variant.model?variant:null;
 }
-export const townDoorPoint=(site,offset)=>entrance(site,offset,medievalRoom(site)?.door??doorSides.get(site.kind)??0);
+export function townDoorPoint(site,offset){
+  const civic=castleDoors[site.castleRoom];
+  if(!civic)return entrance(site,offset,medievalRoom(site)?.door??doorSides.get(site.kind)??0);
+  const reach=offset===0?civic.front:site.depth/2+offset;
+  return {x:site.x+Math.sin(site.angle)*reach+Math.cos(site.angle)*civic.side,
+    z:site.z+Math.cos(site.angle)*reach-Math.sin(site.angle)*civic.side};
+}
 const pad=.28;
 const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 export function interiorNavigation(room){
@@ -98,6 +149,7 @@ export function interiorNavigation(room){
 
 export function townRoomKey(site){
   if(!site)return null;
+  if(site.castleRoom)return Object.hasOwn(castleDoors,site.castleRoom)?castleDoors[site.castleRoom].id:null;
   if(!site.era||site.era==='forest')return Object.hasOwn(townInteriors,site.kind)?site.kind:null;
   return medievalRoom(site)?.id??null;
 }
@@ -111,13 +163,22 @@ export function townRoomFor(site,jobs=[]){
 export function adjacentTownRooms(state,eye,nav,rendered=()=>true){
   if(!eye||!nav)return [];
   const result=[];
-  for(const site of state.buildings){
+  const lot=state.realm?.castle?.lot;
+  const landmark=lot&&gap(lot,eye)<9?finishedCastleRoomSite(state):null;
+  for(const site of landmark?[...state.buildings,landmark]:state.buildings){
     if(Math.abs(site.x-eye.x)>6||Math.abs(site.z-eye.z)>6)continue;
     const room=townRoomFor(site,state.jobs);
     if(!room||!rendered(site))continue;
-    const access=townDoorPoint(site,.95),focus=townDoorPoint(site,0);
-    if(gap(access,eye)<1.75&&facingDoor(eye,focus)&&nav.clear(access)&&nav.lineClear(eye,access))
-      result.push({site,room,focus,key:townRoomKey(site)});
+    const focus=townDoorPoint(site,0);
+    if(!facingDoor(eye,focus))continue;
+    // Old plots guaranteed a narrow doorstep, not clearance for standing a
+    // full pace back at the off-centre door. Stay on the same frontal axis.
+    const offsets=site.era==='medieval'?[.95,.56]:[.95];
+    if(offsets.some(offset=>{
+      const access=townDoorPoint(site,offset);
+      return gap(access,eye)<1.75&&nav.clear(access)&&nav.lineClear(eye,access);
+    }))result.push({site,room,focus,key:townRoomKey(site)});
+
   }
   return result;
 }

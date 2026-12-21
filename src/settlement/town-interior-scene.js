@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {assetObject} from '../view/models.js';
+import {dressMedievalRoom,medievalInteriorPalette,medievalRoomHeight} from './medieval-interior-art.js';
 import {allTownInteriors} from './town-interiors.js';
 
 const palettes={
@@ -19,14 +20,14 @@ const palettes={
 
 };
 export function makeTownInterior(kind,assets){
-  const {width:w,depth:d,fixtures:f}=allTownInteriors[kind],medieval=kind.startsWith('med'),h=medieval?3.85:3.25;
-  const [wall,timber,accent]=palettes[kind];
+  const {width:w,depth:d,fixtures:f}=allTownInteriors[kind],medieval=kind.startsWith('med'),h=medieval?medievalRoomHeight(kind):3.25;
+  const [wall,timber,accent]=palettes[kind]??medievalInteriorPalette(kind);
   const scene=new THREE.Scene();
   scene.background=new THREE.Color(wall);
   scene.add(new THREE.HemisphereLight('#fff5dd','#a9948a',2.1));
   const daylight=new THREE.DirectionalLight('#ffe0ac',2.4);
   daylight.position.set(-3,6,3);scene.add(daylight);
-  const paints=new Map(),batches=new Map();
+  const paints=new Map(),batches=new Map(),shared=new Set();
   let elapsed=0;
   function mesh(shape,c,x,y,z,rx=0,ry=0,rz=0){
     let material=paints.get(c);
@@ -39,7 +40,7 @@ export function makeTownInterior(kind,assets){
   const oval=(r,x,y,z,p)=>mesh(new THREE.SphereGeometry(r,9,6),p,x,y,z);
   function prop(key,size,x,y,z,ry=0){
     if(!assets[key])return;
-    const o=assetObject(assets[key],size);o.position.set(x,y,z);o.rotation.y=ry;scene.add(o);
+    const o=assetObject(assets[key],size);o.position.set(x,y,z);o.rotation.y=ry;shared.add(o);scene.add(o);
   }
   const oak='#765035',cream='#fff0c9',iron='#485154',brass='#d5ae58';
   box(w,.14,d,0,-.08,0,oak);
@@ -145,6 +146,7 @@ export function makeTownInterior(kind,assets){
       }
       prop('wood',.74,b.x,.16,b.z+.16);
     }
+    if(dressMedievalRoom(kind,{box,oval,mesh,prop,table,shelf,rug,arch,banner,fire,mattress,f,w,d,accent,cream,oak,brass,iron,rear}))return finish();
     if(kind==='medCabin'){
       fire(f.hearth);mattress(f.bed,accent);arch(1.56,2.50,rear,'#b9d5c1');
       rug(1.48,2.87,0,.12,accent);
@@ -489,6 +491,19 @@ export function makeTownInterior(kind,assets){
       scene.add(new THREE.Mesh(mergeGeometries(geometries),material));
       geometries.forEach(g=>g.dispose());
     }
-    return {scene,step};
+    return {scene,step,dispose(){
+      const geometries=new Set(),materials=new Set();
+      for(const root of scene.children){
+        if(shared.has(root))continue;
+        root.traverse(part=>{
+          if(!part.isMesh)return;
+          geometries.add(part.geometry);
+          for(const material of [part.material].flat())materials.add(material);
+        });
+      }
+      for(const geometry of geometries)geometry.dispose();
+      for(const material of materials)material.dispose();
+      scene.clear();
+    }};
   }
 }

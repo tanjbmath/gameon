@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {allTownInteriors,townInteriors,medievalRooms,interiorNavigation,nearInteriorExit,townRoomFor,adjacentTownRooms,townDoorPoint} from '../src/settlement/town-interiors.js';
+import {readFileSync} from 'node:fs';
+import {buildings} from '../src/settlement/definitions.js';
+import {eraModel} from '../src/settlement/building-eras.js';
+import {decodeRealm} from '../src/settlement/realm.js';
+import {castleLayout,surveyCastle} from '../src/settlement/medieval-castle.js';
+import {heroGround} from '../src/settlement/hero-pov.js';
+import {allTownInteriors,townInteriors,medievalRooms,interiorNavigation,nearInteriorExit,townRoomFor,adjacentTownRooms,townDoorPoint,finishedCastleRoomSite,resolveTownRoomSite} from '../src/settlement/town-interiors.js';
 
 test('each room has an open central aisle and a blocked wall and furniture',()=>{
   for(const room of Object.values(allTownInteriors)){
@@ -82,4 +88,57 @@ test('Medieval doors retain their own room and wait for the rendered model',()=>
   }
   for(const kind of ['field','gardenGate','tradeStall','nursery','well','exchange'])
     assert.equal(townRoomFor({kind,era:'medieval'}),null,kind);
+});
+
+
+test('every authored Medieval district model is either a closed room or exempt by physical model',()=>{
+  const outdoor=new Set(['stonePath','gardenGazebo','medieval/Well','medieval/MarketStand_1','medieval/MarketStand_2',
+    'medieval/WallEntranceBricks','medieval/Stable','medieval/SmallSquareTower']);
+  let covered=0;
+  for(const kind of Object.keys(buildings)){
+    const site={id:'district-site',kind,era:'medieval'},model=eraModel(site);
+    if(!model)continue;
+    assert.equal(Boolean(townRoomFor(site)),!outdoor.has(model),kind);
+    if(townRoomFor(site))covered++;
+  }
+  assert.equal(covered,30);
+});
+
+test('all four completed castle signatures are walkably enterable, but gates and scaffolding are not rooms',()=>{
+  const fixture=readFileSync(new URL('./fixtures/castle-medieval-town.json',import.meta.url),'utf8');
+  const state=decodeRealm(fixture);assert.ok(state);
+  const plan=surveyCastle(state);assert.ok(plan);
+  const count=castleLayout(plan).length;
+  const expected={hall:'Fortified Great Hall',palace:'Crown Manor',cathedral:'Roseglass Cathedral',belfry:'Copperbell Hall'};
+  for(const [landmark,name] of Object.entries(expected)){
+    state.realm.castle={...plan,landmark,cursor:count-1};
+    assert.equal(finishedCastleRoomSite(state),null);
+    assert.equal(adjacentTownRooms(state,{x:plan.lot.x,z:plan.lot.z+4,yaw:Math.PI,pitch:0},heroGround(state)).some(x=>x.site.castleRoom),false);
+    state.realm.castle.cursor=count;
+    const site=finishedCastleRoomSite(state),ground=heroGround(state);
+    const eye={...townDoorPoint(site,1.22),yaw:site.angle+Math.PI,pitch:0};
+    assert.ok(ground.clear(eye),landmark);
+    assert.ok(ground.route(ground.project({x:0,z:0}),eye),landmark);
+    assert.equal(adjacentTownRooms(state,eye,ground).find(x=>x.site.castleRoom)?.room.name,name);
+    assert.deepEqual(resolveTownRoomSite(state,site),site);
+    const reloaded=decodeRealm(JSON.stringify(state));
+    assert.equal(townRoomFor(finishedCastleRoomSite(reloaded))?.name,name);
+    state.realm.castle.cursor=0;
+    assert.equal(resolveTownRoomSite(state,site),null);
+  }
+});
+
+
+test('a populated Medieval town still exposes all thirty doors on tight existing plots',()=>{
+  const state=decodeRealm(readFileSync(new URL('./fixtures/castle-medieval-town.json',import.meta.url),'utf8'));
+  const nav=heroGround(state);
+  const enclosed=state.buildings.filter(site=>townRoomFor(site));
+  assert.equal(enclosed.length,30);
+  for(const site of enclosed){
+    const found=[1.22,.95,.56].some(offset=>{
+      const eye={...townDoorPoint(site,offset),yaw:site.angle+Math.PI,pitch:0};
+      return nav.clear(eye)&&adjacentTownRooms(state,eye,nav).some(room=>room.site.id===site.id);
+    });
+    assert.ok(found,site.kind);
+  }
 });

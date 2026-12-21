@@ -157,16 +157,28 @@ export async function createSettlementView(container, state, village, {extension
       .catch(error=>{roomAsset=null;throw error;});
   }
   const interiorAssets=new Map();
-  function prepareInterior(kind){
-    if(!interiorAssets.has(kind)){
-      interiorAssets.set(kind,import('./town-interior-scene.js')
-        .then(m=>m.makeTownInterior(kind,assets))
-        .catch(error=>{interiorAssets.delete(kind);throw error;}));
+  function trimInteriorCache(){
+    for(const [kind,entry] of interiorAssets){
+      if(interiorAssets.size<=4)break;
+      if(!entry.room||entry.room===roomView)continue;
+      entry.room.dispose();interiorAssets.delete(kind);
     }
-    return interiorAssets.get(kind);
+  }
+  function prepareInterior(kind){
+    const cached=interiorAssets.get(kind);
+    if(cached){
+      interiorAssets.delete(kind);interiorAssets.set(kind,cached);
+      return cached.promise;
+    }
+    const entry={room:null,promise:null};
+    entry.promise=import('./town-interior-scene.js').then(m=>{
+      entry.room=m.makeTownInterior(kind,assets);return entry.room;
+    }).catch(error=>{interiorAssets.delete(kind);throw error;});
+    interiorAssets.set(kind,entry);
+    return entry.promise;
   }
   function setCottage(room){
-    roomView=room;dirty=true;shadowDirty=true;
+    roomView=room;trimInteriorCache();dirty=true;shadowDirty=true;
   }
   function resize() {
     const nextWidth = container.clientWidth, nextHeight = container.clientHeight;
@@ -1350,7 +1362,7 @@ export async function createSettlementView(container, state, village, {extension
     // The school and clinic use the same House_2 shell, whose street side
     // has a blank bay. Give each a legible entrance on its existing path.
     const fittedDoor = pose.era===medievalEra&&Object.hasOwn(medievalRooms,pose.kind)
-      &&medievalRooms[pose.kind].frontDoor;
+      ? medievalRooms[pose.kind].frontDoor : null;
     const towerDoor = pose.kind === 'studyTower' && (!industrial || industryWaiting.length);
     const entranceAsset = eraAsset && (towerDoor||fittedDoor) ? 'medieval/Door' : null;
     if (entranceAsset) wantExtra(entranceAsset);
@@ -1361,7 +1373,7 @@ export async function createSettlementView(container, state, village, {extension
       structure = extraObject(eraAsset,Math.min(size,fittedSize),mesh);
       if (!industrial || industryWaiting.length) windows = styleMedievalModel(structure,medievalDye(pose));
       if (entranceAsset && extras.has(entranceAsset)) {
-        const front = eraStructure.size.z * structure.scale.x * (fittedDoor?.405:.44);
+        const front = eraStructure.size.z * structure.scale.x * (fittedDoor ?? .44);
         const door=extraObject(entranceAsset,fittedDoor?1.29:1.22,mesh,0,front,.04);
         if(fittedDoor){
           styleMedievalModel(door,medievalDye(pose));
