@@ -39,7 +39,7 @@ export function createHomeSurfaceProbe(){
     const point={x:snap(hit.point.x),z:snap(hit.point.z),y:Math.round(hit.point.y*1000)/1000};
     const support=supportId(hit,side,omit);
     const blocked={point,ok:false};
-    if(!support||!flatHit(hit)||point.y>height+1.51||size.floorOnly)return blocked;
+    if(!support||!flatHit(hit)||point.y>height+1.62||size.floorOnly)return blocked;
     const u=size.w*.5+step,v=size.d*.5+step;
     // All corners and edge midpoints must land on the same level and
     // support. This prevents using a tabletop edge, gap or sloped mesh.
