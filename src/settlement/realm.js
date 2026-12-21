@@ -1,3 +1,4 @@
+import {cancelLandmark,planLandmark,validLandmarkOrder} from './realm-store.js';
 import {castlePlacement,clearCastleFor,validCastle,validCastleClearance,stepCastle,castleLayout,castleMilestone} from './medieval-castle.js';
 import {specialty,practiceLimit,townNeeds,townProduction,onMoraleBreak} from './realm-economy.js';
 import {chapterTimeMet,newClock,restoreClock,checkpoint,idleRate} from './realm-idle.js';
@@ -130,6 +131,7 @@ export function decodeRealm(raw) {
     if(!r.gate&&!r.trip)r.nextGate=Math.max(r.nextGate,s.time+pace.gateQuiet);
     if(!r.raid)r.nextRaid=Math.max(r.nextRaid,s.time+pace.raidQuiet);
   }
+  if(!validLandmarkOrder(s))throw Error('Invalid landmark order');
   restoreClock(s);
   r.buildQuietUntil??=0;
   if(!validCastle(r.castle)||s.jobs.some(j=>j.castleClearance!==undefined&&
@@ -416,15 +418,15 @@ export function planSite(s,id,rng=Math.random,people=[]) {
     const era=reward===discovery?'modern':'space';
     if(!chapterTimeMet(s,era)||(!reward.guaranteed&&rng()>=.18))continue;
     const item={id:'building-'+s.nextId,kind:reward.kind,sector:id,era};
-    const pose=discoverySite(s,item,allowed)??(allowFallback?discoverySite(s,item,historic):null);
+    const pose=discoverySite(s,item,allowed,eraNow)??(allowFallback?discoverySite(s,item,historic,eraNow):null);
     if(pose)return {pose,upgrade:false};
     // Even a wall-clearing site takes priority over retiring a wonder.
     if(s.realm.castle&&eraNow==='medieval')continue;
     const replacement=preserveOrReplace(s,item,inUse,historic,id=>storageBlockReason(s,id));
     if(replacement)return replacement;
   }
-  let options=developmentOptions(s,id,allowed);
-  if(!options.length&&allowFallback)options=developmentOptions(s,id,historic);
+  let options=developmentOptions(s,id,allowed,eraNow);
+  if(!options.length&&allowFallback)options=developmentOptions(s,id,historic,eraNow);
   if(options.length) return {pose:pick(options,rng),upgrade:false};
   // A full district can improve its finishes once. Don't demolish the
   // same houses indefinitely while the next chapter is still locked.
@@ -549,6 +551,28 @@ export function townLife(s,rng=Math.random) {
   function crewSlots(){
     return Math.min(2,village.people.filter(p=>p.role==='builder'&&!p.away).length);
   }
+  function commission(){
+    if(!r.landmarkOrder||s.jobs.length>=crewSlots())return false;
+    const {kind}=r.landmarkOrder;
+    const site=planLandmark(s,kind,village.people);
+    if(!site){
+      if(!s.jobs.length){
+        cancelLandmark(s);
+        record(s,'Landmark refunded','No safe site was available for '+buildingName({kind})+'. Gold returned.',[0,0]);
+      }
+      return false;
+    }
+    const {pose,demolish}=site;
+    if(demolish)s.buildings.splice(s.buildings.indexOf(demolish),1);
+    delete r.landmarkOrder;
+    clearTownTreesAt(s,pose);
+    s.jobs.push({id:'project-'+s.nextId++,pose,commission:true,upgrade:false,elapsed:0,duration:155,
+      cozyRate:true,...(demolish?{previous:demolish}:{})});
+    noSite.clear();
+    r.buildQuietUntil=s.time+pace.buildQuiet;
+    record(s,'Landmark works',buildingName(pose)+(demolish?' replaces '+buildingName(demolish)+'.':' is under construction.'),[pose.x,pose.z]);
+    return true;
+  }
   function build(civilianRoom) {
     const ready=keys.filter(id=>r.budgets[id].weight>0 && canPay(r.budgets[id].stock,projectCost(s,id)) &&
       (id==='watch'?!r.training:civilianRoom&&!s.jobs.some(j=>j.pose.sector===id)));
@@ -608,7 +632,7 @@ export function townLife(s,rng=Math.random) {
     record(s,districts[id].name,message+'.',[pose.x,pose.z]);
   }
 
-  let lastMoraleShift=-1,civic;
+  let lastMoraleShift=-1,civic,nextCommission=0;
   function step(dt,activeSeconds=dt) {
     const foreground=Math.max(0,Math.min(1,dt,activeSeconds));
     r.clock.active+=foreground;
@@ -658,6 +682,10 @@ export function townLife(s,rng=Math.random) {
     if(s.time>=r.nextIncome) {
       r.nextIncome=s.time+pace.workPayout;
       income(s);
+    }
+    if(s.time>=Math.max(nextCommission,r.buildQuietUntil)&&r.landmarkOrder){
+      nextCommission=s.time+2;
+      commission();
     }
     if(s.time>=r.nextBuild) {
       const review=Math.min(210,Math.max(0,(r.clock.active-900)/20));

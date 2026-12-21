@@ -1,3 +1,6 @@
+import {groupedLandmarks} from './landmark-catalog.js';
+import {goldStore} from './definitions.js';
+import {cancelLandmark,orderLandmark,storeJob,storePlacement} from './realm-store.js';
 import {townGoal,projectStatus,eraHint} from './realm-progress.js';
 import {districtEras} from './progression.js';
 import {checkpoint,chapterHint} from './realm-idle.js';
@@ -65,7 +68,7 @@ document.body.insertAdjacentHTML('beforeend',`
 <header>
   <button id="brand" class="plate" data-act="home" title="Return to town centre"><img src="./icons/epochs-emblem-v1.svg" alt=""><span>Alderbrook<small id="season"></small></span></button>
   <div id="stock" class="plate"></div>
-  <div class="plate clock"><button data-act="pause" aria-label="Pause"></button><button data-act="speed">1×</button></div>
+  <div class="top-actions"><button id="gold-store" data-act="store" class="plate" aria-label="Gold Store" title="Gold Store">${icon('shop')}</button><div class="plate clock"><button data-act="pause" aria-label="Pause"></button><button data-act="speed">1×</button></div></div>
 </header>
 <div id="warning" role="alert"></div>
 <aside><button data-act="in" aria-label="Zoom in">+</button><button data-act="home" aria-label="Town centre">${icon('home')}</button><button data-act="out" aria-label="Zoom out">−</button></aside>
@@ -84,6 +87,8 @@ const dialog=$('dialog'),sheet=$('#sheet');
 let dungeonArt;
 const view=await createSettlementView(world,s,game.village,{showPlayerAvatar:false,extension:frontier(s,data=>{dungeonArt=data;})});
 let sheetMarkup='',footMarkup='',report=null;
+const shelves=groupedLandmarks();
+let storeShelf=shelves[0].id,storeReview='',storeNotice='';
 let panel='',party=[],following='',speed=1,paused=false,news,gateIndex;
 let expeditionView, openingExpedition=false,finishingExpedition=false,townElements=[];
 function leaveExpedition(){
@@ -249,18 +254,70 @@ function journal() {
     (Object.keys(r.relics).length?`<article><h2>Westwatch treasures</h2>${entries(r.relics,(k,n)=>esc(k)+' × '+n+' ')}</article>`:'')+
     r.log.map((item,i)=>`<button class="entry" data-act="event" data-id="${i}"><strong>${esc(item.title)} ›</strong><small>${esc(item.text)}</small></button>`).join('');
 }
+const coin=n=>Math.floor(n).toLocaleString('en');
+const landmarkName=kind=>buildingName({kind});
+function storePanel(){
+  const shelf=shelves.find(cat=>cat.id===storeShelf);
+  const order=r.landmarkOrder;
+  const available=kind=>!order&&!storeJob(s,kind)&&!storePlacement(s,kind)&&s.gold>=goldStore[kind].price;
+  const wallet=`<div class="store-wallet">${icon('gold')} <strong>${coin(s.gold)} gold</strong><small>Town treasury</small></div>`;
+  const notice=`<p class="store-notice" role="status">${esc(storeNotice)}</p>`;
+  if(storeReview){
+    const kind=storeReview;
+    return wallet+notice+`<article class="store-review"><h2>${esc(landmarkName(kind))}</h2><p>Costs ${coin(goldStore[kind].price)} gold. Townsfolk will choose a safe spot and build it. If space is tight, they may clear an old decoration, never an important building.</p><div class="store-actions"><button data-act="store-back">Back</button><button data-act="store-buy" data-id="${kind}" class="primary" ${available(kind)?'':'disabled'}>Commission</button></div></article>`;
+  }
+  const progress=order?`<article class="store-order"><strong>${esc(landmarkName(order.kind))}</strong><small>Waiting for a crew</small><button data-act="store-cancel">Cancel and refund</button></article>`:'';
+  return wallet+`<div class="store-actions" aria-label="Store departments"><button data-act="store-shelf" data-id="artwork" aria-pressed="${!!shelf}">Landmarks</button><button data-act="store-shelf" data-id="equipment" aria-pressed="${!shelf}">Equipment</button></div>`+notice+
+    (shelf? progress+`<div class="store-filters" aria-label="Landmark categories">${shelves.map(cat=>`<button data-act="store-shelf" data-id="${cat.id}" aria-pressed="${cat===shelf}">${esc(cat.label)}</button>`).join('')}</div>`+
+      shelf.items.map(([kind,item])=>{
+        const built=storePlacement(s,kind),job=storeJob(s,kind);
+        const state=built?'Visit':job?'View build':order?.kind===kind?'Queued':s.gold<item.price?'Need gold':'Buy';
+        return `<article class="store-card"><div class="store-art" data-art="${kind}">${icon(shelf.icon)}</div><div><h2>${esc(landmarkName(kind))}</h2><small>${coin(item.price)} gold</small></div><button class="primary" data-act="${built||job?'store-visit':'store-review'}" data-id="${kind}" aria-label="${state} ${esc(landmarkName(kind))}" ${built||job||available(kind)?'':'disabled'}>${state}</button></article>`;
+      }).join(''):'<p>Hero equipment will be available here in a future update.</p>');
+}
+
+const storeArt=new Map();
+let portraits;
+function loadStoreArt(){
+  for(const card of sheet.querySelectorAll('[data-art]')){
+    const kind=card.dataset.art;
+    if(!storeArt.has(kind))continue;
+    const url=storeArt.get(kind);
+    if(!url)continue;
+    const img=new Image();img.src=url;img.alt='';card.replaceChildren(img);
+  }
+  portraits?.disconnect();
+  portraits=new IntersectionObserver(entries=>{
+    for(const {target,isIntersecting} of entries){
+      if(!isIntersecting)continue;
+      portraits?.unobserve(target);
+      const kind=target.dataset.art;
+      if(storeArt.has(kind))continue;
+      storeArt.set(kind,null);
+      import('./storage-portraits.js').then(m=>m.storagePortrait({kind})).then(url=>{
+        storeArt.set(kind,url);
+        if(!url||panel!=='store'||!dialog.open)return;
+        const fresh=sheet.querySelector('[data-art="'+kind+'"]');
+        if(fresh){const img=new Image();img.src=url;img.alt='';fresh.replaceChildren(img);}
+      }).catch(()=>{});
+    }
+  },{root:sheet});
+  for(const card of sheet.querySelectorAll('[data-art]'))if(!storeArt.has(card.dataset.art))portraits.observe(card);
+}
+
 function renderPanel() {
   if(!dialog.open)return;
   const top=sheet.scrollTop;
   if(panel==='districts'&&sheet.querySelector('.budget'))return refreshBudgets();
   const html=panel==='districts'?districtRows():panel==='heroes'?cards(true):panel==='research'?cards(false):
-    panel==='journal'?journal():people(panel==='party');
+    panel==='journal'?journal():panel==='store'?storePanel():people(panel==='party');
   if(sheetMarkup!==html) {
     sheetMarkup=html;
     const focused=document.activeElement?.dataset;
     sheet.innerHTML=html;
     if(focused?.id) Array.from(sheet.querySelectorAll('button')).find(el=>el.dataset.id===focused.id&&el.dataset.act===focused.act)?.focus({preventScroll:true});
     sheet.scrollTop=top;
+    if(panel==='store')loadStoreArt();
   }
   if(panel==='districts')refreshBudgets();
   if(panel==='party') {
@@ -277,7 +334,8 @@ function open(name) {
   gateIndex=r.gate?.index;
   if(name==='party'&&!r.gate)return;
   party=[];
-  $('#caption').textContent=tabs[name]?.[0]??gates[gateIndex].name;
+  $('#caption').textContent=name==='store'?'Gold Store':tabs[name]?.[0]??gates[gateIndex].name;
+  if(name==='store'){storeReview='';storeNotice='';}
   sheetMarkup=footMarkup='';
   sheet.replaceChildren();
   $('#foot').replaceChildren();
@@ -295,9 +353,25 @@ document.body.addEventListener('click',e=>{
   const btn=e.target.closest('button[data-act]');
   if(!btn)return;
   const {act,id}=btn.dataset;
-  if(tabs[act]||act==='party')return open(act);
+  if(tabs[act]||act==='party'||act==='store')return open(act);
+  if(act.startsWith('store-'))queueMicrotask(renderPanel);
   switch(act) {
     case 'close':dialog.close();break;
+    case 'store-shelf':storeShelf=id;storeReview='';storeNotice='';sheet.scrollTop=0;break;
+    case 'store-review':storeReview=id;storeNotice='';sheet.scrollTop=0;break;
+    case 'store-back':storeReview='';storeNotice='';break;
+    case 'store-buy':{
+      const result=orderLandmark(s,id,game.village.people);
+      if(result==='ordered'){storeReview='';storeNotice='Ordered. A crew will start as soon as it can.';save();}
+      else storeNotice=result==='no-site'?'No safe site is available. No gold was spent.':'This item isn’t available to order right now.';
+      break;
+    }
+    case 'store-cancel':if(cancelLandmark(s)){storeNotice='Order cancelled. Gold returned.';save();}break;
+    case 'store-visit':{
+      const pose=storePlacement(s,id)??storeJob(s,id)?.pose;
+      if(pose){dialog.close();centre(pose.x,pose.z,15);}
+      break;
+    }
     case 'watch':watch(id);break;
     case 'visit':dialog.close();centre(...districts[id].badge,id==='watch'?16:22);break;
     case 'event':dialog.close();centre(...r.log[id].location);break;
