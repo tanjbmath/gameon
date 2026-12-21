@@ -1,6 +1,9 @@
 # GameOn · An autonomous Alderbrook
 
-**Playable now.** The main browser game gives the player four decisions. Set district priorities, hire heroes, choose research and send people into dungeons. The town handles work, construction, careers and defense. A player who just watches still sees new buildings and events.
+> **Current scope (2026-12-21 MYT):** The campaign pauses dungeon expeditions and dungeon equipment. Keep existing run checkpoints, earned gear, and art/code intact. Prioritize the living town, heroes and Westwatch defense, and first-person town exploration. Expedition sections below document the retained feature, not active gameplay.
+
+
+**Playable now.** The main browser game lets players set district priorities, hire heroes, choose research and explore the town. The town handles work, construction, careers and defense. A player who just watches still sees new buildings and events.
 
 The [original roadmap](PLAYSTORE_ROADMAP.md) is preserved. The numbers below are playtest settings. Existing educational saves remain in classic mode. Paid cosmetics and Android packaging still need implementation. GameOn playtest branches may contain features not merged into the development branch.
 

@@ -1,6 +1,6 @@
 import {nickname,readVisitName,saveVisitName} from './realm-coop-name.js';
 import {availableCottage,cottageNavigation} from './cottage-visit.js';
-import {heroGround} from './hero-pov.js';
+import {heroGround,heroLayoutKey} from './hero-pov.js';
 import {createRealmCoop} from './realm-coop-network.js';
 import {acceptedGuestPose,guestDoorTransition,guestHero,playerPose,readWalkPose,sharedTownFrame,spawnWalkGuest} from './realm-coop-protocol.js';
 
@@ -14,8 +14,7 @@ export function mountRealmCoopHost({button,dialog,statusNote,marker,view,state,v
   function navigate(now){
     if(nav&&now-lastNavCheck<300)return nav;
     lastNavCheck=now;
-    const signature=JSON.stringify([state.ownedPlots,state.buildings.map(p=>[p.id,p.kind,p.x,p.z,p.angle]),
-      state.jobs.filter(j=>!j.upgrade).map(j=>j.pose),state.realm.castle?.cursor,state.realm.castle?.openings]);
+    const signature=heroLayoutKey(state);
     if(!nav||layout!==signature){layout=signature;nav=heroGround(state);}
     return nav;
   }

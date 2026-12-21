@@ -1,5 +1,5 @@
 import {gearItems,equipGear,starterWeapons} from './hero-gear.js';
-import {heroes,status} from './realm.js';
+import {heroes,status,expeditionsEnabled} from './realm.js';
 
 export function heroGearMarkup(id,p,locked=false) {
   if(!Object.hasOwn(heroes,id))return '';
@@ -21,5 +21,5 @@ export function heroGearMarkup(id,p,locked=false) {
 }
 export function handleGearAction(s,button) {
   const {id,item}=button.dataset;
-  return Object.hasOwn(heroes,id)&&!!s.realm.people[id]&&!status(s,id)&&equipGear(s.realm.people[id],item);
+  return expeditionsEnabled(s)&&Object.hasOwn(heroes,id)&&!!s.realm.people[id]&&!status(s,id)&&equipGear(s.realm.people[id],item);
 }

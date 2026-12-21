@@ -270,7 +270,7 @@ const session=createRealmCoop({
       pose=nextInside?controller.enterSpace({...approved,pitch:cottageRoom.spawn.pitch},cottageNavigation):controller.leaveSpace();
       if(!pose)return session.stop('This room couldn’t open.');
       inside=nextInside;
-      view.setCottage(inside?roomScene:null);
+      view.setCottage(inside?roomScene:null,inside);
       view.setHeroPOV(pose);
       el('guest-location').textContent=(ownName||'Guest')+(inside?' · Rowan Cottage':' · First person');
       const note=el('coop-visit-note');

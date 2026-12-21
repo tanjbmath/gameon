@@ -6,6 +6,10 @@ Develop the standalone game here. Read [the owner notes](PLAYSTORE_ROADMAP.md) a
 
 Forest Expedition is retired: do not link to it from player-facing screens, build its playable entry, or resume its development without explicit approval. Keep the former URL as a redirect to Alderbrook, preserve legacy browser saves in their separate namespace, and retain shared assets and MiniSTEP content. The Forest Epoch within Alderbrook remains active.
 
+## Current campaign scope: expeditions paused
+
+Dungeon expeditions and their equipment are switched off for the main campaign. Keep expedition code, assets, tests, earned gear and trophies, and saved run checkpoints in the repository/save. Do not add dungeon work or advertise dungeon loot or equipment in the active game without renewed approval. Heroes, their standard defense kit, Westwatch raids, first-person town play, and landmark commissions remain active. Older adventure sections below describe retained work, not current release scope.
+
 ## 1. Game Identity and Core Loop
 
 - Alderbrook is a solo-first 3D idle civilisation builder for Google Play. Keep it family-friendly and confirm the intended age groups before release.

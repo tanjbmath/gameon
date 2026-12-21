@@ -51,6 +51,7 @@ import { occupied } from './simulation.js';
 import { createMedievalWardrobe } from './medieval-citizens.js';
 import { createTownIncidentScene } from './town-incident-scene.js';
 import { medievalDye, styleMedievalModel } from './medieval-appearance.js';
+import {medievalRooms} from './town-interiors.js';
 import { eraModel, industrialEra, industrialOpenSite, medievalEra, modernEra, modernSite, spaceSite, spaceLandmark } from './building-eras.js';
 import { industrialAssets, installIndustrialSite } from './industrial-view.js';
 import { coveredSites, installIndustrialDistrict } from './industrial-district-view.js';
@@ -156,9 +157,31 @@ export async function createSettlementView(container, state, village, {extension
     return roomAsset??=import('./cottage-scene.js').then(m=>m.makeCottageScene(assets))
       .catch(error=>{roomAsset=null;throw error;});
   }
-  function setCottage(room){
-    roomView=room;dirty=true;shadowDirty=true;coopPoint=null;
-    if(room){
+  const interiorAssets=new Map();
+  function trimInteriorCache(){
+    for(const [kind,entry] of interiorAssets){
+      if(interiorAssets.size<=4)break;
+      if(!entry.room||entry.room===roomView)continue;
+      entry.room.dispose();interiorAssets.delete(kind);
+    }
+  }
+  function prepareInterior(kind){
+    const cached=interiorAssets.get(kind);
+    if(cached){
+      interiorAssets.delete(kind);interiorAssets.set(kind,cached);
+      return cached.promise;
+    }
+    const entry={room:null,promise:null};
+    entry.promise=import('./town-interior-scene.js').then(m=>{
+      entry.room=m.makeTownInterior(kind,assets);return entry.room;
+    }).catch(error=>{interiorAssets.delete(kind);throw error;});
+    interiorAssets.set(kind,entry);
+    return entry.promise;
+  }
+  function setCottage(room,shared=false){
+    roomView=room;sharedCottage=!!room&&shared;
+    trimInteriorCache();dirty=true;shadowDirty=true;coopPoint=null;
+    if(sharedCottage){
       roomCoop??=createCoopAvatar(room.scene,assets,()=>0,reduceMotion);
       roomCoop.set(remoteCoop?.space==='cottage'?remoteCoop:null);
     }else roomCoop?.set(null);
@@ -1342,7 +1365,12 @@ export async function createSettlementView(container, state, village, {extension
     const pendingAsset = eraAsset ?? (lamp && !industrial ? 'lanternPost' : smith ? 'anvil' : null);
     if(pendingAsset)wantExtra(pendingAsset);
     const eraStructure = eraAsset && eraAsset !== 'stonePath' && extras.get(eraAsset);
-    const entranceAsset = eraAsset && pose.kind === 'studyTower' && (!industrial || industryWaiting.length) ? 'medieval/Door' : null;
+    // The school and clinic use the same House_2 shell, whose street side
+    // has a blank bay. Give each a legible entrance on its existing path.
+    const fittedDoor = pose.era===medievalEra&&Object.hasOwn(medievalRooms,pose.kind)
+      ? medievalRooms[pose.kind].frontDoor : null;
+    const towerDoor = pose.kind === 'studyTower' && (!industrial || industryWaiting.length);
+    const entranceAsset = eraAsset && (towerDoor||fittedDoor) ? 'medieval/Door' : null;
     if (entranceAsset) wantExtra(entranceAsset);
     let structure = null, windows = [];
     if (eraStructure) {
@@ -1351,8 +1379,18 @@ export async function createSettlementView(container, state, village, {extension
       structure = extraObject(eraAsset,Math.min(size,fittedSize),mesh);
       if (!industrial || industryWaiting.length) windows = styleMedievalModel(structure,medievalDye(pose));
       if (entranceAsset && extras.has(entranceAsset)) {
-        const front = eraStructure.size.z * structure.scale.x * .44;
-        extraObject(entranceAsset,1.22,mesh,0,front,.04);
+        const front = eraStructure.size.z * structure.scale.x * (fittedDoor ?? .44);
+        const door=extraObject(entranceAsset,fittedDoor?1.29:1.22,mesh,0,front,.04);
+        if(fittedDoor){
+          styleMedievalModel(door,medievalDye(pose));
+          door.traverse(part=>{
+            if(!part.isMesh)return;
+            for(const material of [part.material].flat()){
+              material.color.set(material.name==='DarkWood'?'#6d4934':'#a2784d');
+              material.metalness=0;
+            }
+          });
+        }
       }
     } else if (!replacesStructure && !crops && !orchard && !pasture && !lamp && !smith) {
       structure = object(model,size,mesh);
@@ -1499,7 +1537,11 @@ export async function createSettlementView(container, state, village, {extension
     const fan = style === 'mill' ? structure?.getObjectByName(eraStructure ? 'Mill_Blades'
       : `building_windmill_top_fan_${model === 'cloverMill' ? 'green' : 'yellow'}`) : null;
     const waiting = [pendingAsset,eraAsset && 'stonePath',entranceAsset,...industryWaiting].filter(asset=>asset && !extras.has(asset));
-    return { mesh, structure, crops, level: pose.level, era:pose.era, farmDressing, wheel, fan, light, ore, windows, waiting, animate };
+    return { mesh, structure, crops, level: pose.level, era:pose.era, farmDressing, wheel, fan, light, ore, windows, waiting, animate, renderedEraAsset:eraStructure&&(!fittedDoor||extras.has(entranceAsset))?eraAsset:null };
+  }
+  function hasTownDoor(pose){
+    return pose.era!=='medieval'||(Object.hasOwn(medievalRooms,pose.kind)
+      &&houses.get(pose.id)?.renderedEraAsset===medievalRooms[pose.kind].model);
   }
   function syncBuildings() {
     const placedIds=new Set(state.buildings.map(pose=>pose.id));
@@ -1761,12 +1803,12 @@ export async function createSettlementView(container, state, village, {extension
 
   const people = village.people.map(person => makeActor(scene, person, assets));
   const coopAvatar=createCoopAvatar(scene,assets,walkingHeight,reduceMotion);
-  let coopPoint=null,roomCoop=null,remoteCoop=null;
+  let coopPoint=null,roomCoop=null,remoteCoop=null,sharedCottage=false;
   function setCoopAvatar(pose){
     if(!pose||pose.space!==remoteCoop?.space)coopPoint=null;
     remoteCoop=pose;
     coopAvatar.set(!pose?.space?pose:null);
-    roomCoop?.set(roomView&&pose?.space==='cottage'?pose:null);
+    roomCoop?.set(sharedCottage&&pose?.space==='cottage'?pose:null);
     dirty=true;
   }
   const playerWalk=showPlayerAvatar?createPlayerWalker(state):null;
@@ -2328,7 +2370,7 @@ export async function createSettlementView(container, state, village, {extension
     dirty = false;
     if(eye&&roomView&&!eye.spectating){
       roomView.step(eye,animationDt,reduceMotion.matches);
-      const point=roomCoop?.draw();
+      const point=sharedCottage?roomCoop?.draw():null;
       coopPoint=point?{...point,space:'cottage'}:null;
       renderer.render(roomView.scene,heroCamera);
       heroHands?.draw(renderer,heroCamera,heroWalk,reduceMotion.matches);
@@ -2583,7 +2625,9 @@ export async function createSettlementView(container, state, village, {extension
       step={distance,dt:seconds};
     }
     const drawTown=()=>renderer.render(scene,renderCamera());
-    if(raid)extension.fromBattleEyes(eye.id,drawTown);
+    // The controllable hero also has an idle Westwatch rig. Hide the same
+    // local body for every eye-camera draw, not just when a raid is tracked.
+    if(eye&&extension?.fromBattleEyes)extension.fromBattleEyes(eye.id,drawTown);
     else drawTown();
     blossomAudit.calls=renderer.info.render.calls;
     blossomAudit.triangles=renderer.info.render.triangles;
@@ -2829,7 +2873,7 @@ export async function createSettlementView(container, state, village, {extension
       .sort((a,b)=>b.radius-a.radius);
   }
   return { flowerPreview:flowersView.preview, blossomCrowns, loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, projectPOV, setCoopAvatar, coopPoint:()=>coopPoint, blossomAudit:()=>({...blossomAudit}), citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
-    resetCamera, lookToOwlcrest, setHeroPOV, prepareCottage, setCottage, setSelection, setBuildableAreas, setPreview, touchesPreview, buildingAt, previewAnchor, reveal,
+    resetCamera, lookToOwlcrest, setHeroPOV, prepareCottage, prepareInterior, hasTownDoor, setCottage, setSelection, setBuildableAreas, setPreview, touchesPreview, buildingAt, previewAnchor, reveal,
     playerAvatar:()=>playerWalk?.person, setVisitorAvatar, santaVisitor:()=>santaWalk?.person, santaGiftVisual,
     lostDuckling:()=>duckActor?duck:null, travellingFiddler:()=>fiddleActor?fiddler:null, fiddlerInFocus:()=>followed===fiddler,
     cancelEventCamera:(restore=true)=>{if(followed===duck||followed===fiddler)stopFollowing(restore);} };
