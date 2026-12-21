@@ -5,7 +5,7 @@ import {createOpeningView} from './opening-view.js';
 import {createVisitorView} from './visitor-view.js';
 import * as THREE from 'three';
 import {assetObject,prepareAsset} from '../view/models.js';
-import {gates} from './realm.js';
+import {gates,expeditionsEnabled} from './realm.js';
 import {createBattleView} from './battle-view.js';
 
 const files=import.meta.glob([
@@ -60,12 +60,13 @@ export function frontier(s,onReady) {
       scene.add(structure.root);
       return structure;
     });
-    const trophies=['sky-prism','glowcap-lantern','star-vault'].map((name,i)=>place(name,1.4,-40.6+i*1.6,-1.8));
-    const portal=place('moon-gate',5,0,0);
-    const glowcaps=place('glowcaps',1.6,0,0);
-    const aura=new THREE.Mesh(new THREE.RingGeometry(2.15,2.32,32).rotateX(-Math.PI/2),
-      new THREE.MeshBasicMaterial({color:'#70ffdf',transparent:true,depthWrite:false}));
-    scene.add(aura);
+    const activeExpeditions=expeditionsEnabled(s);
+    const trophies=activeExpeditions?['sky-prism','glowcap-lantern','star-vault'].map((name,i)=>place(name,1.4,-40.6+i*1.6,-1.8)):[];
+    const portal=activeExpeditions?place('moon-gate',5,0,0):null;
+    const glowcaps=activeExpeditions?place('glowcaps',1.6,0,0):null;
+    const aura=activeExpeditions?new THREE.Mesh(new THREE.RingGeometry(2.15,2.32,32).rotateX(-Math.PI/2),
+      new THREE.MeshBasicMaterial({color:'#70ffdf',transparent:true,depthWrite:false})):null;
+    if(aura)scene.add(aura);
     const reduced=matchMedia('(prefers-reduced-motion: reduce)');
     lanterns=createLanternFavorView(scene,walkingHeight,assets.lanternPost);
     battle=createBattleView(scene,assets,walkingHeight,traveller,reduced);
@@ -82,8 +83,8 @@ export function frontier(s,onReady) {
         if(active)works[i].frame.visible=active.left/active.duration<.65;
       });
       trophies.forEach((obj,i)=>{obj.visible=!!r.relics[gates[i].relic];});
-      const gate=gates[(r.gate??r.trip)?.index];
-      portal.visible=glowcaps.visible=aura.visible=!!gate;
+      const gate=portal&&gates[(r.gate??r.trip)?.index];
+      if(portal)portal.visible=glowcaps.visible=aura.visible=!!gate;
       if(gate) {
         const {x,z}=gate;
         portal.position.set(x,walkingHeight(x,z),z);
