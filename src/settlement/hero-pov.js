@@ -1,3 +1,4 @@
+import {touchLookDelta} from './pov-focus.js';
 import {bindFloatingJoystick} from '../view/joystick.js';
 import {makeNavigation} from './layout.js';
 import {castleObstacles} from './medieval-castle.js';
@@ -43,7 +44,7 @@ export function heroGround(s){
   return makeNavigation(places,s.ownedPlots,.36,castleObstacles(s));
 }
 
-export function createHeroPOV({surface,joystick,state,canControl,changed,leave,interact,lookMode=()=>{}}){
+export function createHeroPOV({surface,joystick,state,canControl,changed,leave,interact,sensitivity=()=>1,lookMode=()=>{}}){
   const saved=new Map(),keys=new Set();
   let eye=null,nav=null,layout='',remaining=0,look=null,street=null,manual=null;
   const allowed=()=>Boolean(eye&&canControl());
@@ -52,6 +53,7 @@ export function createHeroPOV({surface,joystick,state,canControl,changed,leave,i
   const lockSupported=()=>typeof surface.requestPointerLock==='function'&&!lockDenied;
   const stick=bindFloatingJoystick({world:surface,joystick,canStart:()=>allowed()&&touchMode&&!manual,
     acceptPointer:event=>event.pointerType!=='mouse'});
+  const turn=(dx,dy)=>turnHero(eye,dx*sensitivity(),dy*sensitivity());
   const walkingKeys=['KeyW','KeyA','KeyS','KeyD'];
   const turningKeys=['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'];
   function releaseLook(event){
@@ -92,7 +94,7 @@ export function createHeroPOV({surface,joystick,state,canControl,changed,leave,i
   document.addEventListener('mousemove',event=>{
     if(!locked()||touchMode||!allowed())return;
     const dx=clamp(event.movementX,-160,160),dy=clamp(event.movementY,-160,160);
-    if(turnHero(eye,dx,dy))changed();
+    if(turn(dx,dy))changed();
   });
   surface.addEventListener('pointerdown',event=>{
     if(!allowed()||look||event.button!==0)return;
@@ -106,7 +108,9 @@ export function createHeroPOV({surface,joystick,state,canControl,changed,leave,i
   });
   surface.addEventListener('pointermove',event=>{
     if(look?.pointer!==event.pointerId||!allowed())return;
-    if(turnHero(eye,event.clientX-look.x,event.clientY-look.y))changed();
+    const raw=[event.clientX-look.x,event.clientY-look.y];
+    const delta=touchMode?touchLookDelta(...raw,surface.clientWidth,surface.clientHeight):raw;
+    if(turn(...delta))changed();
     look.x=event.clientX;look.y=event.clientY;
   });
   for(const type of ['pointerup','pointercancel','lostpointercapture'])surface.addEventListener(type,releaseLook);

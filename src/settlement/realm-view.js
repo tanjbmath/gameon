@@ -1,3 +1,4 @@
+import {createLanternFavorView} from './lantern-view.js';
 import {createCastleView} from './medieval-castle-view.js';
 import {rebuildStructure} from './construction-view.js';
 import {createOpeningView} from './opening-view.js';
@@ -10,6 +11,7 @@ import {createBattleView} from './battle-view.js';
 const files=import.meta.glob([
   '../assets/forest/{warden,sentry,cache}.glb',
   '../assets/westwatch/*.glb',
+  '../assets/upgrades/lanternPost.gltf',
   '../assets/visitors/*.glb',
   '../assets/medieval/{Stable,SmallSquareTower,PointyTower}.glb',
   '../assets/lantern-hollow/*.glb',
@@ -17,7 +19,7 @@ const files=import.meta.glob([
 ],{eager:true,query:'?url',import:'default'});
 export function frontier(s,onReady) {
   const r=s.realm;
-  let battle;
+  let battle,lanterns,lighting=null;
   // Reuse each resident's own rig and clothing for both sides of the journey.
   function traveller(id) {
     const trip=r.trip,index=trip?.ids.indexOf(id)??-1;
@@ -37,7 +39,7 @@ export function frontier(s,onReady) {
       (size>3 && z>g.z && z<g.z+12 && Math.abs(g.x-x)<4.8));
   async function create({scene,assets,loader,walkingHeight,renderer}) {
     await Promise.all(Object.entries(files).map(async ([path,url])=>{
-      const name=path.split('/').pop().slice(0,-4);
+      const name=path.split('/').pop().replace(/\.(?:glb|gltf)$/,'');
       const prefix=path.includes('professions')?'hat-':path.includes('visitors')?'visitor-':'';
       assets[prefix+name]=prepareAsset(await loader.loadAsync(url));
     }));
@@ -65,6 +67,7 @@ export function frontier(s,onReady) {
       new THREE.MeshBasicMaterial({color:'#70ffdf',transparent:true,depthWrite:false}));
     scene.add(aura);
     const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+    lanterns=createLanternFavorView(scene,walkingHeight,assets.lanternPost);
     battle=createBattleView(scene,assets,walkingHeight,traveller,reduced);
     const visitor=createVisitorView(scene,assets,walkingHeight,reduced);
     const opening=createOpeningView(scene,walkingHeight);
@@ -92,8 +95,11 @@ export function frontier(s,onReady) {
       castle(s);
       visitor(s);
       opening(s);
-      battle(s);
+      const age=lighting?(performance.now()-lighting.start)/1000:null;
+      if(age>=3.5||r.raid&&!r.raid.resolved)lighting=null;
+      battle(s,lighting&&!reduced.matches?{...lighting,age}:null);
+      lanterns.draw(s,reduced.matches,lighting?age:null);
     };
   }
-  return {create,clear,watchResidents:()=>battle?.residents()??[],battleFocus:id=>battle?.focus(id),fromBattleEyes:(id,draw)=>battle?battle.fromEyes(id,draw):draw(),traveller:id=>r.people[id]?.sector==='watch'?null:traveller(id)};
+  return {create,clear,lanternAnchor:()=>lanterns?.pickupAnchor,lightLantern:keeper=>{lighting={id:keeper.id,x:keeper.x,z:keeper.z,start:performance.now()};},watchResidents:()=>battle?.residents()??[],battleFocus:id=>battle?.focus(id),fromBattleEyes:(id,draw)=>battle?battle.fromEyes(id,draw):draw(),traveller:id=>r.people[id]?.sector==='watch'?null:traveller(id)};
 }
