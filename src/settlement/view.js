@@ -2602,6 +2602,13 @@ export async function createSettlementView(container, state, village, {extension
     return { x: (projection.x + 1) * width / 2, y: (1 - projection.y) * height / 2,
       visible: Math.abs(projection.x) < .95 && Math.abs(projection.y) < .94 };
   }
+  function projectPOV(x,z,lift=0){
+    if(!eye)return null;
+    projection.set(x,(roomView&&!eye.spectating?0:walkingHeight(x,z))+lift,z).project(heroCamera);
+    const {x:nx,y:ny,z:depth}=projection;
+    return {nx,ny,x:(nx+1)*width/2,y:(1-ny)*height/2,
+      visible:depth>=-1&&depth<1&&Math.abs(nx)<.96&&Math.abs(ny)<.94};
+  }
   function setRay(x,y) {
     cursor.set(x / width * 2 - 1, 1 - y / height * 2);
     raycast.setFromCamera(cursor,camera);
@@ -2804,7 +2811,7 @@ export async function createSettlementView(container, state, village, {extension
     return (blossomPlanSnapshot||[]).map(entry=>({x:entry.item.x,z:entry.item.z,radius:entry.radius,size:entry.size,points:entry.points.length,near:!!entry.near}))
       .sort((a,b)=>b.radius-a.radius);
   }
-  return { flowerPreview:flowersView.preview, blossomCrowns, loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, blossomAudit:()=>({...blossomAudit}), citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
+  return { flowerPreview:flowersView.preview, blossomCrowns, loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, projectPOV, blossomAudit:()=>({...blossomAudit}), citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
     resetCamera, lookToOwlcrest, setHeroPOV, prepareCottage, setCottage, setSelection, setBuildableAreas, setPreview, touchesPreview, buildingAt, previewAnchor, reveal,
     playerAvatar:()=>playerWalk?.person, setVisitorAvatar, santaVisitor:()=>santaWalk?.person, santaGiftVisual,
     lostDuckling:()=>duckActor?duck:null, travellingFiddler:()=>fiddleActor?fiddler:null, fiddlerInFocus:()=>followed===fiddler,

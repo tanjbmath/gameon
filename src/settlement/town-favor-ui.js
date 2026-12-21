@@ -1,4 +1,4 @@
-import {canHandOver,parcelResident,parcelStop} from './town-favor.js';
+import {canHandOver,parcelResident,parcelStop,townResidentsInReach} from './town-favor.js';
 
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const text=(el,value)=>{if(el.textContent!==value)el.textContent=value;};
@@ -62,6 +62,9 @@ export function createParcelHUD({state,village,hero,view,$,take,deliver}){
     present(now<hintUntil?'No clear path to the market yet.':'');
     return false;
   }
+  function canOffer(id){
+    return !state.realm.parcelFavor&&townResidentsInReach({state,village,eye:hero.pose,nav:hero.navigation,id}).length>0;
+  }
   function interact(kind,id){
     const eye=hero.pose,nav=hero.navigation;
     if(!eye||!nav)return false;
@@ -75,14 +78,13 @@ export function createParcelHUD({state,village,hero,view,$,take,deliver}){
       }
     }else if(kind==='resident'&&!stage){
       // Re-check on the press: a resident may have moved or gone inside.
-      const resident=parcelResident({state,village,eye,nav});
-      if(resident&&resident.id===id){
-        if(parcelStop(state,eye,nav))handled=take(resident.id);
+      if(canOffer(id)){
+        if(parcelStop(state,eye,nav))handled=take(id);
         else hintUntil=performance.now()+3000;
       }
     }
     nextRefresh=0;nextScan=0;sync();
     return handled;
   }
-  return {reset,sync,interact,canOffer:id=>parcelResident({state,village,eye:hero.pose,nav:hero.navigation})?.id===id,canDeliver:()=>canHandOver(hero.pose,route?.point,hero.navigation)};
+  return {reset,sync,interact,canOffer,deliveryPoint:()=>canHandOver(hero.pose,route?.point,hero.navigation)?route.point:null};
 }

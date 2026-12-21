@@ -23,19 +23,22 @@ export function parcelResident({state,village,eye,nav,range=reach}){
   return state.realm.parcelFavor?null:nearbyTownResident({state,village,eye,nav,range});
 }
 
-export function nearbyTownResident({state,village,eye,nav,range=reach,watch=[]}){
-  let closest=null,best=range;
-  function consider(p,outdoors){
-    if(p.away||!state.realm.people[p.id])return;
-    const d=gap(eye,p);
-    if(d>=best)return;
-    const appearance=outdoors?{}:village.visual(p);
+export function townResidentsInReach({state,village,eye,nav,range=reach,watch=[],id}){
+  if(!eye||!nav)return [];
+  const nearby=[];
+  function consider(p,isWatch){
+    if(p.away||(id&&p.id!==id)||!state.realm.people[p.id]||gap(eye,p)>=range)return;
+    const appearance=isWatch?{}:village.visual(p);
     if(appearance.hidden||appearance.sleeping||!nav.lineClear(eye,p))return;
-    closest=p;best=d;
+    nearby.push(p);
   }
   for(const p of village.people)consider(p,false);
   for(const p of watch)consider(p,true);
-  return closest;
+  return nearby;
+}
+
+export function nearbyTownResident(options){
+  return townResidentsInReach(options).sort((a,b)=>gap(options.eye,a)-gap(options.eye,b))[0]??null;
 }
 
 export function canHandOver(eye,stop,nav){

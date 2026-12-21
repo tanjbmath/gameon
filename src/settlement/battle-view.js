@@ -1,3 +1,4 @@
+import {keeperLightingPose} from './lantern-favor.js';
 import {gearItems,starterWeapons} from './hero-gear.js';
 import {fitHeroGear} from './hero-gear-view.js';
 import * as THREE from 'three';
@@ -252,7 +253,7 @@ export function createBattleView(scene,assets,walkingHeight,traveller,reduced) {
     for(const n of actor.props)n.visible=!!active&&!name&&(n.name!=='Badge_Shield'||style===raidStyles.medieval);
   }
 
-  function draw(s){
+  function draw(s,lighting){
     effects.reset();residents.length=0;
     const t=s.time,r=s.realm,a=r.raid,age=a?t-a.start:0;
     const era=a?.era??battleEra(s);
@@ -301,6 +302,8 @@ export function createBattleView(scene,assets,walkingHeight,traveller,reduced) {
         body.position.set(x,0,z);
         body.rotation.y=Math.cos(t*.63+i)>0?0:Math.PI;
         if(r.training&&patrol>.72)motion='Cheer';
+        const light=lighting?.id===key&&keeperLightingPose(lighting,{x,z},lighting.age);
+        if(light){body.position.set(light.x,0,light.z);body.rotation.y=light.face;motion=light.motion;}
       }
       Object.assign(actor,{weapon,motion,sign,kind,i,rank,enemy,target:null,hit:-1,strike:-1});
       if(combat&&fighting&&!reserve)lines[Number(enemy)].push(actor);
@@ -346,7 +349,7 @@ export function createBattleView(scene,assets,walkingHeight,traveller,reduced) {
         }
       }
       body.position.y=walkingHeight(body.position.x,body.position.z);
-      actor.animate(motion,still?0:t+i*.29,still?-1:strike,still?-1:hit,!!ranged);
+      actor.animate(motion,still?0:motion==='Use_Item'&&lighting?lighting.age-1:t+i*.29,still?-1:strike,still?-1:hit,!!ranged);
       if(actor.weapon){
         // Sample the defender rig rather than a spectator offset. Keep the
         // vertical anchor bounded to the face even on an exaggerated swing.

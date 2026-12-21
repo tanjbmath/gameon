@@ -2,7 +2,9 @@ import {createTownTalk,parcelOfferLine,parcelThanksLine} from './town-dialogue.j
 import {districtWardrobes} from './workwear.js';
 import {availableForStreetView,firstPersonRaidCamera} from './raid-spectator.js';
 import {usesTouchPOV,showRotatePrompt} from './pov-device.js';
-import {nearbyTownResident} from './town-favor.js';
+import {townResidentsInReach} from './town-favor.js';
+import {loadPOVControls,storePOVControls,povControlPreferences,pickPOVTarget,povRaidCue} from './pov-focus.js';
+import {lanternPickup,lanternPhase,lanternKeeper,lanternInReach,takeLantern} from './lantern-favor.js';
 import {cottageRoom,cottageNavigation,cottageDoor,nearCottageExit,nearCottageResident} from './cottage-visit.js';
 import {createParcelHUD} from './town-favor-ui.js';
 import {createHeroPOV} from './hero-pov.js';
@@ -30,7 +32,7 @@ import {settlementStorage} from './persistence.js';
 import {buildingName} from './building-eras.js';
 import {carvedSymbol} from './carved-icons.js';
 import {resources,districts,heroes,studies,gates,resumeTown,newRealm,decodeRealm,townLife,level,share,
-  startParcelFavor,finishParcelFavor,hire,research,researchLock,economy,status,stats,canPay,depart,isHero,descend,collectExpedition,retireExpedition} from './realm.js';
+  startParcelFavor,finishParcelFavor,finishLanternFavor,hire,research,researchLock,economy,status,stats,canPay,depart,isHero,descend,collectExpedition,retireExpedition} from './realm.js';
 
 const art={
   pause:'<path fill="#ffe4a2" d="M5 4h5v16H5zm9 0h5v16h-5z"/>',
@@ -90,7 +92,18 @@ document.body.insertAdjacentHTML('beforeend',`
 </div>
 <section id="hero-pov" aria-label="First-person hero controls" hidden>
   <div id="pov-surface" aria-hidden="true"></div>
-  <div class="pov-head"><span class="plate" id="pov-name" tabindex="-1"></span><button class="plate" data-act="pov-exit">Town view</button></div>
+  <div class="pov-head"><span class="plate" id="pov-name" tabindex="-1"></span><div class="pov-actions">
+    <button class="plate" data-act="pov-settings" aria-controls="pov-settings" aria-expanded="false">Look settings</button>
+    <button class="plate" data-act="pov-exit">Town view</button></div></div>
+  <div class="plate" id="pov-settings" hidden>
+    <label for="pov-sensitivity">Look speed <output for="pov-sensitivity" id="pov-speed-value"></output></label>
+    <input id="pov-sensitivity" type="range" min="55" max="160" step="5" value="100">
+    <label class="pov-check"><input id="pov-portrait-preference" type="checkbox"> Skip the rotate reminder</label>
+    <button type="button" data-act="pov-settings">Done</button>
+  </div>
+  <div class="plate" id="pov-raid-cue" role="status" hidden></div>
+  <div class="plate" id="pov-lantern-guide" hidden><span id="pov-lantern-arrow" aria-hidden="true">↑</span><span id="pov-lantern-label" role="status"></span></div>
+  <div id="pov-target" aria-hidden="true" hidden><i></i><span></span></div>
   <div id="parcel-guide" class="plate" hidden><span id="parcel-arrow" aria-hidden="true">↑</span><span id="parcel-guide-text" role="status"></span></div>
   <span id="parcel-pin" aria-hidden="true" hidden>${icon('envelope')}</span>
   <div id="pov-dialogue" class="plate" role="status" hidden><strong></strong><span></span></div>
@@ -121,10 +134,35 @@ let povHero='',povRestoreFocus=null,cottageInside=false,cottageOpening=null,talk
 const rotatePanel=$('#pov-rotate'),povRoot=$('#hero-pov'),portrait=matchMedia('(orientation: portrait)');
 const coarsePointer=matchMedia('(pointer: coarse)');
 let touchPOV=false,continuedPortrait=false;
+let preferences=loadPOVControls(),controlsOpen=false,returnedUntil=0,lanternThanksUntil=0;
+let lanternRoute=null,lanternRefresh=0,lanternNav=null,lanternRouteKey='';
+const prefPanel=$('#pov-settings'),speedSlider=$('#pov-sensitivity'),portraitCheck=$('#pov-portrait-preference');
+const prefToggle=$('.pov-actions [data-act="pov-settings"]');
+function showPreferences(open){
+  controlsOpen=open;prefPanel.hidden=!open;
+  povRoot.classList.toggle('pov-settings-open',open);
+  prefToggle.setAttribute('aria-expanded',String(open));
+  if(open){
+    heroPOV.suspend();
+    speedSlider.value=preferences.sensitivity;
+    $('#pov-speed-value').textContent=preferences.sensitivity+'%';
+    portraitCheck.checked=preferences.portrait;
+    portraitCheck.disabled=!touchPOV;
+    speedSlider.focus({preventScroll:true});
+  }else if(!povRoot.hidden&&rotatePanel.hidden)prefToggle.focus({preventScroll:true});
+}
+function setPreferences(values){
+  preferences=povControlPreferences({...preferences,...values});
+  storePOVControls(preferences);
+  $('#pov-speed-value').textContent=preferences.sensitivity+'%';
+}
+speedSlider.addEventListener('input',()=>setPreferences({sensitivity:Number(speedSlider.value)}));
+portraitCheck.addEventListener('change',()=>setPreferences({portrait:portraitCheck.checked}));
+prefPanel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();showPreferences(false);}});
 function setRotatePanel(){
-  const show=!!povHero&&showRotatePrompt({touch:touchPOV,portrait:portrait.matches,continued:continuedPortrait});
+  const show=!!povHero&&showRotatePrompt({touch:touchPOV,portrait:portrait.matches,continued:continuedPortrait||preferences.portrait});
   if(show===!rotatePanel.hidden)return;
-  if(show)heroPOV.suspend();
+  if(show){if(controlsOpen)showPreferences(false);heroPOV.suspend();}
   rotatePanel.hidden=!show;
   for(const el of povRoot.children)if(el!==rotatePanel)el.inert=show;
   if(show)rotatePanel.querySelector('button').focus({preventScroll:true});
@@ -152,7 +190,7 @@ function updateLookMode(mode){
 }
 const obscured=()=>[world,...document.querySelectorAll('body > :is(header,aside,#alerts,#bottom,#pins)')];
 const heroPOV=createHeroPOV({surface:$('#pov-surface'),joystick:$('#pov-stick'),state:s,
-  canControl:()=>!!povHero&&!document.hidden&&rotatePanel.hidden,lookMode:updateLookMode,changed:()=>view.invalidate(),leave:()=>cottageInside&&!povStatus?dismissPOVDialogue():exitHeroView(),interact:usePOVInteraction});
+  sensitivity:()=>preferences.sensitivity/100,canControl:()=>!!povHero&&!controlsOpen&&!document.hidden&&rotatePanel.hidden,lookMode:updateLookMode,changed:()=>view.invalidate(),leave:()=>cottageInside&&!povStatus?dismissPOVDialogue():exitHeroView(),interact:usePOVInteraction});
 
 const parcel=createParcelHUD({state:s,village:game.village,hero:heroPOV,view,$,
   take:id=>{const changed=startParcelFavor(s,id);if(changed)void save();return changed;},
@@ -168,26 +206,83 @@ function sayInPOV(name,line,ms=6500){
   povSpeaker.textContent=name;povLine.textContent=line;
   talkUntil=performance.now()+ms;povDialogue.hidden=false;
 }
+const targetMarker=$('#pov-target'),targetLabel=targetMarker.querySelector('span');
+const raidCue=$('#pov-raid-cue'), lanternGuide=$('#pov-lantern-guide');
+const lanternLabel=$('#pov-lantern-label'), lanternArrow=$('#pov-lantern-arrow');
+const setText=(element,value)=>{if(element.textContent!==value)element.textContent=value;};
 function currentPOVTarget(){
-  if(!povHero||povStatus||cottageOpening)return null;
+  if(!povHero||povStatus||cottageOpening||controlsOpen||!rotatePanel.hidden)return null;
   const eye=heroPOV.pose,nav=heroPOV.navigation;
   if(!eye||!nav)return null;
+  const targets=[];
+  const add=(kind,label,point,lift,resident)=>targets.push({kind,label,point,lift,resident});
   if(cottageInside){
-    if(nearCottageExit(eye))return {kind:'exit',label:'Open'};
-    if(nearCottageResident(eye))return {kind:'mira',label:'Interact'};
-    return null;
+    if(nearCottageExit(eye))add('exit','Open door',cottageRoom.door,1.32);
+    if(nearCottageResident(eye))add('mira','Talk to Mira',cottageRoom.mira,1.46);
+  }else{
+    const door=cottageDoor(s,eye,nav),market=parcel.deliveryPoint();
+    if(door)add('enter','Open door',door.focus,1.28);
+    if(market)add('market','Deliver parcel',market,1.35);
+    const watch=townFrontier.watchResidents();
+    const phase=lanternPhase(s);
+    const keeper=phase==='carrying'?lanternKeeper(s,watch):null;
+    if(phase==='available'&&lanternInReach(eye,nav,lanternPickup)){
+      const anchor=townFrontier.lanternAnchor();
+      add('lantern-take','Pick up lantern',anchor??lanternPickup,anchor?.lift??1.38);
+    }
+    for(const person of townResidentsInReach({state:s,village:game.village,eye,nav,watch})){
+      const name=r.people[person.id]?.name??person.name;
+      if(person.id===keeper?.id)add('lantern-deliver','Give lantern to '+name,person,1.42,person);
+      else if(person.id===parcelOffer&&performance.now()<talkUntil&&!r.parcelFavor)
+        add('parcel-offer','Take parcel',person,1.42,person);
+      else add('resident','Talk to '+name,person,1.42,person);
+    }
   }
-  if(cottageDoor(s,eye,nav))return {kind:'enter',label:'Open'};
-  if(parcel.canDeliver())return {kind:'market',label:'Interact'};
-  const resident=nearbyTownResident({state:s,village:game.village,eye,nav,watch:townFrontier.watchResidents()});
-  if(resident?.id===parcelOffer&&performance.now()<talkUntil&&!r.parcelFavor)return {kind:'parcel-offer',label:'Take parcel',resident};
-  return resident?{kind:'resident',label:'Interact',resident}:null;
+  return pickPOVTarget(eye,targets,view.projectPOV);
 }
 function updatePOVInteractions(now=performance.now()){
   const target=currentPOVTarget();
-  povButton.hidden=!target;
-  if(target&&povButton.textContent!==target.label)povButton.textContent=target.label;
+  targetMarker.hidden=povButton.hidden=!target;
+  if(target){
+    // Keep the right-thumb action fixed, while the mark follows the exact
+    // person or object the action will affect.
+    setText(povButton,target.label);
+    setText(targetLabel,(povLookMode==='touch'?'':'E · ')+target.label);
+    targetMarker.style.translate=Math.round(target.at.x)+'px '+Math.round(target.at.y)+'px';
+  }
   if(now>=talkUntil){povDialogue.hidden=true;parcelOffer=null;}
+  const cue=controlsOpen||!rotatePanel.hidden?'':povRaidCue(povStatus,returnedUntil,now);
+  raidCue.hidden=!cue;
+  setText(raidCue,cue);
+}
+function updateLanternGuide(now){
+  const eye=heroPOV.pose,nav=heroPOV.navigation,phase=lanternPhase(s);
+  const show=!cottageInside&&!povStatus&&!controlsOpen&&rotatePanel.hidden&&eye&&nav;
+  let label='',target=null,key='';
+  if(show){
+    if(now<lanternThanksUntil) label='Westwatch lantern lit. Thank you!';
+    else if(phase==='carrying'){
+      const keeper=lanternKeeper(s,townFrontier.watchResidents());
+      label=keeper?'Lantern → Westwatch keeper':'The keeper is busy. Keep the lantern for later.';
+      if(keeper){target={x:keeper.x,z:keeper.z};key=keeper.id;}
+    }else if(phase==='available'&&r.parcelFavor?.stage!=='carrying'){
+      label='Dusk favor → Pick up a lantern';target=lanternPickup;key='pickup';
+    }
+  }
+  lanternGuide.hidden=!label;
+  lanternArrow.hidden=true;
+  povRoot.classList.toggle('pov-lantern-active',!!label);
+  setText(lanternLabel,label);
+  if(!target)return;
+  if(key!==lanternRouteKey||nav!==lanternNav||now>=lanternRefresh){
+    lanternRouteKey=key;lanternNav=nav;lanternRefresh=now+700;
+    lanternRoute=nav.route(eye,target);
+  }
+  if(!lanternInReach(eye,nav,target)&&lanternRoute?.length){
+    const next=lanternRoute.find(point=>Math.hypot(point.x-eye.x,point.z-eye.z)>1.2)??target;
+    lanternArrow.hidden=false;
+    lanternArrow.style.rotate=(eye.yaw-Math.atan2(next.x-eye.x,next.z-eye.z))+'rad';
+  }
 }
 function cottageHeader(){
   const name=r.people[povHero].name;
@@ -210,12 +305,22 @@ function usePOVInteraction(){
   if(target.kind==='enter')void openCottage();
   else if(target.kind==='exit')leaveCottage();
   else if(target.kind==='mira'){
-    eye.yaw=Math.atan2(cottageRoom.mira.x-eye.x,cottageRoom.mira.z-eye.z);
-    eye.pitch=-.19;
     sayInPOV('Mira',townTalk.next({id:'mira',role:'Housekeeper',sector:'residential',season:s.season}));
     view.invalidate();
   }else if(target.kind==='market'){
     if(parcel.interact('market'))dismissPOVDialogue();
+  }else if(target.kind==='lantern-take'){
+    if(takeLantern(s,eye,heroPOV.navigation)){
+      sayInPOV('Lantern','Take it to the keeper at Westwatch.');view.invalidate();void save();
+    }
+  }else if(target.kind==='lantern-deliver'){
+    const keeper=finishLanternFavor(s,eye,heroPOV.navigation,townFrontier.watchResidents());
+    if(keeper){
+      lanternThanksUntil=performance.now()+4200;
+      townFrontier.lightLantern(keeper);
+      sayInPOV(r.people[keeper.id].name,'Thanks! I’ll light the way home.');
+      view.invalidate();void save();
+    }
   }else if(target.kind==='parcel-offer'){
     const person=target.resident;
     const name=r.people[person.id]?.name??person.name;
@@ -270,9 +375,11 @@ function syncHeroAssignment(){
   povStatus=next;
   dismissPOVDialogue();parcel.reset();
   if(next&&!wasSpectating){
+    returnedUntil=0;
     cottageOpening=null;
     view.setHeroPOV(heroPOV.spectate(),firstPersonRaidCamera());
   }else if(!next&&wasSpectating){
+    returnedUntil=performance.now()+2800;
     view.setHeroPOV(heroPOV.resume());
   }
   cottageHeader();updateLookMode(povLookMode);updatePOVInteractions();
@@ -289,7 +396,7 @@ function enterHeroView(id,pointer){
   $('#hero-pov').hidden=false;
   touchPOV=usesTouchPOV({pointer,coarse:coarsePointer.matches,touchPoints:navigator.maxTouchPoints,
     platform:navigator.platform,agent:navigator.userAgent,mobile:navigator.userAgentData?.mobile});
-  continuedPortrait=false;
+  continuedPortrait=false;returnedUntil=0;
   view.setHeroPOV(heroPOV.enter(id,{touch:touchPOV}));
   parcel.reset();
   $('[data-act="pov-exit"]').focus({preventScroll:true});
@@ -298,8 +405,11 @@ function enterHeroView(id,pointer){
 }
 function exitHeroView(){
   if(!povHero)return;
-  povHero='';povStatus='';updateLookMode(povLookMode);setRotatePanel();
+  povHero='';povStatus='';returnedUntil=0;updateLookMode(povLookMode);setRotatePanel();
+  if(controlsOpen)showPreferences(false);
   cottageOpening=null;cottageInside=false;dismissPOVDialogue();povButton.hidden=true;
+  targetMarker.hidden=raidCue.hidden=lanternGuide.hidden=true;
+  povRoot.classList.remove('pov-lantern-active');
   view.setCottage(null);
   heroPOV.exit();
   view.setHeroPOV(null);
@@ -598,7 +708,8 @@ document.body.addEventListener('click',e=>{
     case 'watch':watch(id,e.pointerType);break;
     case 'hero-pov':enterHeroView(id,e.pointerType);break;
     case 'pov-exit':exitHeroView();break;
-    case 'pov-portrait':continuedPortrait=true;setRotatePanel();break;
+    case 'pov-settings':showPreferences(!controlsOpen);break;
+    case 'pov-portrait':continuedPortrait=true;setPreferences({portrait:true});setRotatePanel();break;
     case 'pov-interact':usePOVInteraction();break;
     case 'visit':dialog.close();centre(...districts[id].badge,id==='watch'?16:22);break;
     case 'event':dialog.close();centre(...r.log[id].location);break;
@@ -701,8 +812,9 @@ function frame(now) {
       syncHeroAssignment();
       heroWalk=heroPOV.tick(elapsed);
     }else input.flush();
+    if(now<lanternThanksUntil)view.invalidate();
     view.render(delta,!!povHero||input.active(),Math.min(.25,delta),heroWalk);
-    if(povHero){if(!cottageInside&&!povStatus)parcel.sync(now);updatePOVInteractions(now);}
+    if(povHero){if(!cottageInside&&!povStatus)parcel.sync(now);updateLanternGuide(now);updatePOVInteractions(now);}
     const pin=$('#portal'),g=gates[r.gate?.index];
     const spot=!povHero&&g&&view.project(g.x,g.z,4);
     pin.hidden=!spot?.visible;

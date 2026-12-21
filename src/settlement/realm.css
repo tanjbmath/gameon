@@ -228,3 +228,25 @@ body.hero-pov-active>:is(header,aside,#alerts,#bottom,#pins){visibility:hidden}
 @media(max-height:440px){#pov-interact{bottom:max(62px,calc(env(safe-area-inset-bottom) + 52px))}}
 
 #hero-pov.pov-spectator #pov-stick{display:none}
+
+/* First-person focus is local to the object; the action stays in thumb reach. */
+.pov-actions{display:flex;align-items:center;gap:6px}
+#pov-target{position:absolute;inset:0 auto auto 0;width:0;height:0;pointer-events:none;z-index:1}
+#pov-target i{position:absolute;inset:-9px auto auto -9px;width:18px;height:18px;border:2px solid #ffe6aa;border-radius:50%;box-shadow:0 0 0 2px #173a32b5}
+#pov-target span{position:absolute;top:13px;left:0;translate:-50% 0;width:max-content;max-width:180px;padding:3px 7px;border-radius:7px;background:#16332df5;color:#fff3d5;font:var(--round);font-size:12px;text-align:center}
+#pov-interact{z-index:2;max-width:min(52vw,225px)}
+#pov-settings{position:absolute;right:max(12px,env(safe-area-inset-right));top:max(62px,calc(env(safe-area-inset-top) + 50px));z-index:4;width:min(282px,calc(100vw - 24px));padding:13px;display:grid;gap:10px;background:#24483e;color:#fff2d4;pointer-events:auto}
+#pov-settings>label:first-child{display:flex;justify-content:space-between;gap:8px;font:var(--round)}
+#pov-settings input{accent-color:#ffd78c;pointer-events:auto}
+#pov-settings>input{width:100%;min-height:26px;margin:0}
+#pov-settings .pov-check{display:flex;align-items:center;gap:8px;font-size:13px;min-height:30px}
+#pov-settings button{justify-self:end;min-height:44px;padding:3px 14px;border-radius:9px;background:#f3d599;color:#493319}
+#pov-raid-cue,#pov-lantern-guide{position:absolute;left:50%;top:max(63px,calc(env(safe-area-inset-top) + 53px));translate:-50% 0;max-width:calc(100vw - 22px);width:max-content;display:flex;align-items:center;gap:6px;padding:6px 12px;border-radius:13px;background:#24483ef5;color:#fff2d3;text-align:center;font-size:13px}
+#pov-lantern-arrow{flex:none;width:18px;font-size:17px;line-height:1;color:#ffda8b}
+.pov-lantern-active #parcel-guide,.pov-lantern-active #parcel-pin,.pov-settings-open :is(#parcel-guide,#parcel-pin,#pov-dialogue,#pov-stick){visibility:hidden}
+#hero-pov.pov-lantern-active #pov-dialogue{top:max(101px,calc(env(safe-area-inset-top) + 91px))}
+@media(max-width:390px){
+  .pov-head{gap:3px;left:7px;right:7px}
+  .pov-actions{gap:4px}
+  .pov-head .plate{padding-inline:7px;font-size:12px}
+}

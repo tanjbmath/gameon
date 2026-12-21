@@ -1,3 +1,4 @@
+import {validLanternFavor,deliverLantern,lanternPost,lanternDay} from './lantern-favor.js';
 import {isParcelFavor} from './town-favor.js';
 import {cancelLandmark,planLandmark,validLandmarkOrder} from './realm-store.js';
 import {castlePlacement,clearCastleFor,validCastle,validCastleClearance,stepCastle,castleLayout,castleMilestone} from './medieval-castle.js';
@@ -134,6 +135,7 @@ export function decodeRealm(raw) {
   }
   // This optional favor must not prevent an older or damaged save from opening.
   if(!isParcelFavor(r.parcelFavor))delete r.parcelFavor;
+  if(!validLanternFavor(r.lanternFavor)||r.lanternFavor?.completedDay>lanternDay(s.time))delete r.lanternFavor;
   if(!validLandmarkOrder(s))throw Error('Invalid landmark order');
   restoreClock(s);
   r.buildQuietUntil??=0;
@@ -175,6 +177,12 @@ export function finishParcelFavor(s,point){
   favor.stage='done';
   record(s,'Parcel delivered','You took '+favor.giver+'’s parcel to Coppercross Market. Thanks!',[point.x,point.z]);
   return true;
+}
+export function finishLanternFavor(s,eye,nav,watch){
+  const keeper=deliverLantern(s,eye,nav,watch);
+  if(!keeper)return null;
+  record(s,'Westwatch lantern lit','You brought a lantern to Westwatch. The keeper lit it for the night.',[lanternPost.x,lanternPost.z]);
+  return keeper;
 }
 export function canPay(stock,cost) {
   return resources.every(k=>stock[k]>=cost[k]);
