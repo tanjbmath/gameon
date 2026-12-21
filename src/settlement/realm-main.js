@@ -219,7 +219,7 @@ function currentPOVTarget(){
   const add=(kind,label,point,lift,resident)=>targets.push({kind,label,point,lift,resident});
   if(cottageInside){
     if(townInterior){
-      if(nearInteriorExit(eye,townInterior.room))add('exit','Open door',townInterior.room.door,1.32);
+      if(nearInteriorExit(eye,townInterior.room))add('exit','Open door',townInterior.room.door,1.57);
     }else{
       if(nearCottageExit(eye))add('exit','Open door',cottageRoom.door,1.32);
       if(nearCottageResident(eye))add('mira','Talk to Mira',cottageRoom.mira,1.46);
