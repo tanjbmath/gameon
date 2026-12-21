@@ -24,6 +24,7 @@ import {payoutFunding} from './budget.js';
 import {specialty,districtService} from './realm-economy.js';
 import {raidStyles} from './raid-catalog.js';
 import './realm.css';
+import './realm-coop.css';
 import './hero-gear.css';
 import {createSettlementView} from './view.js';
 import {frontier} from './realm-view.js';
@@ -78,7 +79,7 @@ document.body.insertAdjacentHTML('beforeend',`
 <header>
   <button id="brand" class="plate" data-act="home" title="Return to town centre"><img src="./icons/epochs-emblem-v1.svg" alt=""><span>Alderbrook<small id="season"></small></span></button>
   <div id="stock" class="plate"></div>
-  <div class="top-actions"><button id="gold-store" data-act="store" class="plate" aria-label="Gold Store" title="Gold Store">${icon('shop')}</button><div class="plate clock"><button data-act="pause" aria-label="Pause"></button><button data-act="speed">1×</button></div></div>
+  <div class="top-actions"><button id="gameon-coop" class="plate" aria-label="Co-op" title="Co-op">${icon('people')}</button><button id="gold-store" data-act="store" class="plate" aria-label="Gold Store" title="Gold Store">${icon('shop')}</button><div class="plate clock"><button data-act="pause" aria-label="Pause"></button><button data-act="speed">1×</button></div></div>
 </header>
 <div id="warning" role="alert"></div>
 <aside><button data-act="in" aria-label="Zoom in">+</button><button data-act="home" aria-label="Town centre">${icon('home')}</button><button data-act="out" aria-label="Zoom out">−</button></aside>
@@ -101,6 +102,8 @@ document.body.insertAdjacentHTML('beforeend',`
     <label class="pov-check"><input id="pov-portrait-preference" type="checkbox"> Skip the rotate reminder</label>
     <button type="button" data-act="pov-settings">Done</button>
   </div>
+  <span class="plate coop-remote-tag" id="coop-guest-tag" aria-hidden="true" hidden>Guest</span>
+  <span class="plate" id="coop-visit-note" role="status" hidden></span>
   <div class="plate" id="pov-raid-cue" role="status" hidden></div>
   <div class="plate" id="pov-lantern-guide" hidden><span id="pov-lantern-arrow" aria-hidden="true">↑</span><span id="pov-lantern-label" role="status"></span></div>
   <div id="pov-target" aria-hidden="true" hidden><i></i><span></span></div>
@@ -120,6 +123,23 @@ document.body.insertAdjacentHTML('beforeend',`
   </div>
 </section>
 <dialog aria-labelledby="caption"><div id="title"><h1 id="caption"></h1><button data-act="close" aria-label="Close">×</button></div><div id="sheet"></div><div id="foot"></div></dialog>`);
+document.body.insertAdjacentHTML('beforeend',`<dialog id="gameon-coop-dialog" aria-labelledby="gameon-coop-title">
+  <div class="coop-title"><h2 id="gameon-coop-title">Visit a friend</h2><button id="coop-close" aria-label="Close co-op" type="button">×</button></div>
+  <div class="coop-content">
+    <p id="coop-state" role="status">Opening co-op…</p><output id="coop-code" aria-label="Room code" hidden></output>
+    <div class="coop-controls">
+      <button class="primary" id="coop-host-start" type="button" hidden>Host a visit</button>
+      <button id="coop-join" type="button" hidden>Join a friend</button>
+      <button id="coop-copy" type="button" hidden>Copy invite link</button>
+      <button id="coop-host-stop" type="button" hidden>End visit</button>
+    </div>
+    <div class="coop-controls" id="coop-approve" hidden>
+      <button class="primary" id="coop-accept" type="button">Let them in</button>
+      <button id="coop-decline" type="button">Decline</button>
+    </div>
+    <p class="coop-small">One guest at a time. Friends can walk around but cannot change your town.</p>
+  </div>
+</dialog>`);
 bindTownControls($('#town-controls-toggle'),$('#town-controls'));
 $('#warning').textContent=warning;
 const dialog=$('dialog'),sheet=$('#sheet');
@@ -130,6 +150,22 @@ let sheetMarkup='',footMarkup='',report=null;
 const shelves=groupedLandmarks();
 let storeShelf=shelves[0].id,storeReview='',storeNotice='';
 let panel='',party=[],following='',speed=1,paused=false,news,gateIndex;
+let coopHost=null,coopStarting=false,lastWalking=false;
+const coopButton=$('#gameon-coop'),coopDialog=$('#gameon-coop-dialog');
+coopButton.addEventListener('click',async()=>{
+  if(coopHost||coopStarting)return;
+  coopStarting=true;
+  if(!coopDialog.open)coopDialog.showModal();
+  $('#coop-close').onclick=()=>coopDialog.close();
+  try{
+    const {mountRealmCoopHost}=await import('./realm-coop-host.js');
+    coopHost=mountRealmCoopHost({button:coopButton,dialog:coopDialog,statusNote:$('#coop-visit-note'),marker:$('#coop-guest-tag'),
+      view,state:s,village:game.village,isRunning:()=>!paused&&!expeditionView,
+      hostHero:()=>povHero||Object.keys(heroes).find(id=>r.people[id]),
+      hostEye:()=>povHero&&!cottageInside&&!povStatus&&heroPOV.pose?{...heroPOV.pose,moving:lastWalking}:null});
+  }catch{$('#coop-state').textContent='Co-op could not open. Reload the game to try again.';}
+  finally{coopStarting=false;}
+});
 let povHero='',povRestoreFocus=null,cottageInside=false,cottageOpening=null,talkUntil=0,povStatus='',povLookMode='touch';
 const rotatePanel=$('#pov-rotate'),povRoot=$('#hero-pov'),portrait=matchMedia('(orientation: portrait)');
 const coarsePointer=matchMedia('(pointer: coarse)');
@@ -811,10 +847,12 @@ function frame(now) {
     if(povHero){
       syncHeroAssignment();
       heroWalk=heroPOV.tick(elapsed);
+      lastWalking=(heroWalk?.distance??0)>.002;
     }else input.flush();
     if(now<lanternThanksUntil)view.invalidate();
     view.render(delta,!!povHero||input.active(),Math.min(.25,delta),heroWalk);
     if(povHero){if(!cottageInside&&!povStatus)parcel.sync(now);updateLanternGuide(now);updatePOVInteractions(now);}
+    coopHost?.draw(povHero&&!cottageInside&&!povStatus?heroPOV.pose:null);
     const pin=$('#portal'),g=gates[r.gate?.index];
     const spot=!povHero&&g&&view.project(g.x,g.z,4);
     pin.hidden=!spot?.visible;

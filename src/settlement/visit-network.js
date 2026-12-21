@@ -2,7 +2,7 @@ import { inviteCode,normalizeCode,peerId,visitLabel,pack,unpack,frameInterval,in
 import { readAvatarLook } from './avatar-profile.js';
 
 let library;
-function loadPeer(){
+export function loadPeer(){
   if(window.Peer)return Promise.resolve(window.Peer);
   if(!library)library=new Promise((resolve,reject)=>{
     const script=document.createElement('script');

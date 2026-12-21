@@ -1,3 +1,4 @@
+import {createCoopAvatar} from './realm-coop-avatar.js';
 import {createHeroHands} from './hero-hands.js';
 import {createFlowerWorld} from './flower-world.js';
 import { lookForSeason } from './seasons.js';
@@ -1755,6 +1756,13 @@ export async function createSettlementView(container, state, village, {extension
   }
 
   const people = village.people.map(person => makeActor(scene, person, assets));
+  const coopAvatar=createCoopAvatar(scene,assets,walkingHeight,reduceMotion);
+  let coopPoint=null;
+  function setCoopAvatar(pose){
+    coopAvatar.set(pose);
+    if(!pose)coopPoint=null;
+    dirty=true;
+  }
   const playerWalk=showPlayerAvatar?createPlayerWalker(state):null;
   const guest={id:'visiting-envoy',name:'Visiting chieftain',avatarKind:'visitor',x:0,z:0,facing:0,moving:false};
   let playerActor=null,playerStyle='',guestActor=null,guestStyle='';
@@ -2307,7 +2315,7 @@ export async function createSettlementView(container, state, village, {extension
   function render(dt, interacting = false, animationDt = dt, heroWalk = null) {
     if (playerWalk && dt) playerWalk.step(dt);
     if (followed && dt) updateFollow(dt);
-    if (!dt && !dirty && !(eye && heroWalk?.dt && heroHands?.settling())) return;
+    if (!dt && !dirty && !coopAvatar.settling && !(eye && heroWalk?.dt && heroHands?.settling())) return;
     const activeDt=dt;
     dt=animationDt;
     updateCamera();
@@ -2343,6 +2351,7 @@ export async function createSettlementView(container, state, village, {extension
     if(drawHighland(state,dt,reduceMotion.matches,Math.abs(projection.x)<1.4&&Math.abs(projection.y)<1.4))shadowDirty=true;
     drawAvatar(playerActor,dt);
     drawAvatar(guestActor,dt);
+    coopPoint=coopAvatar.draw();
     while (people.length < village.people.length) {
       people.push(makeActor(scene,village.people[people.length],assets));
     }
@@ -2811,7 +2820,7 @@ export async function createSettlementView(container, state, village, {extension
     return (blossomPlanSnapshot||[]).map(entry=>({x:entry.item.x,z:entry.item.z,radius:entry.radius,size:entry.size,points:entry.points.length,near:!!entry.near}))
       .sort((a,b)=>b.radius-a.radius);
   }
-  return { flowerPreview:flowersView.preview, blossomCrowns, loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, projectPOV, blossomAudit:()=>({...blossomAudit}), citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
+  return { flowerPreview:flowersView.preview, blossomCrowns, loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, projectPOV, setCoopAvatar, coopPoint:()=>coopPoint, blossomAudit:()=>({...blossomAudit}), citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
     resetCamera, lookToOwlcrest, setHeroPOV, prepareCottage, setCottage, setSelection, setBuildableAreas, setPreview, touchesPreview, buildingAt, previewAnchor, reveal,
     playerAvatar:()=>playerWalk?.person, setVisitorAvatar, santaVisitor:()=>santaWalk?.person, santaGiftVisual,
     lostDuckling:()=>duckActor?duck:null, travellingFiddler:()=>fiddleActor?fiddler:null, fiddlerInFocus:()=>followed===fiddler,
