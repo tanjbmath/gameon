@@ -5,17 +5,15 @@ const text=(el,value)=>{if(el.textContent!==value)el.textContent=value;};
 
 export function createParcelHUD({state,village,hero,view,$,take,deliver}){
   const guide=$('#parcel-guide'), label=$('#parcel-guide-text'), arrow=$('#parcel-arrow'),
-    pin=$('#parcel-pin'), action=$('#parcel-action'), line=$('#parcel-line'), button=action.querySelector('button');
+    pin=$('#parcel-pin');
   let navUsed=null,route=null,nextRefresh=0,nextScan=0,nearby=null,finishedUntil=0,hintUntil=0;
   function reset(){
     navUsed=null;route=null;nextRefresh=0;nextScan=0;nearby=null;finishedUntil=0;hintUntil=0;
-    guide.hidden=pin.hidden=action.hidden=true;
+    guide.hidden=pin.hidden=true;
   }
-  function present(value,caption,verb){
+  function present(value){
     guide.hidden=!value;
     text(label,value||'');
-    action.hidden=!verb;
-    if(verb){text(line,caption);text(button,verb);}
   }
   function mark(eye,nav,point,lift){
     pin.hidden=true;
@@ -27,7 +25,7 @@ export function createParcelHUD({state,village,hero,view,$,take,deliver}){
     pin.hidden=false;
     pin.style.transform=`translate(${Math.round(projected.x)}px,${Math.round(projected.y)}px) translate(-50%,-50%)`;
   }
-  function sync(now=performance.now(),quiet=false){
+  function sync(now=performance.now()){
     const eye=hero.pose,nav=hero.navigation;
     if(!eye||!nav)return;
     const stage=state.realm.parcelFavor?.stage;
@@ -47,13 +45,13 @@ export function createParcelHUD({state,village,hero,view,$,take,deliver}){
       }
       const at=route.point,close=canHandOver(eye,at,nav);
       mark(eye,nav,at,1.7);
-      present('Parcel → Coppercross Market','You’ve reached the market.',close?'Hand over parcel':null);
+      present('Parcel → Coppercross Market');
       if(!close){
         const ahead=route.path.find(p=>distance(eye,p)>1.25)??at;
         arrow.hidden=false;
         arrow.style.rotate=(eye.yaw-Math.atan2(ahead.x-eye.x,ahead.z-eye.z))+'rad';
       }
-      return;
+      return close;
     }
     if(now>=nextScan){
       nextScan=now+130;
@@ -61,27 +59,30 @@ export function createParcelHUD({state,village,hero,view,$,take,deliver}){
     }
     const close=nearby&&distance(eye,nearby)<2.45&&nav.lineClear(eye,nearby);
     mark(eye,nav,close ? null : nearby,1.72);
-    present(now<hintUntil?'No clear path to the market yet.':'',
-      close?`${state.realm.people[nearby.id]?.name??nearby.name}: Could you take this to the market?`:'',
-      close&&!quiet?'Take parcel':null);
+    present(now<hintUntil?'No clear path to the market yet.':'');
+    return false;
   }
-  function interact(){
+  function interact(kind,id){
     const eye=hero.pose,nav=hero.navigation;
-    if(!eye||!nav)return;
-    if(state.realm.parcelFavor?.stage==='carrying'){
+    if(!eye||!nav)return false;
+    const stage=state.realm.parcelFavor?.stage;
+    let handled=false;
+    if(kind==='market'&&stage==='carrying'){
       const current=parcelStop(state,eye,nav);
       if(canHandOver(eye,current?.point,nav)&&deliver(current.point)){
         finishedUntil=performance.now()+3500;
+        handled=true;
       }
-    }else{
+    }else if(kind==='resident'&&!stage){
       // Re-check on the press: a resident may have moved or gone inside.
       const resident=parcelResident({state,village,eye,nav});
-      if(resident&&resident.id===nearby?.id){
-        if(parcelStop(state,eye,nav))take(resident.id);
+      if(resident&&resident.id===id){
+        if(parcelStop(state,eye,nav))handled=take(resident.id);
         else hintUntil=performance.now()+3000;
       }
     }
     nextRefresh=0;nextScan=0;sync();
+    return handled;
   }
-  return {reset,sync,interact};
+  return {reset,sync,interact,canDeliver:()=>canHandOver(hero.pose,route?.point,hero.navigation)};
 }

@@ -43,7 +43,7 @@ export function heroGround(s){
   return makeNavigation(places,s.ownedPlots,.36,castleObstacles(s));
 }
 
-export function createHeroPOV({surface,joystick,state,canControl,changed,leave}){
+export function createHeroPOV({surface,joystick,state,canControl,changed,leave,interact}){
   const saved=new Map(),keys=new Set();
   let eye=null,nav=null,layout='',remaining=0,look=null,street=null;
   const allowed=()=>Boolean(eye&&canControl());
@@ -75,6 +75,7 @@ export function createHeroPOV({surface,joystick,state,canControl,changed,leave})
   document.addEventListener('keydown',event=>{
     if(!allowed()||event.altKey||event.ctrlKey||event.metaKey)return;
     if(event.code==='Escape'){event.preventDefault();leave();return;}
+    if(event.code==='KeyE'&&interact){event.preventDefault();if(!event.repeat)interact();return;}
     if(![...walkingKeys,...turningKeys].includes(event.code))return;
     event.preventDefault();keys.add(event.code);
   });

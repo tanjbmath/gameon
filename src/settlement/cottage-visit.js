@@ -17,7 +17,12 @@ export const cottageRoom={
 
 const pad=.28;
 const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
-export const nearCottageExit=eye=>gap(eye,cottageRoom.exit)<1.25;
+export function facingDoor(eye,target){
+  const dx=target.x-eye.x,dz=target.z-eye.z;
+  return (Math.sin(eye.yaw)*dx+Math.cos(eye.yaw)*dz) > Math.hypot(dx,dz)*.92
+    &&Math.abs(eye.pitch??0)<.62;
+}
+export const nearCottageExit=eye=>gap(eye,cottageRoom.exit)<1.25&&facingDoor(eye,{x:0,z:3.08});
 export const nearCottageResident=eye=>gap(eye,cottageRoom.mira)<1.95
   &&cottageNavigation.lineClear(eye,{x:.80,z:-1.40});
 
@@ -27,7 +32,8 @@ export function cottageDoor(state,eye,nav){
     &&(!p.era||p.era==='forest'));
   if(!site||state.jobs.some(j=>j.demolish===site.id||j.demolish?.id===site.id))return null;
   const door=entrance(site,.95);
-  return gap(eye,door)<1.75&&nav.clear(door)&&nav.lineClear(eye,door)?{site,door}:null;
+  return gap(eye,door)<1.75&&nav.clear(door)&&nav.lineClear(eye,door)
+    &&facingDoor(eye,entrance(site,0))?{site,door}:null;
 }
 
 function intrudes(p,b,padding=pad){

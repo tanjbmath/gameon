@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {heroGround} from '../src/settlement/hero-pov.js';
 import {newRealm,decodeRealm,townLife,startParcelFavor,finishParcelFavor} from '../src/settlement/realm.js';
-import {parcelResident,parcelStop,canHandOver} from '../src/settlement/town-favor.js';
+import {parcelResident,nearbyTownResident,parcelStop,canHandOver} from '../src/settlement/town-favor.js';
 
 test('a new town has a real walkable market approach',()=>{
   const s=newRealm(()=>.4),eye={x:3.8,z:-.48},nav=heroGround(s);
@@ -22,8 +22,10 @@ test('the closest available resident cannot offer a parcel from indoors or throu
   const village={people,visual:p=>({hidden:p.id==='maple'})};
   const nav={lineClear:(_a,b)=>b.id!=='briar'};
   assert.equal(parcelResident({state:s,village,eye:{x:0,z:0},nav})?.id,'oak');
+  s.realm.parcelFavor={stage:'done',giver:'Oak'};
+  assert.equal(nearbyTownResident({state:s,village,eye:{x:0,z:0},nav})?.id,'oak');
   people[2].away=true;
-  assert.equal(parcelResident({state:s,village,eye:{x:0,z:0},nav}),null);
+  assert.equal(nearbyTownResident({state:s,village,eye:{x:0,z:0},nav}),null);
 });
 
 test('the parcel survives reload, hands over once and never changes the town economy',()=>{

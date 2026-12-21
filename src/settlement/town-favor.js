@@ -20,7 +20,10 @@ export function parcelStop(state,eye,nav){
 }
 
 export function parcelResident({state,village,eye,nav,range=reach}){
-  if(state.realm.parcelFavor)return null;
+  return state.realm.parcelFavor?null:nearbyTownResident({state,village,eye,nav,range});
+}
+
+export function nearbyTownResident({state,village,eye,nav,range=reach}){
   let closest=null,best=range;
   for(const p of village.people){
     if(p.away||!state.realm.people[p.id])continue;
