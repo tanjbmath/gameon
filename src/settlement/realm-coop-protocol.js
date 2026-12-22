@@ -1,3 +1,4 @@
+import {residentLead,residentSkills} from './resident-jobs.js';
 import {readAvatarLook} from './avatar-profile.js';
 import {resolveSharedRoom,sharedRoomLayout,visitDoorTarget} from './realm-coop-rooms.js';
 import {settlementBounds} from './definitions.js';
@@ -87,7 +88,12 @@ export function sharedTownFrame(state,village,running){
   const town=publicScene(state,village,running);
   // A view of the map, never the backing save or its trade inventory.
   town.trade={stock:[],cart:null,staffed:true};
-  return {town,season:state.season,
+  const visible=new Set(town.citizens.map(p=>p.id));
+  const workLeads=Object.fromEntries(Object.keys(residentSkills).flatMap(d=>{
+    const id=residentLead(state,d);
+    return visible.has(id)?[[d,id]]:[];
+  }));
+  return {town,season:state.season,workLeads,
     castle:state.realm.castle?defined(state.realm.castle,['version','lot','template','landmark','cursor','work','supplied','openings']):null,
     // Only visual milestones are sent. Mature towns can train past the
     // previous frame cap; rank above it adds no new guest scene art.
@@ -106,6 +112,11 @@ export function decodeSharedTown(raw){
   frame.state.season=raw.season;
   const watch=raw.watch;
   // Only pass render state to the guest. No private realm fields or player identity.
-  frame.state.realm={watch,castle:safeCastle,lanternFavor:lantern,people:{},relics:{}};
+  const ids=new Set(frame.state.citizens.map(p=>p.id));
+  const workLeads=Object.fromEntries(Object.keys(residentSkills).flatMap(d=>{
+    const id=Object.hasOwn(raw.workLeads??{},d)&&raw.workLeads[d];
+    return ids.has(id)?[[d,id]]:[];
+  }));
+  frame.state.realm={watch,castle:safeCastle,lanternFavor:lantern,people:{},relics:{},workLeads};
   return frame;
 }

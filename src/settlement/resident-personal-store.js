@@ -69,7 +69,7 @@ export function mountResidentPersonalUI({store,player,state,preview,changed,cust
     const home=personalLand(state),rank=residentShopRank(state);
     const gear=category==='equipment';
     const entries=gear?Object.entries(residentGearCatalog).map(([id,offer])=>[id,{...avatarGoods[id],...offer}]):
-      Object.entries(homeCatalog).filter(([,item])=>category==='zodiac'?item.flower:item.side===category&&!item.flower);
+      Object.entries(homeCatalog).filter(([,item])=>category==='zodiac'?item.flower:item.side===category&&!item.flower&&!item.storyReward);
     const rankHint=element('p','Lowest district skill: Level '+rank+'. Unlock tiers require every skill at Lv 3, 5, 7, or 9.');
     rankHint.className='personal-rank';catalog.append(rankHint);
     if(!gear&&!home)catalog.append(element('p','Your cottage needs an available plot before you can buy decorations.'));

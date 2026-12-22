@@ -1,3 +1,6 @@
+import {isResidentTown} from './budget.js';
+import {residentLead} from './resident-jobs.js';
+import {watchPostPose} from './resident-posts.js';
 import {keeperLightingPose} from './lantern-favor.js';
 import {gearItems,starterWeapons} from './hero-gear.js';
 import {fitHeroGear} from './hero-gear-view.js';
@@ -262,6 +265,7 @@ export function createBattleView(scene,assets,walkingHeight,traveller,reduced) {
     const progress=a?.resolved?1-clamp((age-outcomeAt)/(homeAt-outcomeAt)):clamp(age/clashAt);
     const active=new Set(),lines=[[],[]];
     const still=reduced?.matches;
+    const watchLead=isResidentTown(s)?residentLead(s,'watch'):null;
     function enlist(key,i,enemy=false) {
       const hero=heroes[key],travel=!enemy&&traveller(key);
       const model=enemy?a.foes[i]:hero?.model??'guardian';
@@ -288,6 +292,7 @@ export function createBattleView(scene,assets,walkingHeight,traveller,reduced) {
         enemy?(close?'slash':'spell'):style.effect;
       if(hero)fitHeroGear(body,{gear:activeGear},key);
       else if(!enemy)equip(actor,style,fighting||!travel);
+      const post=key===watchLead?watchPostPose(t):null;
       let motion='Walking_A';
       if(travel) {
         body.position.set(travel.x,0,travel.z);
@@ -300,10 +305,11 @@ export function createBattleView(scene,assets,walkingHeight,traveller,reduced) {
         body.rotation.y=sign*(a.resolved?-1:1)*Math.PI/2;
         motion=age>=clashAt&&!a.resolved?'Idle':enemy?'Walking_A':'Running_A';
       } else {
-        body.position.set(x,0,z);
-        body.rotation.y=Math.cos(t*.63+i)>0?0:Math.PI;
-        if(r.training&&patrol>.72)motion='Cheer';
-        const light=lighting?.id===key&&keeperLightingPose(lighting,{x,z},lighting.age);
+        body.position.set(post?.x??x,0,post?.z??z);
+        body.rotation.y=post?.face??(Math.cos(t*.63+i)>0?0:Math.PI);
+        if(post&&!post.moving)motion='Idle';
+        if(!post&&r.training&&patrol>.72)motion='Cheer';
+        const light=lighting?.id===key&&keeperLightingPose(lighting,post??{x,z},lighting.age);
         if(light){body.position.set(light.x,0,light.z);body.rotation.y=light.face;motion=light.motion;}
       }
       Object.assign(actor,{weapon,gearWeapon:activeGear?.weapon,motion,sign,kind,i,rank,enemy,target:null,hit:-1,strike:-1});

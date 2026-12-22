@@ -1,36 +1,69 @@
+import {districtMeetingPost} from './resident-posts.js';
 import {classRoundLength,classPassMark} from './resident-class.js';
 import {sectors,workSites} from './definitions.js';
 import {entrance} from './layout.js';
 
-const step=(label,spot,anchor,tool)=>({label,spot,anchor,tool});
-const job=(district,title,wage,steps)=>({district,title,wage,steps});
+const step=(label,spot,anchor,tool,carry=null)=>({label,spot,anchor,tool,carry});
+const pass=(label,spot,anchor)=>({...step(label,spot,anchor),classSeat:true});
+const job=(district,title,wage,deliverable,proof,steps)=>({district,title,wage,
+  steps:[...steps,{handoff:true,deliverable,carry:proof}]});
 const preferred=['moss','briar','poppy','pip','clover','saffron','fern','sage'];
 export const residentJobs=Object.freeze({
-  chop:job('industry','Chop wood',8,Array.from({length:3},()=>step('Chop wood','the timber tree',[workSites.chop.x+1.65,workSites.chop.z],'tool'))),
-  mine:job('industry','Mine stone',10,Array.from({length:3},()=>step('Mine stone','the stone outcrop',[workSites.mine.x+2.77,workSites.mine.z],'pickaxe'))),
-  sweep:job('residential','Sweep the doorsteps',7,[
-    step('Sweep doorstep','Greenroof Cottage','home-east','shovel'),step('Sweep doorstep','Rowan Cottage','home-west','shovel')]),
-  harvest:job('agriculture','Bring in the barley',9,[
-    step('Gather barley','the barley field','barley','sack'),step('Stack barley','the farm drop-off',[-7.8,5.9],'sack')]),
-  decorate:job('entertainment','Set up for the fair',8,[
-    step('Pick up bunting','the fair supplies',[13.3,4.0],'crate'),step('Hang bunting','the pavilion','green')]),
-  books:job('education','Sort the schoolbooks',9,[
-    step('Collect schoolbooks','the Owlcrest schoolhouse','owlcrest-school','crate'),step('Sort the books','the reading drop-off',[15.8,-29.8],'crate')]),
-  classwork:job('education','Attend arithmetic class · Hard',12,[step('Sit at a classroom desk','the Owlcrest schoolhouse','owlcrest-school')]),
-  stock:job('commerce','Restock the market',10,[
-    step('Pick up a crate','the delivery crates',[workSites.tradeCrates.x,workSites.tradeCrates.z+1.25],'crate'),step('Drop off the crate','Coppercross Market','coppercross-market','crate')]),
-  water:job('environment','Water the saplings',8,[
-    step('Fill the watering bucket','the nursery','fernbank-nursery','bucket'),step('Water the saplings','the young trees',[workSites.saplings.x+1.7,workSites.saplings.z],'bucket')]),
-  care:job('healthcare','Prepare care supplies',9,[
-    step('Collect clean supplies','Willowrest Clinic','willowrest-clinic','crate'),step('Set out the supplies','the care drop-off',[15.8,32.8],'crate')]),
-  patrol:job('watch','Walk the bridge patrol',10,[
-    step('Check the west post','the Westwatch trail marker',[-35.3,-.9]),step('Check the bridge','the bridge approach',[-31,-.55])]),
+  chop:job('industry','Chop wood',8,'planks','woodPlankStack',[
+    ...Array.from({length:3},()=>step('Chop wood','the timber tree',[workSites.chop.x+1.65,workSites.chop.z],'tool')),
+    step('Saw logs into planks','the Woodcutters’ Shop','shop','handSaw','wood'),
+  ]),
+  mine:job('industry','Mine stone',10,'stone crate','crate',[
+    ...Array.from({length:3},()=>step('Mine stone','the stone outcrop',[workSites.mine.x+2.77,workSites.mine.z],'pickaxe')),
+    step('Sort and pack the stone','the stone sorting spot',[-11,-4.15],'crate','flint'),
+  ]),
+  sweep:job('residential','Sweep the doorsteps',7,'sweep report','openJournal',[
+    step('Sweep doorstep','Greenroof Cottage','home-east','shovel'),step('Sweep doorstep','Rowan Cottage','home-west','shovel'),
+    step('Gather the leaves','the leaf basket',[8,-4.05],'berryBasket'),
+  ]),
+  harvest:job('agriculture','Bring in the barley',9,'barley tally','openJournal',[
+    step('Gather barley','the barley field','barley','sack'),step('Stack barley','the farm drop-off',[-7.8,5.9],'sack','sack'),
+    step('Count the barley sacks','the farm drop-off',[-7.8,5.9],'openJournal'),
+  ]),
+  decorate:job('entertainment','Set up for the fair',8,'fair checklist','openJournal',[
+    step('Pick up bunting','the fair supplies',[13.3,4.0],'crate'),
+    step('Hang bunting','the pavilion','green','flagRed','crate'),
+    step('Check the bunting','the pavilion','green','openJournal'),
+  ]),
+  books:job('education','Sort the schoolbooks',9,'sorted books','openJournal',[
+    step('Collect schoolbooks','the Owlcrest schoolhouse','owlcrest-school','crate'),
+    step('Sort the books','the reading drop-off',[15.8,-29.8],'crate','crate'),
+    step('Tie the book bundle','the reading drop-off',[15.8,-29.8],'openJournal'),
+  ]),
+  classwork:job('education','Attend arithmetic class · Hard',12,'class sheet','openJournal',[
+    pass('Sit at a classroom desk','the Owlcrest schoolhouse','owlcrest-school'),
+  ]),
+  stock:job('commerce','Restock the market',10,'stock tally','openJournal',[
+    step('Pick up a crate','the delivery crates',[workSites.tradeCrates.x,workSites.tradeCrates.z+1.25],'crate'),
+    step('Unpack the crate','Coppercross Market','coppercross-market','crate','crate'),
+    step('Count the new stock','Coppercross Market','coppercross-market','openJournal'),
+  ]),
+  water:job('environment','Water the saplings',8,'garden report','openJournal',[
+    step('Fill the watering bucket','the nursery','fernbank-nursery','bucket'),
+    step('Water the saplings','the young trees',[workSites.saplings.x+1.7,workSites.saplings.z],'bucket','bucket'),
+    step('Check the soil','the young trees',[workSites.saplings.x+1.2,workSites.saplings.z+1],'openJournal','bucket'),
+  ]),
+  care:job('healthcare','Prepare care supplies',9,'care bundle','crate',[
+    step('Collect clean supplies','Willowrest Clinic','willowrest-clinic','crate'),
+    step('Sort the supplies','the care drop-off',[15.8,32.8],'crate','crate'),
+    step('Pack the care bundle','the care drop-off',[15.8,32.8],'crate'),
+  ]),
+  patrol:job('watch','Walk the bridge patrol',10,'patrol report','openJournal',[
+    step('Check the west post','the Westwatch trail marker',[-35.3,-.9]),
+    step('Check the bridge','the bridge approach',[-31,-.55]),
+    step('Log the bridge check','the bridge approach',[-31,-.55],'openJournal'),
+  ]),
 });
 export const jobsInDistrict=district=>Object.keys(residentJobs).filter(id=>residentJobs[id].district===district);
 export function residentLead(state,district){
   // Keep named starter leads while they still work there; if they change jobs,
   // the next available resident takes the role.
-  const roster=Object.entries(state.realm.people).filter(([,p])=>p.sector===district&&p.role!=='Builder');
+  const roster=Object.entries(state.realm.people??{}).filter(([,p])=>p.sector===district&&p.role!=='Builder');
   return roster.find(([id])=>preferred.includes(id))?.[0]??roster[0]?.[0];
 }
 export const residentDistrictName=id=>sectors[id]?.name??'Westwatch';
@@ -42,8 +75,13 @@ const jobsPerSkillLevel=10, maxSkillJobs=jobsPerSkillLevel*9;
 const safeInt=n=>Number.isSafeInteger(n)&&n>=0;
 export function residentWork(state){
   let saved=state.realm.residentWork;
-  if(!saved||!safeInt(saved.gold)||(saved.job!==null&&!(Object.hasOwn(residentJobs,saved.job?.id)&&safeInt(saved.job.index)&&saved.job.index<residentJobs[saved.job.id].steps.length)))
+  if(!saved||typeof saved!=='object'||Array.isArray(saved))
     saved=state.realm.residentWork={gold:0,job:null,skills:{}};
+  if(!safeInt(saved.gold))saved.gold=0;
+  // Old in-progress indices still name the original work steps. Invalid
+  // progress is discarded without touching completed wages or skill credit.
+  if(saved.job!==null&&!(Object.hasOwn(residentJobs,saved.job?.id)&&safeInt(saved.job.index)&&
+    saved.job.index<residentJobs[saved.job.id].steps.length))saved.job=null;
   if(!saved.skills||typeof saved.skills!=='object'||Array.isArray(saved.skills))saved.skills={};
   return saved;
 }
@@ -74,35 +112,66 @@ export function abandonResidentJob(state){
   work.job=null;return true;
 }
 const approaches=new WeakMap();
-export function residentJobTarget(state,nav){
+const workPoint=(nav,raw)=>nav.clear(raw)?raw:nav.project(raw);
+export function jobRecipient(state,district,locals,watch=[],visible=()=>true){
+  const people=state.realm.people??{};
+  const lead=residentLead({realm:{people}},district);
+  const list=(district==='watch'?watch:locals).filter(p=>{
+    const info=people[p.id]??p;
+    return !p.away&&(district==='watch'||info.sector===district)&&!['Builder','builder'].includes(info.role)&&
+      Number.isFinite(p.x)&&Number.isFinite(p.z)&&visible(p);
+  });
+  const p=list.find(p=>p.id===lead)??list.find(p=>preferred.includes(p.id))??list[0];
+  const info=p&&people[p.id];
+  return p?{id:p.id,x:p.x,z:p.z,name:info?.name??p.name??'the district lead'}:null;
+}
+// The recipient is supplied only from the visible, on-duty simulation or the
+// guest's read-only rendered roster. No hand-in while a lead is indoors.
+export function residentJobTarget(state,nav,recipient=null){
   const active=residentWork(state).job;
   if(!active||!nav)return null;
   const job=residentJobs[active.id],current=job.steps[active.index];
-  const site=typeof current.anchor==='string'?state.buildings.find(p=>p.id===current.anchor):null;
+  const base={...current,id:active.id,index:active.index,total:job.steps.length,title:job.title};
   const fallback=sectors[job.district]?.supply??sectors[job.district]?.badge??[-38,0];
+  if(current.handoff){
+    const post=recipient?null:districtMeetingPost(state,job.district,nav);
+    const stand=workPoint(nav,recipient??post?.point??post??{x:fallback[0],z:fallback[1]});
+    const name=recipient?.name??'the '+residentDistrictName(job.district)+' lead';
+    return {...base,recipient:recipient?.id??null,stand,focus:recipient??stand,
+      label:'Hand in '+current.deliverable,spot:recipient?'Find '+name+' · '+current.deliverable:'Find '+name};
+  }
+  const site=typeof current.anchor==='string'?state.buildings.find(p=>p.id===current.anchor):null;
   const [x,z]=Array.isArray(current.anchor)?current.anchor:fallback;
   const raw=site?entrance(site,1.30):{x,z};
   let cache=approaches.get(nav);
   if(!cache){cache=new Map();approaches.set(nav,cache);}
   const key=active.id+':'+active.index+':'+raw.x+':'+raw.z;
-  if(!cache.has(key))cache.set(key,nav.clear(raw)?raw:nav.project(raw));
+  if(!cache.has(key))cache.set(key,workPoint(nav,raw));
   const stand=cache.get(key);
   const focus=current.tool==='tool'?workSites.chop:current.tool==='pickaxe'?workSites.mine:
-    site?entrance(site,.7):stand;
-  return {...current,id:active.id,index:active.index,total:job.steps.length,title:job.title,stand,focus};
+    current.tool==='handSaw'?{x:stand.x+.55,z:stand.z+.2}:site?entrance(site,.7):stand;
+  return {...base,stand,focus};
 }
-export function finishResidentStep(state,target,eye,nav){
-  const current=residentJobTarget(state,nav);
-  if(!current||current.id==='classwork'||!target||!eye||target.id!==current.id||target.index!==current.index||
-    Math.hypot(eye.x-current.stand.x,eye.z-current.stand.z)>1.75||!nav.lineClear(eye,current.stand))return null;
-  const work=residentWork(state),job=residentJobs[current.id];
-  if(work.job.index+1<job.steps.length){work.job.index++;return {tool:current.tool,wage:0};}
-  return payResidentJob(state,current.id);
+export function canUseJobTarget(target,eye,nav){
+  if(!target||!eye||!nav||target.classSeat||target.handoff&&!target.recipient)return false;
+  const point=target.handoff?target.focus:target.stand;
+  return Math.hypot(eye.x-point.x,eye.z-point.z)<=(target.handoff?2.05:1.75)&&nav.lineClear(eye,point);
+}
+export function finishResidentStep(state,target,eye,nav,recipient=null){
+  const current=residentJobTarget(state,nav,recipient);
+  if(!canUseJobTarget(current,eye,nav)||!target||target.id!==current.id||target.index!==current.index||
+      current.handoff&&target.recipient!==current.recipient)return null;
+  if(current.handoff)return payResidentJob(state,current.id);
+  residentWork(state).job.index++;return {tool:current.tool,wage:0};
 }
 export function finishResidentClass(state,result){
-  if(result?.type!=='complete'||result.tier!=='hard'||result.answered!==classRoundLength||!Number.isInteger(result.score)||result.score%5!==0||!(result.score>=classPassMark&&result.score<=100)||residentWork(state).job?.id!=='classwork')return null;
-  return payResidentJob(state,'classwork');
+  const work=residentWork(state);
+  if(result?.type!=='complete'||result.tier!=='hard'||result.answered!==classRoundLength||!Number.isInteger(result.score)||
+    result.score%5!==0||!(result.score>=classPassMark&&result.score<=100)||work.job?.id!=='classwork'||work.job.index!==0)return null;
+  work.job.index=1;
+  return {ready:true,wage:0};
 }
+export const residentJobCarry=job=>residentJobs[job?.id]?.steps[job?.index]?.carry??null;
 function payResidentJob(state,id){
   const work=residentWork(state),job=residentJobs[id];
   const skill=residentSkill(state,job.district);

@@ -96,6 +96,7 @@ export function createHeroHands(assets){
     const {halfHeight,inward,sideOffset}=framing;
     const beat=idWork();
     const motion=work?.motion;
+    const saw=motion==='saw'?Math.sin((performance.now()-work.at)/480*Math.PI*6)*beat:0;
     const carried=heroId==='resident'&&carrying;
     const styleProp=heroId==='resident'&&!work&&!carried&&assets[decorativeHandheld]?decorativeHandheld:null;
     const held=work?.tool??carried??styleProp;
@@ -115,7 +116,7 @@ export function createHeroHands(assets){
       const raising=motion==='hoist'?.48:motion==='set'?-.20:motion==='gather'||motion==='signal'?.27:.11;
       const wield=right&&raid?.weaponClass;
       pivot.position.set(side*sideOffset+(wield?halfHeight*-.11:0)-side*(carried?halfHeight*.17:0)+attack*halfHeight*.20-wide,
-        -halfHeight*(rest-swing*.04)+attack*halfHeight*raising+(carried?halfHeight*.09:0),-.52-swing*.03+attack*.10);
+        -halfHeight*(rest-swing*.04)+attack*halfHeight*raising+(carried?halfHeight*.09:0),-.52-swing*.03+attack*.10+(right?saw*.16:0));
       pivot.rotation.set(.11+swing*.20+attack*.22,side*inward+attack*.30,side*-.055+attack*(motion==='pour'?.68:.11));
       if(right&&held&&(beat||carried||styleProp)){
         if(arm.workKey!==held){

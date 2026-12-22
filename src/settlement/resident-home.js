@@ -1,3 +1,5 @@
+import {residentStoryRewards} from './resident-story-catalog.js';
+import {landingKeepsake,landingReserve} from './resident-landing.js';
 import {zodiacCatalogue} from './flower-catalog.js';
 import {footprint,footprintsOverlap,makeNavigation,roadDistance,entrance} from './layout.js';
 import {facingDoor} from './cottage-visit.js';
@@ -10,6 +12,8 @@ export const zodiacHomeCatalog=Object.freeze(Object.fromEntries(zodiacCatalogue.
 })));
 export const homeCatalog=Object.freeze({
   ...zodiacHomeCatalog,
+  ...residentStoryRewards,
+  [landingKeepsake]:{name:"Riverside sketchbook",side:"interior",slot:"shelf",asset:"openJournal",size:.56,storyReward:true},
   'garden-flowers':{name:'Sunset flowers',side:'garden',slot:'planter',asset:'flowers',price:20,size:1.5},
   'garden-tree':{name:'Little garden tree',side:'garden',slot:'planter',asset:'treeSmall',price:42,requires:7,size:2.1},
   'garden-bench':{name:'Garden bench',side:'garden',slot:'seat',asset:'bench',price:30,size:2.0},
@@ -40,7 +44,7 @@ export function homeCottage(state){
 }
 export function setUpHome(state,extra=[]){
   if(personalLand(state))return true;
-  const sitesTaken=[...state.buildings,...state.jobs.map(j=>j.pose)].map(p=>footprint(p,.35)).concat(extra);
+  const sitesTaken=[...state.buildings,...state.jobs.map(j=>j.pose)].map(p=>footprint(p,.35)).concat(extra,landingReserve(state)??[]);
   const nav=makeNavigation(state.buildings,state.ownedPlots,.36,extra);
   const root=nav.project({x:0,z:0});
   for(const [x,z] of sites){
@@ -55,7 +59,7 @@ export function setUpHome(state,extra=[]){
   return false;
 }
 export function purchaseHomeDecoration(state,key){
-  if(!Object.hasOwn(homeCatalog,key)||!personalLand(state))return null;
+  if(!Object.hasOwn(homeCatalog,key)||homeCatalog[key].storyReward||!personalLand(state))return null;
   const home=state.realm.residentHome,item=homeCatalog[key];
   if(!Array.isArray(home.owned))home.owned=[];
   if(home.owned.includes(key))return {paid:0};
@@ -64,6 +68,24 @@ export function purchaseHomeDecoration(state,key){
   if(purse.gold<item.price)return null;
   purse.gold-=item.price;home.owned.push(key);
   return {paid:item.price};
+}
+export function restoreLandingKeepsake(state){
+  const home=personalLand(state)&&state.realm.residentHome;
+  if(!state.realm.landing?.rewarded||!home)return false;
+  if(!Array.isArray(home.owned))home.owned=[];
+  if(home.owned.includes(landingKeepsake))return false;
+  home.owned.push(landingKeepsake);
+  return true;
+}
+export function restoreChapterKeepsakes(state){
+  const home=personalLand(state)&&state.realm.residentHome;
+  if(!home)return false;
+  if(!Array.isArray(home.owned))home.owned=[];
+  let changed=false;
+  for(const id of Object.keys(residentStoryRewards)){
+    if(state.realm.residentChapters?.[id.slice(8)]?.rewarded&&!home.owned.includes(id)){home.owned.push(id);changed=true;}
+  }
+  return changed;
 }
 export function homeHasSurfaceItems(state,key){
   const home=personalLand(state);
@@ -208,7 +230,8 @@ export function relocateHomeDecoration(state,key,point,side,eye,nav,room){
   return true;
 }
 export function personalLotClear(state,pose){
-  const home=personalLand(state);return !home||!footprintsOverlap(home.lot,footprint(pose,.34));
+  const home=personalLand(state),landing=landingReserve(state),area=footprint(pose,.34);
+  return (!home||!footprintsOverlap(home.lot,area))&&(!landing||!footprintsOverlap(landing,area));
 }
 export function atHomeGarden(state,eye){
   const home=personalLand(state);

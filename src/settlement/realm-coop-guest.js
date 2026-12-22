@@ -1,6 +1,6 @@
-import {residentJobCue,residentJobCarry} from './resident-job-art.js';
-import {abandonResidentJob,finishResidentStep,residentDistrictName,residentJobs,residentJobTarget} from './resident-jobs.js';
-import {classPassMark,classRoundLength,classroomSeat} from './resident-class.js';
+import {handoffCue,residentJobCue,residentJobCarry} from './resident-job-art.js';
+import {abandonResidentJob,canUseJobTarget,finishResidentClass,finishResidentStep,residentDistrictName,residentJobs,residentJobTarget} from './resident-jobs.js';
+import {classroomSeat} from './resident-class.js';
 import {makeClassPanel} from './resident-class-panel.js';
 import {recordVisitJob} from './resident-visit-work.js';
 import {pickPOVTarget} from './pov-focus.js';
@@ -92,6 +92,20 @@ const portrait=matchMedia('(orientation: portrait)'),rotate=el('pov-rotate'),set
 const message=text=>{el('guest-state').textContent=text;};
 const visitPurse={gold:0,job:null,skills:{}};
 const localWorkState=()=>({buildings:state.buildings,realm:{residentWork:visitPurse}});
+function visitorRecipient(nav){
+  const job=visitPurse.job,definition=residentJobs[job?.id];
+  if(!definition?.steps[job.index]?.handoff)return null;
+  const id=state.realm.workLeads?.[definition.district];
+  const person=village.people.find(p=>p.id===id);
+  if(person){
+    const appearance=village.visual(person);
+    if(!appearance.hidden&&!appearance.sleeping&&!person.away&&nav.clear(person))return person;
+  }
+  // Older snapshots and Westwatch may not expose an NPC. The host district's
+  // explicit visitor hand-in station is the available handover in that case.
+  const waiting=residentJobTarget(localWorkState(),nav);
+  return waiting?.stand?{...waiting.stand,id:'visitor-desk-'+definition.district,name:residentDistrictName(definition.district)+' visitor desk'}:null;
+}
 let lastWorkAt=-Infinity,workBusy=false,earnedHere=0;
 const workDialog=document.createElement('dialog');
 workDialog.id='guest-work-board';
@@ -123,9 +137,9 @@ function showWork(){
 }
 const classPanel=makeClassPanel({
   ended(){if(active&&inside)view.setHeroPOV(controller.pose);},
-  async completed(result){
-    if(!active||!inside||visitPurse.job?.id!=='classwork'||result.answered!==classRoundLength||result.score<classPassMark)return null;
-    visitPurse.job=null;return payVisit('classwork');
+  completed(result){
+    if(!active||!inside)return null;
+    return finishResidentClass(localWorkState(),result);
   },
 });
 async function payVisit(id){
@@ -141,14 +155,14 @@ function workTarget(){
   if(!active||settings||workBusy||workDialog.open||classPanel.dialog.open||!rotate.hidden||!controller?.pose||!visitPurse.job)return null;
   const eye=controller.pose,nav=controller.navigation;
   if(inside){
-    const seat=visitPurse.job.id==='classwork'&&classroomSeat(inside.site,inside.room,eye,nav);
+    const seat=visitPurse.job.id==='classwork'&&visitPurse.job.index===0&&classroomSeat(inside.site,inside.room,eye,nav);
     return seat?pickPOVTarget(eye,[{label:'Sit for arithmetic',point:seat.focus,lift:.82,seat}],view.projectPOV):null;
   }
-  const target=residentJobTarget(localWorkState(),nav);
-  if(!target||target.id==='classwork'||Math.hypot(eye.x-target.stand.x,eye.z-target.stand.z)>=1.75||!nav.lineClear(eye,target.stand))return null;
+  const target=residentJobTarget(localWorkState(),nav,visitorRecipient(nav));
+  if(!canUseJobTarget(target,eye,nav))return null;
   const near=Math.hypot(eye.x-target.focus.x,eye.z-target.focus.z)<.45;
   const point=near?{x:eye.x+Math.sin(eye.yaw),z:eye.z+Math.cos(eye.yaw)}:target.focus;
-  return pickPOVTarget(eye,[{label:target.label,point,lift:1.05,target}],view.projectPOV);
+  return pickPOVTarget(eye,[{label:target.label,point,lift:target.handoff?1.42:1.05,target}],view.projectPOV);
 }
 function visitorInteract(){
   const work=workTarget();
@@ -160,18 +174,21 @@ function visitorInteract(){
   }
   const now=performance.now();if(now-lastWorkAt<380)return;
   const step=work.target;
-  const result=finishResidentStep(localWorkState(),step,controller.pose,controller.navigation);
+  const nav=controller.navigation;
+  const result=finishResidentStep(localWorkState(),step,controller.pose,nav,visitorRecipient(nav));
   if(result){
-    lastWorkAt=now;view.residentGesture(residentJobCue(step.id,step.index),step.focus,controller.pose);
+    lastWorkAt=now;
+    const cue=step.handoff?handoffCue(step.carry):residentJobCue(step.id,step.index);
+    if(cue)view.residentGesture(cue,step.focus,controller.pose);
     if(result.wage)void payVisit(step.id);
   }
 }
 function updateWorkGuide(eye,nav){
   const guide=el('resident-job-guide'),job=visitPurse.job;
-  if(!job||!eye||!nav){guide.hidden=true;return;}
-  const target=!inside&&residentJobTarget(localWorkState(),nav);
+  if(!job||!eye||!nav){guide.hidden=true;view.setResidentJobStation(null);return;}
+  const target=!inside&&residentJobTarget(localWorkState(),nav,visitorRecipient(nav));view.setResidentJobStation(target||null);
   guide.hidden=false;
-  if(!target){guide.textContent=job.id==='classwork'?'Sit at a classroom desk':'Head outside to finish '+residentJobs[job.id].title;return;}
+  if(!target){guide.textContent=job.id==='classwork'&&job.index===0?'Sit at a classroom desk':'Head outside to finish '+residentJobs[job.id].title;return;}
   const dx=target.stand.x-eye.x,dz=target.stand.z-eye.z;
   const angle=Math.atan2(dx,dz)-eye.yaw;
   const arrow=['↑','↗','→','↘','↓','↙','←','↖'][((Math.round(angle/(Math.PI/4))%8)+8)%8];
