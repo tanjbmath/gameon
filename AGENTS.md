@@ -11,6 +11,16 @@ Develop the standalone game here. Read [the owner notes](PLAYSTORE_ROADMAP.md) a
 
 Forest Expedition is retired: do not link to it from player-facing screens, build its playable entry, or resume its development without explicit approval. Keep the former URL as a redirect to Alderbrook, preserve legacy browser saves in their separate namespace, and retain shared assets and MiniSTEP content. The Forest Epoch within Alderbrook remains active.
 
+## Dialogue layout for kids
+
+Use this reading order for **every GameOn dialogue**, following the approved Riverside Landing design. A child should instantly see **what to read first** and **what they can select**.
+
+1. **Read first:** Put a short title or speaker name and one plain sentence about what's happening in a light, translucent panel. Example: **Riverside Landing** / “Moss is building by the river.”
+2. **What to do:** If a choice is needed, put one short, bold instruction immediately below the update. Say when the choice is optional: “Pick one job, or skip.” For a conversation with no decision, don't invent a prompt or a choice.
+3. **What to select:** Put short, verb-first buttons immediately below the instruction. Give separate choices distinct, softly coloured frames with readable contrast and comfortable tap targets; never rely on colour alone. Riverside: amber **Bring wood**, blue **Carry a crate**, pink **Plant flowers**.
+4. **What happens next:** Don't make children turn on a guide or open a map just to start. In first person, choosing a Riverside job closes the Journal and shows directions automatically. The normal close button is enough to skip an optional offer.
+5. **Compact and consistent:** Let the card fit its content. Remove redundant links and blank space; keep related lines together, and check the reading order at phone width. Don't change other HUD elements or world framing for a dialogue polish.
+
 ## Current campaign scope: expeditions paused
 
 Dungeon expeditions and their equipment are switched off for the main campaign. Keep expedition code, assets, tests, earned gear and trophies, and saved run checkpoints in the repository/save. Do not add dungeon work or advertise dungeon loot or equipment in the active game without renewed approval. Heroes, their standard defense kit, Westwatch raids, first-person town play, and landmark commissions remain active. Older adventure sections below describe retained work, not current release scope.
