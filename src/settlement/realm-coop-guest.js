@@ -292,7 +292,7 @@ async function load(frame){
     village=createCitizens(state,()=>.45);
     roster(frame,true);
     const front=frontier(state);
-    view=await createSettlementView(world,state,village,{extension:front,showPlayerAvatar:false});
+    view=await createSettlementView(world,state,village,{extension:front,showPlayerAvatar:false,visitScenery:true});
     if(session.status().stage!=='connected')return;
     if(latest!==frame)roster(latest);
     view.setCoopAvatar(remote);
@@ -329,7 +329,7 @@ function render(now){
     const other=view.coopPoint(),eye=controller.pose,nav=controller.navigation;
     const door=doorTarget(),focus=el('guest-door-focus'),button=el('pov-interact');
     const job=workTarget();
-    const at=job?.at??(door&&!doorPending?view.projectPOV(door.focus.x,door.focus.z,1.32):null);
+    const at=job?.at??(door&&!doorPending?view.projectPOV(door.focus.x,door.focus.z,door.lift??1.32):null);
     button.textContent=job?.label??'Open door';
     updateWorkGuide(eye,nav);
     button.hidden=focus.hidden=!at?.visible;

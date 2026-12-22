@@ -20,8 +20,10 @@ const palettes={
 
 };
 export function makeTownInterior(kind,assets){
-  const {width:w,depth:d,fixtures:f}=allTownInteriors[kind],medieval=kind.startsWith('med'),h=medieval?medievalRoomHeight(kind):3.25;
-  const [wall,timber,accent]=palettes[kind]??medievalInteriorPalette(kind);
+  const {width:w,depth:d,fixtures:f,dress,era}=allTownInteriors[kind],medieval=kind.startsWith('med'),h=medieval?medievalRoomHeight(kind):3.25;
+  const eraPalettes={industrial:['#e4d2b5','#9d7856','#637c78'],modern:['#ecedd8','#b99872','#529090'],space:['#e1eee5','#b7b9a1','#518887']};
+  const [wall,timber,accent]=eraPalettes[era]??palettes[dress??kind]??medievalInteriorPalette(kind);
+  if(dress)kind=dress;
   const scene=new THREE.Scene();
   scene.background=new THREE.Color(wall);
   scene.add(new THREE.HemisphereLight('#fff5dd','#a9948a',2.1));

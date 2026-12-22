@@ -138,7 +138,8 @@ test('visitors can only cross the cottage door in person, without changing the h
   const {entrance}=await import('../src/settlement/layout.js');
   const s=newRealm(()=>.5), nav=heroGround(s), save=JSON.stringify(s);
   const site=s.buildings.find(p=>p.id==='home-west');
-  const stand=entrance(site,1.25),door=entrance(site,0);
+  const {raisedDoor}=await import('../src/settlement/raised-doors.js');
+  const r=raisedDoor(site),stand=r.world(r.inverse(r.focus).x,r.stairs[0][1]+.45),door=r.focus;
   const yaw=Math.atan2(door.x-stand.x,door.z-stand.z),request={yaw,pitch:0,space:'cottage'};
   const remote={...stand,yaw,moving:false};
   assert.equal(guestDoorTransition(s,spawnWalkGuest(nav),nav,null,request),null);

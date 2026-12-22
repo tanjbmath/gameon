@@ -1,3 +1,7 @@
+import {createCraftBenchArt} from './resident-craft-art.js';
+import {historicDoorKinds} from './town-door-catalog.js';
+import {raisedDoor,stepFloorOnDoors} from './raised-doors.js';
+import {mountMountainTrail} from './scenery-trail-art.js';
 import {makeTraversalScene} from './resident-traversal-scene.js';
 import {fernWeeds,forageStage,forageVisualKey,plantedResource,resourceNode} from './resident-forage.js';
 import {makeLandingArt} from './resident-landing-art.js';
@@ -108,7 +112,7 @@ const tentPalettes = {
   nursery: ['#bfdc99','#b4dca9','#d1e5ad'],
 };
 
-export async function createSettlementView(container, state, village, {extension,showPlayerAvatar=true,residentScenery=false,onWorldSound,onWorldSoundTrack,showReview=false,trafficPreview=null,keepFrame=false,cameraHeadroom=0,dressGround,groundReviewTint,settledSeason=false}={}) {
+export async function createSettlementView(container, state, village, {extension,showPlayerAvatar=true,residentScenery=false,visitScenery=false,onWorldSound,onWorldSoundTrack,showReview=false,trafficPreview=null,keepFrame=false,cameraHeadroom=0,dressGround,groundReviewTint,settledSeason=false}={}) {
   // keepFrame keeps the drawing buffer after a frame composites, which is what lets
   // a preview page read back the pixels it just drew. Off by default: the game
   // never reads its own frames.
@@ -153,6 +157,12 @@ export async function createSettlementView(container, state, village, {extension
       heroCamera.updateProjectionMatrix();
     }
   }
+  let stairSignature=-1,viewSills=[];
+  function viewWalkingHeight(x,z){
+    const next=incidentLayout;
+    if(stairSignature!==next){stairSignature=next;viewSills=state.buildings.map(raisedDoor).filter(Boolean);}
+    return Math.max(walkingHeight(x,z),stepFloorOnDoors(viewSills,{x,z}));
+  }
   function setHeroPOV(pose,trackRaid=null){
     if(pose&&!heroCamera)heroCamera=new THREE.PerspectiveCamera(55,width/height,.10,88);
     eye=pose;followRaid=trackRaid;
@@ -188,6 +198,7 @@ export async function createSettlementView(container, state, village, {extension
     return entry.promise;
   }
   let personalRoom=null,homeDraw=null;
+  let craftBenchArt=null,craftPreview=null;
   function preparePersonalHome(){
     return personalRoom??=import('./town-interior-scene.js').then(m=>dressResidentRoom(m.makeTownInterior('cabin',assets),state,assets))
       .catch(error=>{personalRoom=null;throw error;});
@@ -258,6 +269,7 @@ export async function createSettlementView(container, state, village, {extension
   scene.add(sun,sun.target,hemi);
   const water = addLandscape(scene,dressGround);
   const roads=installEraRoads(scene);
+  if(residentScenery||visitScenery)mountMountainTrail(scene);
   const decor = [...landscapeDecor(),...(residentScenery?fernWeeds:[])].filter(item=>!extension?.clear(item));
   const doorstepLanes=installLocalLaneVisual(scene,decor,elevation,roads);
 
@@ -281,7 +293,7 @@ export async function createSettlementView(container, state, village, {extension
   const fieldNodes=new Map(),resourceCells=new Map(),resourceId=new WeakMap();
   const cell=(x,z)=>Math.floor(x/4)+':'+Math.floor(z/4);
   function registerResources(mesh,items,tree=false){
-    if(!residentScenery)return;
+    if(!residentScenery&&!visitScenery)return;
     const entries=[];
     items.forEach((item,i)=>{
       let node=resourceId.get(item);
@@ -714,7 +726,7 @@ export async function createSettlementView(container, state, village, {extension
   const plantingSoil=new THREE.Mesh(new THREE.CircleGeometry(.44,12).rotateX(-Math.PI/2),plantingSoilMaterial);
   plantingSoil.receiveShadow=true;plantingSoil.visible=false;scene.add(plantingSoil);
   function renderTownTrees(dt){
-    const stamp=residentScenery?forageVisualKey(state):'';
+    const stamp=residentScenery||visitScenery?forageVisualKey(state):'';
     if(treeCoverStamp!==incidentLayout||stamp!==forageStamp){
       forageStamp=stamp;
       let remapBlossom=treeCoverStamp!==incidentLayout;
@@ -1728,7 +1740,10 @@ export async function createSettlementView(container, state, village, {extension
     return { mesh, structure, crops, level: pose.level, era:pose.era, farmDressing, wheel, fan, light, ore, windows, waiting, animate, renderedEraAsset:eraStructure&&(!fittedDoor||extras.has(entranceAsset))?eraAsset:null };
   }
   function hasTownDoor(pose){
-    return pose.era!=='medieval'||(Object.hasOwn(medievalRooms,pose.kind)
+    const rendered=houses.get(pose.id);
+    if(historicDoorKinds.includes(pose.kind))return !!rendered?.structure;
+    if(pose.era==='space'&&(spaceSite(pose)||spaceLandmark(pose)))return !!rendered&&!rendered.pendingSpace;
+    return pose.era!=='medieval'||!Object.hasOwn(medievalRooms,pose.kind)||(Object.hasOwn(medievalRooms,pose.kind)
       &&houses.get(pose.id)?.renderedEraAsset===medievalRooms[pose.kind].model);
   }
   function syncBuildings() {
@@ -2610,6 +2625,8 @@ export async function createSettlementView(container, state, village, {extension
     tree.rotation.z=!reduceMotion.matches&&chopAge<.65?.052*Math.sin(chopAge*28)*Math.exp(-4*chopAge):0;
     baseTime = state.time;
     homeDraw??=createResidentHomeArt(scene,state,assets,walkingHeight,flowersView.model,()=>{dirty=true;shadowDirty=true;});homeDraw.sync();
+    craftBenchArt??=createCraftBenchArt(scene,state,assets,walkingHeight);
+    craftBenchArt.set(craftPreview);craftBenchArt.sync(workNow,reduceMotion.matches);
     syncBuildings();
     renderTownTrees(dt);
     flowersView.sync(dt,reduceMotion.matches);
@@ -2881,7 +2898,7 @@ export async function createSettlementView(container, state, village, {extension
     if (!dirty) return;
     if(eye){
       const {x,z,yaw,pitch}=eye;
-      const y=(eye.spectating||eye.resting||eye.seated?eye.eyeY:undefined)??((roomView&&!eye.spectating?0:(eye.footY??walkingHeight(x,z)))+1.62);
+      const y=(eye.spectating||eye.resting||eye.seated?eye.eyeY:undefined)??((roomView&&!eye.spectating?0:(eye.footY??viewWalkingHeight(x,z)))+1.62);
       heroCamera.position.set(x,y,z);
       const flat=Math.cos(pitch);
       heroCamera.lookAt(x+Math.sin(yaw)*flat,y+Math.sin(pitch),z+Math.cos(yaw)*flat);
@@ -3107,7 +3124,7 @@ export async function createSettlementView(container, state, village, {extension
     return (blossomPlanSnapshot||[]).map(entry=>({x:entry.item.x,z:entry.item.z,radius:entry.radius,size:entry.size,points:entry.points.length,near:!!entry.near}))
       .sort((a,b)=>b.radius-a.radius);
   }
-  return { setTraversalRoute:route=>{traversalArt(route);dirty=true;shadowDirty=true;}, nearbyForage, setLandingStory, setChapterDecor, setResidentJobStation, flowerPreview:flowersView.preview, blossomCrowns, loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, projectPOV, setCoopAvatar, coopPoint:()=>coopPoint, blossomAudit:()=>({...blossomAudit}), citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
+  return { setCraftPreview:preview=>{craftPreview=preview;dirty=true;}, setTraversalRoute:route=>{traversalArt(route);dirty=true;shadowDirty=true;}, nearbyForage, setLandingStory, setChapterDecor, setResidentJobStation, flowerPreview:flowersView.preview, blossomCrowns, loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, projectPOV, setCoopAvatar, coopPoint:()=>coopPoint, blossomAudit:()=>({...blossomAudit}), citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
     resetCamera, lookToOwlcrest, setHeroPOV, setResidentFishing, showResident, residentPortrait, residentGesture:(cue,point,viewEye)=>{
       heroHands?.swingWork(cue.tool,cue.motion);
       if(cue.visual==='wood')lastChop=performance.now();

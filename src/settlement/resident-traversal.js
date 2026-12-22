@@ -26,8 +26,8 @@ export function traversalRoute(nav){
   return null;
 }
 export const footHeight=(eye)=>Number.isFinite(eye.footY)?eye.footY:walkingHeight(eye.x,eye.z);
-function support(route,p,height){
-  let y=walkingHeight(p.x,p.z);
+function support(route,p,height,nav){
+  let y=Math.max(walkingHeight(p.x,p.z),nav.stepFloor?.(p,height)??-Infinity,nav.sceneryTop?.(p,.085,height)??-Infinity);
   for(const b of route?.blocks??[])if(at(p,b,.185)&&b.top<=height)y=Math.max(y,b.top);
   return y;
 }
@@ -35,7 +35,7 @@ function solid(route,p,height){
   return (route?.blocks??[]).some(b=>at(p,b,.19)&&height<b.top-.015&&height+eyeHeight+.05>b.bottom);
 }
 function lineOkay(nav,a,b,route,height){
-  return nav.clear(b)&&nav.lineClear(a,b)&&!solid(route,b,height);
+  return nav.clear(b)&&nav.lineClear(a,b)&&!solid(route,b,height)&&!nav.sceneryBlocks?.(a,b,height);
 }
 export function requestJump(eye){
   if(!eye||eye.grounded===false||eye.climbing)return false;
@@ -64,16 +64,17 @@ export function walkVertical(eye,dx,dz,dt,nav,route,climbInput=0){
   // A landing must cross the actual top from above. Standing on the
   // ground never selects an overhead deck as a new surface.
   if(nextY<y){
-    const floor=support(route,eye,y+.018);
+    const floor=support(route,eye,y+.018,nav);
     if(nextY<=floor){nextY=floor;vy=0;eye.grounded=true;}
   }
   y=nextY;
   function attempt(p){
     let h=y;
     if(eye.grounded!==false){
-      const floor=support(route,p,y+stepUp);
+      const floor=support(route,p,y+stepUp,nav);
       if(floor>y+stepUp+.001)return false;
       if(floor>=y-.08)h=floor;
+      h=Math.max(h,nav.stepFloor?.(p,y+.36)??-Infinity,nav.sceneryTop?.(p,.19,y+stepUp)??-Infinity);
       // At a stair's edge, step onto the next tread as the capsule overlaps it.
       for(const b of route?.blocks??[])if(at(p,b,.19)&&b.top<=y+stepUp&&b.top>h)h=b.top;
     }
@@ -86,6 +87,6 @@ export function walkVertical(eye,dx,dz,dt,nav,route,climbInput=0){
       if(dz)attempt({x:eye.x,z:eye.z+dz});
     }
   }
-  if(eye.grounded!==false&&y-support(route,eye,y+.027)>.085)eye.grounded=false;
+  if(eye.grounded!==false&&y-support(route,eye,y+.027,nav)>.085)eye.grounded=false;
   eye.footY=y;eye.vy=vy;
 }
