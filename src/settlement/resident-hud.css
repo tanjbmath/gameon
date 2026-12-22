@@ -110,3 +110,12 @@ body.resident-campaign>header #resident-walk{min-width:0}
   left:50%;right:auto;translate:-50% 0;width:max-content;
   max-width:min(320px,calc(100% - var(--hud-left) - var(--hud-right) - 172px));
 }
+
+/* One non-interactive, constant-screen-size marker for the local resident.
+   The pins layer sits underneath the actual HUD controls. */
+#local-resident-star{
+  position:absolute;left:0;top:0;width:22px;height:22px;
+  margin:-11px 0 0 -11px;pointer-events:none;
+  filter:drop-shadow(0 1px 1px #172a23b0);
+}
+#local-resident-star svg{display:block;width:22px;height:22px}

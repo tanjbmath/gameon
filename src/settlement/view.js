@@ -1,3 +1,4 @@
+import {residentMarkerScreen} from './resident-marker.js';
 import {woolPickups,sheepRecentlyShorn} from './resident-wool.js';
 import {handmadeDecorAssets} from './handmade-decor.js';
 import {createCraftBenchArt} from './resident-craft-art.js';
@@ -2053,6 +2054,12 @@ export async function createSettlementView(container, state, village, {extension
     }
     dirty=true;
   }
+  function residentMarkerPoint(){
+    if(eye||roomView||!residentActor?.group.visible||residentActor.person.id!==residentId)return null;
+    const actor=residentActor,p=actor.group.position;
+    projection.set(p.x,p.y+actor.height+.24,p.z).project(camera);
+    return residentMarkerScreen(projection,width,height);
+  }
   function residentPortrait(canvas,look){
     const output=canvas.getContext('2d');
     if(!output)return;
@@ -3153,7 +3160,7 @@ export async function createSettlementView(container, state, village, {extension
       .sort((a,b)=>b.radius-a.radius);
   }
   return { setCraftPreview:preview=>{craftPreview=preview;dirty=true;}, setTraversalRoute:route=>{traversalArt(route);dirty=true;shadowDirty=true;}, nearbyForage, nearbyPublicSeats, setLandingStory, setChapterDecor, setResidentJobStation, flowerPreview:flowersView.preview, blossomCrowns, loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, projectPOV, setCoopAvatar, coopPoint:()=>coopPoint, blossomAudit:()=>({...blossomAudit}), citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
-    resetCamera, lookToOwlcrest, setHeroPOV, setResidentFishing, showResident, residentPortrait, residentGesture:(cue,point,viewEye)=>{
+    resetCamera, lookToOwlcrest, setHeroPOV, setResidentFishing, showResident, residentMarkerPoint, residentPortrait, residentGesture:(cue,point,viewEye)=>{
       heroHands?.swingWork(cue.tool,cue.motion);
       if(cue.visual==='wood')lastChop=performance.now();
       if(point&&viewEye){

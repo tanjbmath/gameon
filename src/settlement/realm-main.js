@@ -100,7 +100,7 @@ world.setAttribute('aria-label','Alderbrook. Drag to pan, or tap a citizen to fo
 document.body.replaceChildren(world,loading);
 document.body.classList.add("resident-campaign");
 document.body.insertAdjacentHTML('beforeend',`
-<div id="pins"><button id="portal" data-act="party" hidden>${icon('spark')} Explore</button></div>
+<div id="pins"><span id="local-resident-star" hidden aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m12 2.1 2.94 6.18 6.81 .89-4.98 4.78 1.29 6.78L12 17.37l-6.06 3.36 1.29-6.78-4.98-4.78 6.81-.89z" fill="#ffdc65" stroke="#573717" stroke-width="1.7" stroke-linejoin="round"/></svg></span><button id="portal" data-act="party" hidden>${icon('spark')} Explore</button></div>
 <header>
   <button id="brand" class="plate" data-act="home" title="Return to town centre"><img src="./icons/epochs-emblem-v1.svg" alt=""><span class="town-brand-copy"><span class="town-brand-name">Alderbrook</span><small id="season"></small></span></button>
   <span id="resident-purse" class="plate"></span>
@@ -1316,6 +1316,14 @@ function hud() {
   if(panel==='party'&&dialog.open) party=party.filter(id=>r.people[id]&&!status(s,id));
   renderPanel();
 }
+const residentStar=$('#local-resident-star');
+let lastStarPosition='';
+function updateResidentStar(point){
+  residentStar.hidden=!point;
+  if(!point)return;
+  const position=Math.round(point.x)+'px '+Math.round(point.y)+'px';
+  if(position!==lastStarPosition){lastStarPosition=position;residentStar.style.translate=position;}
+}
 let last=performance.now(),nextSave=last,nextHud=0,drawnLandingPhase=-1;
 function frame(now) {
   const overlay=expeditionView,run=r.trip?.dungeon;
@@ -1333,6 +1341,7 @@ function frame(now) {
     drawnLandingPhase=chapterPhase;view.setLandingStory();
   }
   if(overlay&&run){
+    updateResidentStar(null);
     // Keep warnings visible across slow frames without slowing town income.
     if(raw&&!finishingExpedition){
       const vector=overlay.input();
@@ -1364,6 +1373,7 @@ function frame(now) {
       chapter?.carrying&&chapterCatalog[chapterId]?.choices[chapter.choice]?.carry;
     view.setResidentCarry(povHero&&!heroPOV.seated&&!cottageInside&&!riverLine?(storyCarry||residentJobCarry(work)):null);
     view.render(delta,!!povHero||input.active(),Math.min(.25,delta),heroWalk);
+    updateResidentStar(!povHero?view.residentMarkerPoint():null);
     if(povHero){if(!cottageInside&&!povStatus)parcel.sync(now);updateLanternGuide(now);updateJobGuide();updateLandingGuide(now);updatePOVInteractions(now);$('#resident-home-decor').hidden=Boolean(homePlacement)||restingAtHome||heroPOV.seated||!(personalInside||(!cottageInside&&atHomeGarden(s,heroPOV.pose)));}
     coopHost?.draw(coopEye());
     const pin=$('#portal'),g=campaignExpeditions&&gates[r.gate?.index];
