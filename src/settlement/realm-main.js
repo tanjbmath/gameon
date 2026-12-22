@@ -1,3 +1,4 @@
+import {applyLandingAction,chooseLandingPath,landingGoal,landingName,landingPaths,landingPhase,landingPoint,landingPropPositions,startLanding} from './resident-landing.js';
 import {advanceRiverLine,castRiverLine,countRiverCatch,reelRiverFish,riverCastTarget,riverFishName} from './resident-fishing.js';
 import {waterHeight} from './fishing.js';
 import {claimVisitWork,visitWorkKey} from './resident-visit-work.js';
@@ -5,7 +6,7 @@ import {classroomSeat} from './resident-class.js';
 import {makeClassPanel} from './resident-class-panel.js';
 import {mountResidentPersonalUI} from './resident-personal-store.js';
 import {residentJobCarry,residentJobCue} from './resident-job-art.js';
-import {aimHomeGround,atHomeGarden,canPlaceHomeDecoration,homeCatalog,homeDecorFootprint,homeInteriorFixtures,homeBedInReach,homeBedView,homeDoor,personalLand,relocateHomeDecoration,setUpHome} from './resident-home.js';
+import {aimHomeGround,atHomeGarden,canPlaceHomeDecoration,homeCatalog,homeDecorFootprint,homeInteriorFixtures,homeBedInReach,homeBedView,homeDoor,personalLand,relocateHomeDecoration,restoreLandingKeepsake,setUpHome} from './resident-home.js';
 import {mountResidentHomeMenu} from './resident-home-menu.js';
 import {castleObstacles} from './medieval-castle.js';
 import {interiorNavigation as personalNavigation,townInteriors as privateRoomLayouts} from './town-interiors.js';
@@ -25,7 +26,7 @@ import {lanternPickup,lanternPhase,lanternKeeper,lanternInReach,takeLantern} fro
 import {adjacentTownRooms,interiorNavigation,nearInteriorExit,townRoomFor,resolveTownRoomSite} from './town-interiors.js';
 import {cottageRoom,cottageNavigation,cottageDoor,nearCottageExit,nearCottageResident} from './cottage-visit.js';
 import {createParcelHUD} from './town-favor-ui.js';
-import {createHeroPOV} from './hero-pov.js';
+import {createHeroPOV,heroGround} from './hero-pov.js';
 import {checkpoint} from './realm-idle.js';
 import {bindTownControls} from './town-controls.js';
 import {stepDungeon} from './dungeon.js';
@@ -106,6 +107,7 @@ document.body.insertAdjacentHTML('beforeend',`
   <div class="pov-head"><span class="plate" id="pov-name" tabindex="-1"></span><div class="pov-actions">
     <button class="plate" id="pov-fullscreen" data-act="pov-fullscreen" aria-label="Full screen" title="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg></button>
     <button class="plate" id="resident-home-decor" data-act="decorate-home" hidden>Decorate</button>
+    <button class="plate" id="pov-story-journal" data-act="journal" aria-label="Journal" title="Journal">${icon('envelope')}</button>
     <button class="plate" data-act="pov-settings" aria-controls="pov-settings" aria-expanded="false">Look settings</button>
     <button class="plate" data-act="pov-exit">Town view</button></div></div>
   <div class="plate" id="pov-settings" hidden>
@@ -119,6 +121,7 @@ document.body.insertAdjacentHTML('beforeend',`
   <span class="plate" id="coop-visit-note" role="status" hidden></span>
   <span class="plate" id="pov-personal-gold"></span>
   <div class="plate" id="resident-job-guide" role="status" hidden></div>
+  <button class="plate" id="resident-landing-guide" data-act="journal" hidden></button>
   <p class="plate" id="resident-fishing-guide" role="status" hidden></p>
   <div class="plate" id="pov-raid-cue" role="status" hidden></div>
   <div class="plate" id="pov-lantern-guide" hidden><span id="pov-lantern-arrow" aria-hidden="true">↑</span><span id="pov-lantern-label" role="status"></span></div>
@@ -310,7 +313,7 @@ function updateLookMode(mode){
 }
 const obscured=()=>[world,...document.querySelectorAll('body > :is(header,aside,#alerts,#bottom,#pins)')];
 const heroPOV=createHeroPOV({surface:$('#pov-surface'),joystick:$('#pov-stick'),state:s,
-  sensitivity:()=>preferences.sensitivity/100,canControl:()=>!!povHero&&!restingAtHome&&!classSession&&!controlsOpen&&!homeMenuDialog.open&&!personalStoreDialog.open&&!document.hidden&&rotatePanel.hidden,lookMode:updateLookMode,changed:()=>view.invalidate(),leave:()=>riverLine?stopResidentFishing():homePlacement?cancelHomePlacement():cottageInside&&!povStatus?dismissPOVDialogue():exitHeroView(),interact:usePOVInteraction});
+  sensitivity:()=>preferences.sensitivity/100,canControl:()=>!!povHero&&!restingAtHome&&!classSession&&!controlsOpen&&!homeMenuDialog.open&&!personalStoreDialog.open&&!dialog.open&&!document.hidden&&rotatePanel.hidden,lookMode:updateLookMode,changed:()=>view.invalidate(),leave:()=>riverLine?stopResidentFishing():homePlacement?cancelHomePlacement():cottageInside&&!povStatus?dismissPOVDialogue():exitHeroView(),interact:usePOVInteraction});
 
 const parcel=createParcelHUD({state:s,village:game.village,hero:heroPOV,view,$,
   take:id=>{const changed=startParcelFavor(s,id);if(changed)void save();return changed;},
@@ -452,7 +455,7 @@ function updateResidentFishing(dt,now){
 }
 
 function currentPOVTarget(){
-  if(!povHero||povStatus||cottageOpening||controlsOpen||homeMenuDialog.open||personalStoreDialog.open||classSession||!rotatePanel.hidden)return null;
+  if(!povHero||povStatus||cottageOpening||controlsOpen||dialog.open||homeMenuDialog.open||personalStoreDialog.open||classSession||!rotatePanel.hidden)return null;
   const eye=heroPOV.pose,nav=heroPOV.navigation;
   if(!eye||!nav||riverLine)return null;
   const targets=[];
@@ -482,6 +485,14 @@ function currentPOVTarget(){
       const near=Math.hypot(eye.x-work.focus.x,eye.z-work.focus.z)<.45;
       const focus=near?{x:eye.x+Math.sin(eye.yaw),z:eye.z+Math.cos(eye.yaw)}:work.focus;
       add('job-step',work.label,focus,1.05,work);
+    }
+    const story=!work&&r.landing?.pinned&&landingGoal(s,nav);
+    if(story&&story.type!=='visit'&&Math.hypot(eye.x-story.point.x,eye.z-story.point.z)<1.55&&nav.lineClear(eye,story.point)){
+      const here=Math.hypot(story.point.x-eye.x,story.point.z-eye.z)<.65;
+      const props=landingPropPositions(r.landing.z);
+      const focus=story.type==='reward'?props.bench:story.type==='help'?props[r.landing.path]:
+        here?{x:eye.x+Math.sin(eye.yaw),z:eye.z+Math.cos(eye.yaw)}:story.point;
+      add('landing-step',story.label,focus,.95,story);
     }
     const water=riverCastTarget(eye,nav);
     if(water)add('fish','Cast line',water,waterHeight-view.homeTerrainHeight(water.x,water.z)+.12);
@@ -629,9 +640,28 @@ function usePOVInteraction(){
     riverNoticeUntil=0;
     fishMessage('Casting…');
     view.setResidentFishing(riverLine);
+  }else if(target.kind==='landing-step'){
+    const goal=target.resident;
+    const result=applyLandingAction(s,goal,eye,heroPOV.navigation);
+    if(!result)return;
+    dismissPOVDialogue();
+    if(result.type==='pickup'){
+      const prop=landingPaths[result.path].carry;
+      view.residentGesture({...residentJobCue('stock',0),prop,tool:prop},goal.point,eye);
+      sayInPOV(landingName,'Take it down to the river.');
+    }else if(result.type==='help'){
+      const path=landingPaths[result.path],flowers=result.path==='flowers';
+      const cue=residentJobCue(flowers?'water':'stock',1);
+      view.residentGesture(flowers?cue:{...cue,prop:path.carry,tool:path.carry},goal.point,eye);
+      sayInPOV(landingName,landingPhase(s)===3?'Thanks for helping! Your keepsake is ready.':'That helps! Come back when the landing opens.');
+    }else{
+      restoreLandingKeepsake(s);
+      sayInPOV(landingName,'You earned a Riverside sketchbook! Find it under Decorate in your cottage.');
+    }
+    view.setLandingStory();updateLandingGuide();void save();
   }else if(target.kind==='job-lead'){
     const person=target.resident,info=r.people[person.id];
-    offerJobs(person,info?.name??person.name,info?.sector);
+    if(person.id!=='moss'||!offerLandingStory(person))offerJobs(person,info?.name??person.name,info?.sector);
   }else if(target.kind==='job-step'){
     const now=performance.now();
     if(now-lastJobStep<380)return;
@@ -676,6 +706,7 @@ function usePOVInteraction(){
   }else if(target.kind==='resident'){
     const person=target.resident;
     const info=r.people[person.id],name=info?.name??person.name;
+    if(person.id==='moss'&&offerLandingStory(person))return;
     if(!r.parcelFavor&&!person.watch&&townTalk.readyForFavor(person.id)&&parcel.canOffer(person.id)){
       parcelOffer=person.id;townTalk.madeOffer(person.id);
       sayInPOV(name,parcelOfferLine,9000);
@@ -883,6 +914,58 @@ function people(select) {
       <b>${busy||'Watch ›'}</b></button>`;
     });
 }
+function offerLandingStory(person){
+  const d=r.landing;
+  if(!d||d.pinned||d.helped||d.path)return false;
+  const info=r.people.moss;
+  if(!residentWork(s).job&&info&&residentLead(s,info.sector)==='moss')offerJobs(person,info.name,info.sector);
+  else clearJobOffer();
+  parcelOffer=null;
+  sayInPOV('Moss',landingPhase(s)===3?'The riverside landing is open! Want to see it?':
+    'We’re building a landing by the river. Want to help?',17000);
+  const story=document.createElement('button');
+  story.type='button';story.dataset.act='landing-pin';story.textContent='Follow Riverside Landing';
+  jobOptions.prepend(story);
+  jobOptions.hidden=false;return true;
+}
+let landingRoute=null,landingRouteKey='',landingRouteUntil=0;
+function updateLandingGuide(now=performance.now()){
+  const guide=$('#resident-landing-guide'),eye=heroPOV.pose,nav=heroPOV.navigation,d=r.landing;
+  const onJob=residentWork(s).job||r.parcelFavor?.stage==='carrying'||lanternPhase(s)==='carrying';
+  const active=d?.pinned&&povHero&&eye&&nav&&!onJob&&!riverLine&&!cottageInside&&!controlsOpen&&
+    !dialog.open&&!homePlacement&&rotatePanel.hidden&&!povStatus;
+  guide.hidden=!active;
+  if(!active)return;
+  const goal=landingGoal(s,nav);
+  if(!goal){setText(guide,landingPhase(s)===3?'Riverside Landing':'Riverside · Come back when it opens');return;}
+  const dist=Math.hypot(goal.point.x-eye.x,goal.point.z-eye.z);
+  const key=goal.type+':'+goal.point.x+':'+goal.point.z;
+  if(key!==landingRouteKey||now>=landingRouteUntil){
+    landingRouteKey=key;landingRouteUntil=now+1250;
+    landingRoute=dist>2?nav.route(eye,goal.point):null;
+  }
+  const next=landingRoute?.find(p=>Math.hypot(p.x-eye.x,p.z-eye.z)>1.2)??goal.point;
+  const yaw=Math.atan2(next.x-eye.x,next.z-eye.z)-eye.yaw;
+  const arrow=['↑','↗','→','↘','↓','↙','←','↖'][((Math.round(yaw/(Math.PI/4))%8)+8)%8];
+  setText(guide,dist>2?arrow+' '+goal.hint+' · '+Math.ceil(dist)+' m':goal.type==='visit'?'Choose how to help':goal.label);
+}
+function landingJournal(){
+  const d=r.landing;
+  if(!d)return '';
+  const phase=landingPhase(s),path=d.path?landingPaths[d.path]:null;
+  const stage=phase===3?'Open to everyone':phase===2?'The town is laying the river path':'The town has started work';
+  const note=d.rewarded?'You helped build the landing. Your sketchbook is in Decorate.':
+    d.helped?(phase===3?'Visit the landing to pick up your keepsake.':'You helped! Come back when the landing opens.'):
+    d.carrying?'Take your supplies to Riverside Landing.':path?
+      (path.point?'Pick up supplies at '+path.source+'.':'Head to the landing to plant flowers.'):
+      'Moss and the neighbours are making a quiet spot by the river. Help if you like, or leave them to it.';
+  const button=(act,name,id='story-land')=>'<button class="link" data-act="'+act+'" data-id="'+id+'">'+esc(name)+'</button>';
+  return '<article class="riverside-story"><h2>Riverside Landing</h2><small>'+esc(stage)+'</small><p>'+esc(note)+'</p>'+
+    (!d.helped&&!d.carrying?'<div class="landing-choices">'+Object.entries(landingPaths).map(([id,p])=>
+      button('landing-choice',d.path===id?'Tracking: '+p.name:p.name,id)).join('')+'</div>':'')+
+    (!d.rewarded?button('landing-pin',d.pinned?'Unpin guide':'Pin guide'):'')+
+    button('landing-map','Find landing on map')+'</article>';
+}
 function residentJournalText(value){
   if(/^\d+ min away\./.test(value))return 'Welcome home! See what’s happening in town.';
   if(value==='Choose what to help in Districts, or just watch the town grow.')return 'Walk into town and meet the neighbours.';
@@ -899,7 +982,7 @@ function jobBoard(){
   }).join('');
 }
 function journal() {
-  return (report?`<article><h2>${icon('shield')}${esc(report.title)}</h2><p>${esc(residentJournalText(report.text))}</p></article>`:'')+
+  return landingJournal()+(report?`<article><h2>${icon('shield')}${esc(report.title)}</h2><p>${esc(residentJournalText(report.text))}</p></article>`:'')+
     (r.fallen.length?`<article><h2>In memory</h2>${r.fallen.map(p=>esc(p.name)+' · Lv '+p.level).join(', ')}</article>`:'')+
     (campaignExpeditions&&Object.keys(r.relics).length?`<article><h2>Westwatch treasures</h2>${entries(r.relics,(k,n)=>esc(k)+' × '+n+' ')}</article>`:'')+
     r.log.map((item,i)=>showTownJournalEntry(s,item)?`<button class="entry" data-act="event" data-id="${i}"><strong>${esc(item.title)} ›</strong><small>${esc(residentJournalText(item.text))}</small></button>`:'').join('');
@@ -924,6 +1007,7 @@ function renderPanel() {
 }
 function open(name) {
   if(name==='party'&&!campaignExpeditions)return;
+  if(povHero){heroPOV.suspend();dismissPOVDialogue();}
   panel=name;
   report=name==='journal'?r.report:null;
   if(report){r.report=null;save();}
@@ -945,6 +1029,24 @@ document.body.addEventListener('click',e=>{
   if(tabs[act])return open(act);
   switch(act) {
     case 'close':dialog.close();break;
+    case 'landing-pin':
+      if(r.landing&&!r.landing.rewarded){
+        r.landing.pinned=!r.landing.pinned;
+        if(povHero)dismissPOVDialogue();
+        renderPanel();updateLandingGuide();void save();
+      }
+      break;
+    case 'landing-choice':
+      if(chooseLandingPath(s,id)){
+        if(povHero)dialog.close();
+        renderPanel();updateLandingGuide();void save();
+      }
+      break;
+    case 'landing-map':{
+      const p=landingPoint(s);
+      if(p){dialog.close();if(povHero)exitHeroView();centre(p.x,p.z,12);}
+      break;
+    }
     case 'watch':watch(id,e.pointerType);break;
     case 'resident-walk':enterResidentView(e.pointerType);break;
     case 'player':personalUI.openPlayer();break;
@@ -1046,7 +1148,7 @@ function hud() {
   if(panel==='party'&&dialog.open) party=party.filter(id=>r.people[id]&&!status(s,id));
   renderPanel();
 }
-let last=performance.now(),nextSave=last,nextHud=0;
+let last=performance.now(),nextSave=last,nextHud=0,drawnLandingPhase=-1;
 function frame(now) {
   const overlay=expeditionView,run=r.trip?.dungeon;
   const elapsed=document.hidden?0:Math.min(1,Math.max(0,(now-last)/1000));
@@ -1058,6 +1160,10 @@ function frame(now) {
     for(const job of game.step(dt,dt/multiplier))view.reveal(job.pose);
   }
   if(delta&&makeTownDecisions())void save();
+  const chapterPhase=landingPhase(s);
+  if(chapterPhase!==drawnLandingPhase){
+    drawnLandingPhase=chapterPhase;view.setLandingStory();
+  }
   if(overlay&&run){
     // Keep warnings visible across slow frames without slowing town income.
     if(raw&&!finishingExpedition){
@@ -1074,9 +1180,10 @@ function frame(now) {
     }else input.flush();
     if(now<lanternThanksUntil)view.invalidate();
     if(povHero)updateResidentFishing(elapsed,now);
-    view.setResidentCarry(povHero&&!cottageInside&&!riverLine?residentJobCarry(residentWork(s).job):null);
+    const work=residentWork(s).job,storyCarry=r.landing?.carrying&&landingPaths[r.landing.path]?.carry;
+    view.setResidentCarry(povHero&&!cottageInside&&!riverLine?(work?residentJobCarry(work):storyCarry||null):null);
     view.render(delta,!!povHero||input.active(),Math.min(.25,delta),heroWalk);
-    if(povHero){if(!cottageInside&&!povStatus)parcel.sync(now);updateLanternGuide(now);updateJobGuide();updatePOVInteractions(now);$('#resident-home-decor').hidden=Boolean(homePlacement)||restingAtHome||!(personalInside||(!cottageInside&&atHomeGarden(s,heroPOV.pose)));}
+    if(povHero){if(!cottageInside&&!povStatus)parcel.sync(now);updateLanternGuide(now);updateJobGuide();updateLandingGuide(now);updatePOVInteractions(now);$('#resident-home-decor').hidden=Boolean(homePlacement)||restingAtHome||!(personalInside||(!cottageInside&&atHomeGarden(s,heroPOV.pose)));}
     coopHost?.draw(coopEye());
     const pin=$('#portal'),g=campaignExpeditions&&gates[r.gate?.index];
     const spot=!povHero&&g&&view.project(g.x,g.z,4);
@@ -1128,6 +1235,8 @@ const homeMenu=mountResidentHomeMenu({dialog:homeMenuDialog,state:s,openStore:si
 }});
 function ensurePersonalHome(){
   if(setUpHome(s,castleObstacles(s)))view.invalidate();
+  if(!r.landing&&r.residentCreated&&startLanding(s,heroGround(s)))view.setLandingStory();
+  if(restoreLandingKeepsake(s))view.invalidate();
 }
 const residentCreatorDialog=$('#resident-creator');
 const residentCreator=mountResidentCreator({dialog:residentCreatorDialog,state:s,preview:view.residentPortrait,done(initial){

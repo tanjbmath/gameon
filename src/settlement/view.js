@@ -1,3 +1,4 @@
+import {makeLandingArt} from './resident-landing-art.js';
 import {makeResidentFishingArt,residentFishingAssets} from './resident-fishing-art.js';
 import {createHomeSurfaceProbe} from './resident-surfaces.js';
 import {makeResidentJobArt} from './resident-job-art.js';
@@ -581,6 +582,11 @@ export async function createSettlementView(container, state, village, {extension
     mesh.rotation.y = angle;
     group.add(mesh);
     return mesh;
+  }
+  let landingArt=null;
+  function setLandingStory(){
+    landingArt??=makeLandingArt(scene,object,walkingHeight);
+    if(landingArt(state)){dirty=true;shadowDirty=true;}
   }
   let treeCoverStamp=-1;
   const zeroTree=new THREE.Matrix4().makeScale(0,0,0);
@@ -2974,7 +2980,7 @@ export async function createSettlementView(container, state, village, {extension
     return (blossomPlanSnapshot||[]).map(entry=>({x:entry.item.x,z:entry.item.z,radius:entry.radius,size:entry.size,points:entry.points.length,near:!!entry.near}))
       .sort((a,b)=>b.radius-a.radius);
   }
-  return { flowerPreview:flowersView.preview, blossomCrowns, loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, projectPOV, setCoopAvatar, coopPoint:()=>coopPoint, blossomAudit:()=>({...blossomAudit}), citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
+  return { setLandingStory, flowerPreview:flowersView.preview, blossomCrowns, loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, projectPOV, setCoopAvatar, coopPoint:()=>coopPoint, blossomAudit:()=>({...blossomAudit}), citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
     resetCamera, lookToOwlcrest, setHeroPOV, setResidentFishing, showResident, residentPortrait, residentGesture:(cue,point,viewEye)=>{
       heroHands?.swingWork(cue.tool,cue.motion);
       if(cue.visual==='wood')lastChop=performance.now();

@@ -265,3 +265,7 @@ The bed in the private cottage is optional first-person furniture: approach it a
 
 - In the main campaign, walk to an open riverbank in first person and look toward the water. **Cast line** uses the existing tap/E action; the float splashes and bobs, and **Reel in** appears on a bite. Walking away or switching view puts the rod away. The town continues as normal.
 - First version: only river perch, with a personal catch count in **Player**. No rod purchase, bait, wages, skill changes, quests, or guest fishing. Repeat as often as desired; missing a bite has no penalty. Assets reuse the existing town fishing rod, float and fish. Nothing new loads until the player looks at a usable bank.
+
+### Optional resident story: Riverside Landing
+
+Moss points out the town's small river project. The Journal is also available in first person and can pin a single Riverside goal. Bringing timber, delivering a market crate, or planting flowers are three alternative contributions. Each leaves different dressing at the landing; the town opens it on its own after 160 foreground seconds from the chapter's start, even if the resident never helps. There is no deadline. Contributors can come back to collect the cottage's Riverside sketchbook once. The landing has a clear spot for the existing river-perch fishing, not a separate fishing system. The chapter does not affect town funding, era gates, job pay, skill levels, shop prices, or guest permissions.
