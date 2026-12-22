@@ -38,7 +38,7 @@ export function visitDoorTarget(state,eye,nav,rendered,space,requested){
   // Narrow requests to the exact building shown to the visitor. The host
   // independently checks facing, distance, the active model and street access.
   const old=cottageDoor(state,eye,nav);
-  if(old&&(!requested||requested==='cottage'))return {space:'cottage',focus:old.focus};
+  if(old&&(!requested||requested==='cottage'))return {space:'cottage',focus:old.focus,lift:old.lift,landing:old.door};
   const usable=adjacentTownRooms(state,eye,nav,rendered)
     .map(candidate=>({...candidate,space:sharedRoomId(candidate.site,candidate.key)}))
     .filter(candidate=>candidate.space&&(!requested||candidate.space===requested));

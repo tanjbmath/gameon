@@ -1,3 +1,4 @@
+import {raisedDoor,raisedDoorWalls,stepFloorOnDoors} from './raised-doors.js';
 import {footHeight,requestJump,traversalRoute,walkVertical} from './resident-traversal.js';
 import {landingBlocks,landingPhase} from './resident-landing.js';
 import {homeBlocks} from './resident-home.js';
@@ -45,9 +46,12 @@ export function heroLayoutKey(s){
 
 export function heroGround(s){
   const canopies=s.buildings.filter(hasWalkThroughCanopy).flatMap(canopyObstacles);
-  const places=s.buildings.filter(p=>!hasWalkThroughCanopy(p))
+  const stairs=s.buildings.map(raisedDoor).filter(Boolean),stairIds=new Set(stairs.map(d=>d.site.id));
+  const places=s.buildings.filter(p=>!hasWalkThroughCanopy(p)&&!stairIds.has(p.id))
     .concat(s.jobs.filter(j=>!j.upgrade).map(j=>j.pose));
-  return makeNavigation(places,s.ownedPlots,.36,castleObstacles(s).concat(canopies,homeBlocks(s),landingBlocks(s)));
+  const nav=makeNavigation(places,s.ownedPlots,.36,castleObstacles(s).concat(canopies,homeBlocks(s),landingBlocks(s),stairs.flatMap(raisedDoorWalls)));
+  nav.stepFloor=(p,cap)=>stepFloorOnDoors(stairs,p,cap);
+  return nav;
 }
 
 export function createHeroPOV({surface,joystick,state,canControl,changed,leave,interact,canTraverse=()=>false,traversalPaused=()=>false,routeChanged=()=>{},sensitivity=()=>1,lookMode=()=>{}}){

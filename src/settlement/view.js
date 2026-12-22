@@ -1,3 +1,5 @@
+import {historicDoorKinds} from './town-door-catalog.js';
+import {raisedDoor,stepFloorOnDoors} from './raised-doors.js';
 import {makeTraversalScene} from './resident-traversal-scene.js';
 import {fernWeeds,forageStage,forageVisualKey,plantedResource,resourceNode} from './resident-forage.js';
 import {makeLandingArt} from './resident-landing-art.js';
@@ -152,6 +154,12 @@ export async function createSettlementView(container, state, village, {extension
       heroCamera.fov=ratio<.8?67:55;
       heroCamera.updateProjectionMatrix();
     }
+  }
+  let stairSignature='',viewSills=[];
+  function viewWalkingHeight(x,z){
+    const next=state.buildings.map(b=>[b.id,b.kind,b.era,b.x,b.z,b.angle].join(',')).join('|');
+    if(stairSignature!==next){stairSignature=next;viewSills=state.buildings.map(raisedDoor).filter(Boolean);}
+    return Math.max(walkingHeight(x,z),stepFloorOnDoors(viewSills,{x,z}));
   }
   function setHeroPOV(pose,trackRaid=null){
     if(pose&&!heroCamera)heroCamera=new THREE.PerspectiveCamera(55,width/height,.10,88);
@@ -1728,7 +1736,10 @@ export async function createSettlementView(container, state, village, {extension
     return { mesh, structure, crops, level: pose.level, era:pose.era, farmDressing, wheel, fan, light, ore, windows, waiting, animate, renderedEraAsset:eraStructure&&(!fittedDoor||extras.has(entranceAsset))?eraAsset:null };
   }
   function hasTownDoor(pose){
-    return pose.era!=='medieval'||(Object.hasOwn(medievalRooms,pose.kind)
+    const rendered=houses.get(pose.id);
+    if(historicDoorKinds.includes(pose.kind))return !!rendered?.structure;
+    if(pose.era==='space'&&(spaceSite(pose)||spaceLandmark(pose)))return !!rendered&&!rendered.pendingSpace;
+    return pose.era!=='medieval'||!Object.hasOwn(medievalRooms,pose.kind)||(Object.hasOwn(medievalRooms,pose.kind)
       &&houses.get(pose.id)?.renderedEraAsset===medievalRooms[pose.kind].model);
   }
   function syncBuildings() {
@@ -2881,7 +2892,7 @@ export async function createSettlementView(container, state, village, {extension
     if (!dirty) return;
     if(eye){
       const {x,z,yaw,pitch}=eye;
-      const y=(eye.spectating||eye.resting||eye.seated?eye.eyeY:undefined)??((roomView&&!eye.spectating?0:(eye.footY??walkingHeight(x,z)))+1.62);
+      const y=(eye.spectating||eye.resting||eye.seated?eye.eyeY:undefined)??((roomView&&!eye.spectating?0:(eye.footY??viewWalkingHeight(x,z)))+1.62);
       heroCamera.position.set(x,y,z);
       const flat=Math.cos(pitch);
       heroCamera.lookAt(x+Math.sin(yaw)*flat,y+Math.sin(pitch),z+Math.cos(yaw)*flat);
