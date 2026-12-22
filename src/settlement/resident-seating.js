@@ -1,14 +1,21 @@
 // Seat coordinates match rendered furniture, never worktables or barrels.
+import {authoredTownInteriors} from './town-interiors.js';
 import {homeDecor,homeDecorPosition} from './resident-home.js';
 import {medievalRoomStyle,medievalPurposeGroup} from './medieval-room-catalog.js';
 import {landingPhase,landingPropPositions} from './resident-landing.js';
 const seat=(name,p,yaw,h,w=p.w,d=p.d)=>({name,x:p.x,z:p.z,yaw,h,w,d});
 export function roomSeats(room,key,lesson=false){
+  if(room?.layoutScale&&authoredTownInteriors[key]){
+    const {x,z}=room.layoutScale;
+    return roomSeats({...room,layoutScale:null,fixtures:authoredTownInteriors[key].fixtures},key,lesson)
+      .map(s=>({...s,x:s.x*x,z:s.z*z,w:s.w*x,d:s.d*z}));
+  }
   const f=room?.fixtures??room?.furniture??{},out=[];
   const add=(name,p,yaw,h,w,d)=>{if(p)out.push(seat(name,p,yaw,h,w,d));};
   if(key==='rowan')add('Bench',f.bench,-Math.PI/2,.476);
-  else if(room?.era==='industrial'||room?.era==='modern'){
+  else if(['industrial','modern','space'].includes(room?.era)){
     add('Sofa',f.sofa,0,.625);add('Seat',f.seat,0,.625);
+    if(!lesson&&room.dress==='school')for(const k of ['deskA','deskB','deskC','deskD']){const p=f[k];if(p)add('School bench',{...p,z:p.z+.36},Math.PI,.44,p.w-.19,.30);}
   }else {
     add('Sofa',f.sofa,Math.PI/2,.635);
     add('Seat',f.seat,Math.PI,.565);
@@ -22,7 +29,7 @@ export function roomSeats(room,key,lesson=false){
     if(!lesson&&(key==='school'||room?.dress==='school'))for(const k of ['deskA','deskB','deskC','deskD']){
       const p=f[k];if(p)add('School bench',{...p,z:p.z+.36},Math.PI,.445,p.w,.42);
     }
-    if(key==='medCathedral')for(const k of ['pewA','pewB']){
+    if(key==='medCathedral'||key==='historicMoonbellHall')for(const k of ['pewA','pewB']){
       const p=f[k];if(!p)continue;
       const side=p.x<0?1:-1;
       for(let i=0;i<4;i++)add('Cathedral pew',{x:p.x+side*.73,z:p.z+(i-1.5)*1.33},Math.PI,.5275,.74,.54);

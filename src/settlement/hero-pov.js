@@ -44,7 +44,7 @@ export function moveHero(eye,vector,seconds,nav){
 
 export function heroLayoutKey(s){
   return JSON.stringify([s.ownedPlots,s.buildings.map(p=>[p.id,p.kind,p.x,p.z,p.angle,p.era,p.finish,p.level]),
-    s.jobs.filter(j=>!j.upgrade).map(j=>j.pose),s.realm.watch,Boolean(s.realm.training),s.realm.castle?.cursor,s.realm.castle?.openings,s.realm.residentHome,s.realm.landing?.z,landingPhase(s),s.realm.landing?.helped?s.realm.landing.path:null]);
+    s.jobs.filter(j=>!j.upgrade).map(j=>j.pose),s.realm.watch,Boolean(s.realm.training),s.realm.castle?.cursor,s.realm.castle?.openings,s.realm.residentHome,s.realm.landing?.z,landingPhase(s),s.realm.landing?.helped?s.realm.landing.path:null,s.realm.visitTraversal]);
 }
 
 export function heroGround(s){
@@ -54,6 +54,7 @@ export function heroGround(s){
     .concat(s.jobs.filter(j=>!j.upgrade).map(j=>j.pose));
   const nav=makeNavigation(places,s.ownedPlots,.36,castleObstacles(s).concat(westwatchObstacles(s),canopies,homeBlocks(s),landingBlocks(s),stairs.flatMap(raisedDoorWalls)));
   nav.watchLadders=westwatchLadders(s,nav);
+  if(s.realm.visitTraversal)nav.visitTraversal=s.realm.visitTraversal;
   nav.stepFloor=(p,cap)=>stepFloorOnDoors(stairs,p,cap);
   nav.sceneryBlocks=(a,b,y)=>blocksScenery(s,a,b,y);
   nav.sceneryTop=(p,pad,cap)=>sceneryTop(s,p,pad,cap);
@@ -163,7 +164,7 @@ export function createHeroPOV({surface,joystick,state,canControl,changed,leave,i
     get seated(){return Boolean(seatSaved);},
     sit(pose){
       if(!eye||manual||seatSaved||!nav?.clear(eye)||!Number.isFinite(pose.eyeY))return null;
-      reset();seatSaved=eye;eye={...eye,...pose,seated:true,pitch:-.08};changed();return eye;
+      reset();seatSaved=eye;eye={...eye,...pose,seated:true,pitch:-.08,seatAnchor:{x:seatSaved.x,z:seatSaved.z},seatFacing:pose.yaw};changed();return eye;
     },
     stand(){
       if(!seatSaved)return eye;
@@ -188,7 +189,7 @@ export function createHeroPOV({surface,joystick,state,canControl,changed,leave,i
       eye={...start,id:street.id};nav=interiorNav;
       changed();return eye;
     },
-    updateSpaceNavigation(interiorNav){if(street&&eye&&interiorNav.clear(eye))nav=interiorNav;},
+    updateSpaceNavigation(interiorNav){if(street&&eye&&interiorNav.clear(seatSaved??eye))nav=interiorNav;},
     leaveSpace(){
       if(!street)return eye;
       if(seatSaved)this.stand();

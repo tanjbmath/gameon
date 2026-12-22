@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {assetObject} from '../view/models.js';
 import {dressMedievalRoom,medievalInteriorPalette,medievalRoomHeight} from './medieval-interior-art.js';
-import {allTownInteriors} from './town-interiors.js';
+import {allTownInteriors,authoredTownInteriors} from './town-interiors.js';
 
 const palettes={
   cabin:['#eed5a5','#a57049','#648562'],
@@ -20,10 +20,11 @@ const palettes={
   medLodge:['#d5bd9e','#875b42','#9a464a'],
 
 };
-export function makeTownInterior(kind,assets){
-  const {width:w,depth:d,fixtures:f,dress,era}=allTownInteriors[kind],medieval=kind.startsWith('med'),h=medieval?medievalRoomHeight(kind):era==='industrial'?4.2:era==='modern'?3.45:3.25;
+export function makeTownInterior(kind,assets,unscaled=false){
+  const layout=unscaled?null:allTownInteriors[kind];
+  const {width:w,depth:d,fixtures:f,dress,era}=authoredTownInteriors[kind],medieval=kind.startsWith('med')||dress==='medCathedral',h=layout?.height??(medieval?medievalRoomHeight(kind):era==='industrial'?4.2:era==='modern'?3.45:3.25);
   const eraPalettes={industrial:['#e4d2b5','#9d7856','#637c78'],modern:['#ecedd8','#b99872','#529090'],space:['#e1eee5','#b7b9a1','#518887']};
-  const [wall,timber,accent]=eraPalettes[era]??palettes[dress??kind]??medievalInteriorPalette(kind);
+  const [wall,timber,accent]=eraPalettes[era]??palettes[dress??kind]??medievalInteriorPalette(dress??kind);
   if(dress)kind=dress;
   const scene=new THREE.Scene();
   scene.background=new THREE.Color(wall);
@@ -46,7 +47,7 @@ export function makeTownInterior(kind,assets){
     const o=assetObject(assets[key],size);o.position.set(x,y,z);o.rotation.y=ry;shared.add(o);scene.add(o);
   }
   const oak='#765035',cream='#fff0c9',iron='#485154',brass='#d5ae58';
-  if(era==='industrial'||era==='modern'){dressLaterRoom(era,{w,d,h,f,box,mesh,oval});return finish();}
+  if(era==='industrial'||era==='modern'||era==='space'){dressLaterRoom(era,{w,d,h,f,box,mesh,oval});return finish();}
   box(w,.14,d,0,-.08,0,oak);
   for(let i=0;i<Math.ceil(w/.28);i++){
     const count=Math.ceil(w/.28),lane=w/count,x=-w/2+(i+.5)*lane;
@@ -495,9 +496,15 @@ export function makeTownInterior(kind,assets){
       scene.add(new THREE.Mesh(mergeGeometries(geometries),material));
       geometries.forEach(g=>g.dispose());
     }
+    let artRoot=null;
+    if(layout?.layoutScale){
+      artRoot=new THREE.Group();
+      for(const part of [...scene.children])artRoot.add(part);
+      artRoot.scale.set(layout.layoutScale.x,1,layout.layoutScale.z);scene.add(artRoot);
+    }
     return {scene,step,dispose(){
       const geometries=new Set(),materials=new Set();
-      for(const root of scene.children){
+      for(const root of artRoot?.children??scene.children){
         if(shared.has(root))continue;
         root.traverse(part=>{
           if(!part.isMesh)return;

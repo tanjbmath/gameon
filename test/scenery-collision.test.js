@@ -53,3 +53,10 @@ test('solid shrub and rock block ground movement, grasses do not become walls, a
   const grass=world.find(p=>p.name==='grass'&&nav.clear(p)&&!Number.isFinite(sceneryTop(state,p)));
   assert.ok(grass);
 });
+test('shared scenery carries visible host tree and grass changes without inventory or loot',()=>{
+ const s=newRealm(()=>.4),nodes=landscapeDecor().map(resourceNode).filter(Boolean);
+ const tree=nodes.find(n=>n.type==='tree'),grass=nodes.find(n=>n.type==='grass');assert.ok(tree&&grass);
+ s.realm.forage={bag:{logs:993,stone:991},patches:{[tree.id]:{hits:2,until:s.time+300,loot:true},[grass.id]:{hits:1,until:s.time+45,loot:false}}};
+ const frame=visibleRockPatches(s),decoded=decodeRockPatches(frame,s.time);
+ assert.equal(frame.length,2);assert.deepEqual(decoded[tree.id],{hits:2,until:s.time+300,loot:false});assert.deepEqual(decoded[grass.id],{hits:1,until:s.time+45,loot:false});assert.doesNotMatch(JSON.stringify(frame),/993|991|bag|loot/);
+});

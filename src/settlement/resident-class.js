@@ -1,4 +1,11 @@
 export const classroomDesk=room=>room?.fixtures?.deskD?room.fixtures.deskC:room?.fixtures?.deskA;
+export function classroomJobTarget(job,site,room,nav){
+  const desk=classroomDesk(room);
+  if(job?.id!=='classwork'||job.index!==0||site?.kind!=='school'||!desk||!nav)return null;
+  const stand={x:desk.x+.19,z:desk.z+desk.d*.5+.53};
+  if(!nav.clear(stand))return null;
+  return {id:job.id,index:0,total:2,classSeat:true,indoor:true,stand,focus:{x:desk.x,z:desk.z},label:'Sit for arithmetic',spot:'School desk'};
+}
 export function classroomSeat(site,room,eye,nav){
   const desk=classroomDesk(room);
   if(site?.kind!=='school'||!desk||!eye||!nav)return null;

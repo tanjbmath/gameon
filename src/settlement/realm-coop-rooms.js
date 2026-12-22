@@ -1,5 +1,6 @@
+import {homeDoor,homeCottage,homeInteriorFixtures} from './resident-home.js';
 import {availableCottage,cottageDoor,cottageNavigation,cottageRoom,nearCottageExit} from './cottage-visit.js';
-import {adjacentTownRooms,allTownInteriors,finishedCastleRoomSite,interiorNavigation,nearInteriorExit,townRoomFor,townRoomKey} from './town-interiors.js';
+import {adjacentTownRooms,allTownInteriors,finishedCastleRoomSite,interiorNavigation,nearInteriorExit,townRoomFor,townRoomKey,townInteriors} from './town-interiors.js';
 
 const tokenPattern=/^room:([a-zA-Z0-9_-]{1,64}):([a-zA-Z0-9_]{1,40})$/;
 const navigation=new WeakMap();
@@ -9,7 +10,10 @@ export function sharedRoomId(site,key){
   return identifiers(id)&&Object.hasOwn(allTownInteriors,key)?id:null;
 }
 
+const baseHomeRoom=townInteriors.cabin,homeLayouts=new WeakMap();
+const baseHomeLayout={space:'host-home',key:'host-home',name:'Host’s cottage',room:baseHomeRoom,nav:interiorNavigation(baseHomeRoom),exit:eye=>nearInteriorExit(eye,baseHomeRoom),spawn:{...baseHomeRoom.spawn,x:.64}};
 export function sharedRoomLayout(space){
+  if(space==='host-home')return baseHomeLayout;
   if(space==='cottage')return {space,name:'Rowan Cottage',room:cottageRoom,nav:cottageNavigation,
     exit:nearCottageExit,spawn:{...cottageRoom.spawn,x:.64}};
   const id=identifiers(space);
@@ -21,6 +25,13 @@ export function sharedRoomLayout(space){
 }
 
 export function resolveSharedRoom(state,space){
+  if(space==='host-home'){
+    const site=homeCottage(state);if(!site)return null;
+    const fixtures={...baseHomeRoom.fixtures,...homeInteriorFixtures(state)},stamp=JSON.stringify(fixtures);
+    let cached=homeLayouts.get(state);
+    if(!cached||cached.stamp!==stamp){const room={...baseHomeRoom,fixtures};cached={stamp,layout:{...baseHomeLayout,room,nav:interiorNavigation(room)}};homeLayouts.set(state,cached);}
+    return {...cached.layout,site};
+  }
   const layout=sharedRoomLayout(space);
   if(!layout)return null;
   const id=identifiers(space);
@@ -37,6 +48,8 @@ export function visitDoorTarget(state,eye,nav,rendered,space,requested){
   }
   // Narrow requests to the exact building shown to the visitor. The host
   // independently checks facing, distance, the active model and street access.
+  const home=homeDoor(state,eye,nav);
+  if(home&&(!requested||requested==='host-home'))return {space:'host-home',focus:home.focus,lift:1.28,landing:home.curb};
   const old=cottageDoor(state,eye,nav);
   if(old&&(!requested||requested==='cottage'))return {space:'cottage',focus:old.focus,lift:old.lift,landing:old.door};
   const usable=adjacentTownRooms(state,eye,nav,rendered)
@@ -46,5 +59,5 @@ export function visitDoorTarget(state,eye,nav,rendered,space,requested){
 }
 
 export function prepareSharedRoom(view,layout){
-  return layout.space==='cottage'?view.prepareCottage():view.prepareInterior(layout.key);
+  return layout.space==='host-home'?view.preparePersonalHome():layout.space==='cottage'?view.prepareCottage():view.prepareInterior(layout.key);
 }

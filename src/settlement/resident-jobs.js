@@ -1,8 +1,9 @@
-import {fernWeeds,fernWeedById,forageInReach,readyFernWeeds,takeForageAction} from './resident-forage.js';
+import {fernWeeds,fernWeedById,forageInReach,forageStage,readyFernWeeds,takeForageAction} from './resident-forage.js';
 import {districtMeetingPost} from './resident-posts.js';
 import {classRoundLength,classPassMark} from './resident-class.js';
 import {sectors,workSites} from './definitions.js';
 import {entrance} from './layout.js';
+import {townDoorPoint} from './town-interiors.js';
 
 const step=(label,spot,anchor,tool,carry=null)=>({label,spot,anchor,tool,carry});
 const pass=(label,spot,anchor)=>({...step(label,spot,anchor),classSeat:true});
@@ -122,8 +123,8 @@ const masteryTiers={
     ['Prepare festival timber frames','Lay out the frame plan','Check the matching braces','Bundle the two frame sets']],
   porchRepair:[
     ['Mend a garden gate','Read the hinge list','Test the gate swing','Pack the spare hinge'],
-    ['Restore a cottage entrance','Mark the worn step','Check the step is level','Label the leftover boards'],
-    ['Restore the guesthouse porch','Inspect the porch plan','Check the rails and steps','Pack the care instructions']],
+    ['Restore a cottage entrance','Mark the spare boards','Check the step is level','Label the leftover boards'],
+    ['Restore the cottage porches','Inspect the porch plan','Check the rails and steps','Pack the care instructions']],
   seedReserve:[
     ['Sort next season’s seed','Read the seed chart','Check the dry seed sacks','Label the sowing dates'],
     ['Prepare a village seed swap','Plan the seed bundles','Compare the seed samples','Label the seed-swap sacks'],
@@ -131,10 +132,10 @@ const masteryTiers={
   stageShow:[
     ['Prepare the music stage','Read the show list','Check the stage props','Set out the cue flag'],
     ['Set up a lantern show','Mark the lantern positions','Check the display is ready','Pack the spare fittings'],
-    ['Run the grand fair setup','Plan the fair stages','Check the signs and signals','Raise the opening banner']],
+    ['Run the grand fair setup','Plan the fair stages','Check the signs and signals','Pack the opening banner']],
   readingKit:[
     ['Prepare a reading lesson','Read the lesson plan','Check the cards in order','Tie the teaching kit'],
-    ['Organize the school archive','Read the shelf map','Check the book labels','Pack the archive guide'],
+    ['Organize the schoolbooks','Read the shelf map','Check the book labels','Pack the archive guide'],
     ['Prepare the town learning fair','Sketch the learning stations','Check the activity cards','Bundle the fair materials']],
   tradeParcel:[
     ['Fill a market delivery order','Read the order ticket','Check the packed goods','Tag the parcel for delivery'],
@@ -151,7 +152,7 @@ const masteryTiers={
   trailCheck:[
     ['Check the west trail route','Read the trail chart','Check the bridge signal','Set the safe-turn flag'],
     ['Chart the lantern patrol','Note the lantern points','Check the dusk markers','Raise the return signal'],
-    ['Prepare the festival patrol','Mark the busy route','Check both crossing points','Raise the safe-route pennant']],
+    ['Prepare the festival patrol','Mark the busy route','Check the west crossing route','Raise the safe-route pennant']],
 };
 export const skilledCommissions=Object.freeze(Object.fromEntries(Object.entries(masteryTiers).flatMap(([id,tiers])=>{
   const source=masteryJobs[id], original=source.steps.slice(0,-1),worksite=original[0],finish=original.at(-1),receipt=source.steps.at(-1);
@@ -246,36 +247,49 @@ export function residentJobTarget(state,nav,recipient=null){
   const active=residentWork(state).job;
   if(!active||!nav)return null;
   const job=residentJobs[active.id],current=job.steps[active.index];
-  const base={...current,id:active.id,index:active.index,total:job.steps.length,title:job.title};
+  const base={...current,id:active.id,index:active.index,total:job.steps.length,title:job.title,district:job.district};
   const fallback=sectors[job.district]?.supply??sectors[job.district]?.badge??[-38,0];
   if(current.handoff){
     const post=recipient?null:districtMeetingPost(state,job.district,nav);
-    const stand=workPoint(nav,recipient??post?.point??post??{x:fallback[0],z:fallback[1]});
+    const raw=recipient??post?.point??post??{x:fallback[0],z:fallback[1]};
+    const stand=recipient?([{x:raw.x,z:raw.z-.95},{x:raw.x+.95,z:raw.z},{x:raw.x,z:raw.z+.95},{x:raw.x-.95,z:raw.z}].find(p=>nav.clear(p)&&nav.lineClear(p,raw))??workPoint(nav,raw)):workPoint(nav,raw);
     const name=recipient?.name??'the '+residentDistrictName(job.district)+' lead';
     return {...base,recipient:recipient?.id??null,stand,focus:recipient??stand,
       label:'Hand in '+current.deliverable,spot:recipient?'Find '+name+' · '+current.deliverable:'Find '+name};
   }
   const site=typeof current.anchor==='string'?state.buildings.find(p=>p.id===current.anchor):null;
   const [x,z]=Array.isArray(current.anchor)?current.anchor:fallback;
-  const raw=site?entrance(site,1.30):{x,z};
+  const raw=current.classSeat&&site?townDoorPoint(site,1.02):site?entrance(site,1.30):{x,z};
+  const weed=current.weedId&&fernWeedById(current.weedId);
+  const safeNear=(p,preferred)=>{const choices=[preferred,...[0,Math.PI/2,Math.PI,Math.PI*1.5,Math.PI/4,Math.PI*3/4,Math.PI*5/4,Math.PI*7/4].map(a=>({x:p.x+Math.cos(a)*.95,z:p.z+Math.sin(a)*.95}))].filter(Boolean);return choices.find(q=>Math.hypot(q.x-p.x,q.z-p.z)>.3&&nav.clear(q)&&nav.lineClear(q,p))??workPoint(nav,p);};
   let cache=approaches.get(nav);
   if(!cache){cache=new Map();approaches.set(nav,cache);}
   const key=active.id+':'+active.index+':'+raw.x+':'+raw.z;
-  if(!cache.has(key))cache.set(key,workPoint(nav,raw));
+  if(!cache.has(key)){
+    const initial=workPoint(nav,raw);
+    cache.set(key,weed?safeNear(weed,{x:weed.x,z:weed.z-.95}):!site&&current.tool!=='tool'&&current.tool!=='pickaxe'&&current.tool!=='handSaw'?safeNear(initial,{x:initial.x,z:initial.z+.95}):initial);
+  }
   const stand=cache.get(key);
-  const focus=current.tool==='tool'?workSites.chop:current.tool==='pickaxe'?workSites.mine:
-    current.tool==='handSaw'?{x:stand.x+.55,z:stand.z+.2}:site?entrance(site,.7):stand;
-  return {...base,stand,focus};
+  const focus=weed??(current.classSeat&&site?townDoorPoint(site,0):current.tool==='tool'?workSites.chop:current.tool==='pickaxe'?workSites.mine:
+    current.tool==='handSaw'?{x:stand.x+.55,z:stand.z+.2}:site?entrance(site,.7):Array.isArray(current.anchor)&&x===workSites.tradeCrates.x&&z===workSites.tradeCrates.z+1.25?workSites.tradeCrates:
+    Array.isArray(current.anchor)&&x===workSites.saplings.x+1.7&&z===workSites.saplings.z?workSites.saplings:workPoint(nav,raw));
+  return {...base,stand,focus,weed:weed??null};
 }
-export function canUseJobTarget(target,eye,nav){
+export function canUseJobTarget(target,eye,nav,state=null){
   if(!target||!eye||!nav||target.classSeat||target.handoff&&!target.recipient)return false;
-  if(target.weedId&&!Number.isFinite(eye.yaw))return false;
+  if(target.weedId){
+    const weed=target.weed??fernWeedById(target.weedId);
+    if(!weed||!Number.isFinite(eye.yaw))return false;
+    const dx=weed.x-eye.x,dz=weed.z-eye.z,d=Math.hypot(dx,dz);
+    return state?forageInReach(state,weed,eye,nav)&&!forageStage(state,weed).cleared:
+      d>.15&&d<=2.7&&dx*Math.sin(eye.yaw)+dz*Math.cos(eye.yaw)>d*.56&&nav.clear(weed)&&nav.lineClear(eye,weed);
+  }
   const point=target.handoff?target.focus:target.stand;
   return Math.hypot(eye.x-point.x,eye.z-point.z)<=(target.handoff?2.05:1.75)&&nav.lineClear(eye,point);
 }
 export function finishResidentStep(state,target,eye,nav,recipient=null){
   const current=residentJobTarget(state,nav,recipient);
-  if(!canUseJobTarget(current,eye,nav)||!target||target.id!==current.id||target.index!==current.index||
+  if(!canUseJobTarget(current,eye,nav,state)||!target||target.id!==current.id||target.index!==current.index||
       current.handoff&&target.recipient!==current.recipient)return null;
   if(current.handoff)return payResidentJob(state,current.id);
   if(current.weedId){

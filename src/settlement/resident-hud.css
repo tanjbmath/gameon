@@ -119,3 +119,8 @@ body.resident-campaign>header #resident-walk{min-width:0}
   filter:drop-shadow(0 1px 1px #172a23b0);
 }
 #local-resident-star svg{display:block;width:22px;height:22px}
+
+#resident-job-pin{position:absolute;inset:0 auto auto 0;transform:translate(-50%,-100%);pointer-events:none;z-index:1;max-width:min(130px,35vw);padding:4px 7px;border:1px solid #f5d27f;border-radius:8px;background:#173b33f0;color:#fff1c9;font:var(--round);font-size:12px;line-height:1.1;text-align:center;white-space:nowrap;overflow:visible;box-shadow:0 2px 6px #172b2788}
+#resident-job-pin::after{content:'';position:absolute;top:100%;left:50%;transform:translateX(-50%);border:5px solid transparent;border-top:7px solid #f5d27f}
+#hero-pov.pov-settings-open #resident-job-pin,#hero-pov.home-placing #resident-job-pin,#hero-pov:has(#pov-rotate:not([hidden])) #resident-job-pin{visibility:hidden}
+@media(max-width:480px){#resident-job-pin{font-size:11px;padding:3px 5px}}

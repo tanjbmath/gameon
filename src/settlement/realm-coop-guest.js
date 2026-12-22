@@ -1,9 +1,18 @@
+import {homeBedInReach,homeBedView} from './resident-home.js';
+import {woolTargets,sheepInReach,useWoolTarget} from './resident-wool.js';
+import {advanceRiverLine,castRiverLine,reelRiverFish,riverCastTarget} from './resident-fishing.js';
+import {waterHeight} from './fishing.js';
+import {readyFernWeeds,forageInReach,foragePrompt,forageStage,takeForageAction,visitPickupPoint} from './resident-forage.js';
+import {roomSeats,reachableSeats,publicSeats,homeSeats} from './resident-seating.js';
+import {nearestTraversalLadder,walkingHeight} from './resident-traversal.js';
+import {bindPOVTouchAction} from './pov-touch-action.js';
+import {jobActionCandidate,makeJobRoute,jobGuideText,paintJobMarker} from './resident-job-guidance.js';
 import {fitDirectionGuide} from './direction-guide.js';
-import {handoffCue,residentJobCue,residentJobCarry} from './resident-job-art.js';
-import {abandonResidentJob,canUseJobTarget,finishResidentClass,finishResidentStep,residentDistrictName,residentJobs,residentJobTarget} from './resident-jobs.js';
-import {classroomSeat} from './resident-class.js';
+import {handoffCue,residentJobCue,residentJobCarry,forageGesture} from './resident-job-art.js';
+import {abandonResidentJob,canUseJobTarget,finishResidentClass,finishResidentStep,residentDistrictName,residentJobs,residentJobTarget,residentJobUnlocked,residentWage} from './resident-jobs.js';
+import {classroomSeat,classroomJobTarget} from './resident-class.js';
 import {makeClassPanel} from './resident-class-panel.js';
-import {recordVisitJob} from './resident-visit-work.js';
+import {recordVisitJob,readVisitProfile,recordVisitFish,recordVisitMaterial} from './resident-visit-work.js';
 import {pickPOVTarget} from './pov-focus.js';
 import './resident.css';
 import {readResidentAppearance} from './resident-profile.js';
@@ -62,14 +71,17 @@ document.body.insertAdjacentHTML('beforeend',`
       <button id="guest-settings-done">Done</button>
     </div>
     <p class="plate" id="resident-job-guide" hidden></p>
+    <p class="plate" id="resident-fishing-guide" role="status" hidden></p>
+    <span id="resident-job-pin" aria-hidden="true" hidden></span>
     <p class="plate" id="guest-door-note" role="status" hidden></p>
     <span id="guest-door-focus" aria-hidden="true" hidden></span>
     <button id="pov-interact" class="plate" type="button" hidden>Open door</button>
+    <button id="pov-jump" class="plate" type="button" hidden><span aria-hidden="true">↑</span> Jump</button><p id="pov-climb-tip" class="plate" hidden>Move into the ladder to climb</p>
     <span class="plate coop-remote-tag" id="host-tag" aria-hidden="true" hidden>Host</span>
     <div id="pov-stick" aria-hidden="true"><i></i></div><p class="pov-tip" id="pov-tip"></p>
     <div id="pov-rotate" role="dialog" aria-modal="true" aria-labelledby="guest-rotate-title" hidden>
       <div class="plate"><h2 id="guest-rotate-title">Turn your device sideways</h2>
-      <p>Move with your left thumb. Drag to look with your right thumb.</p>
+      <p>Move with your left thumb. Drag to look with your right thumb. Tap Jump to hop.</p>
       <button id="guest-portrait">Continue in portrait</button></div>
     </div>
   </section>`);
@@ -87,13 +99,27 @@ if(query.has('room')){
   query.delete('room');const clean=new URL(location.href);clean.search=query.toString();history.replaceState(null,'',clean.href);
 }
 let state=null,village=null,view=null,controller=null,latest=null,building=false,spawn=null,avatar='',active=false;
+let visitResting=false;
 let inside=false,doorPending=null,doorTimer=null,requestId=0,doorNoteUntil=0;
 let remote=null,hostKnown=false,targets=new Map(),layout='',running=false,targetClock=0,lastFrame=0,lastPose='',sentAt=0,walking=false;
 let preference=loadPOVControls(),touch=false,settings=false,leaving=false,autoHome=null;
 const portrait=matchMedia('(orientation: portrait)'),rotate=el('pov-rotate'),settingsPanel=el('pov-settings');
 const message=text=>{el('guest-state').textContent=text;};
-const visitPurse={gold:0,job:null,skills:{}};
-const localWorkState=()=>({buildings:state.buildings,realm:{residentWork:visitPurse}});
+const visitProfile=readVisitProfile(),visitPurse=visitProfile.work;
+let hostPublicForage={};
+const localWeedPatches={},visitGatherKinds=new Map(),visitWool={rows:{},count:0},localForage={bag:{logs:0,stone:0},patches:localWeedPatches};
+const localWorkView={};
+const localWorkState=()=>Object.assign(localWorkView,{...state,realm:{...state.realm,residentWork:visitPurse,forage:localForage,riverRod:visitProfile.rod,residentCreated:true,sheepWool:visitWool.rows,craftMaterials:{wool:visitWool.count}}});
+function paintVisitWeeds(){
+  const patches={...hostPublicForage},local=localWorkState(),loot=[];
+  for(const [id,p] of Object.entries(localWeedPatches)){
+    if(p.until<=state.time)continue;
+    const kind=visitGatherKinds.get(id);
+    if(kind==='tree'||kind==='rock'){if(forageStage(local,{id,type:kind}).loot)loot.push(id);continue;}
+    if(!Object.hasOwn(patches,id)||p.until>patches[id].until)patches[id]=p;
+  }
+  state.realm.forage={patches};state.realm.visitHarvestLoot=loot;state.realm.sheepWool=visitWool.rows;view?.invalidate();
+}
 function visitorRecipient(nav){
   const job=visitPurse.job,definition=residentJobs[job?.id];
   if(!definition?.steps[job.index]?.handoff)return null;
@@ -124,13 +150,14 @@ function showWork(){
   if(visitPurse.job){
     const cancel=document.createElement('button');cancel.textContent='Leave current job';
     cancel.onclick=()=>{abandonResidentJob(localWorkState());workDialog.close();};board.append(cancel);
-  }else for(const [id,job] of Object.entries(residentJobs).filter(([,job])=>!job.level&&!job.solo)){
+  }else for(const [id,job] of Object.entries(residentJobs).filter(([id])=>residentJobUnlocked(localWorkState(),id))){
     const row=document.createElement('article'),text=document.createElement('strong'),cost=document.createElement('small'),action=document.createElement('button');
-    text.textContent=job.title+' · '+residentDistrictName(job.district);cost.textContent=job.wage+' gold';action.textContent='Start';
+    text.textContent=job.title+' · '+residentDistrictName(job.district);cost.textContent=residentWage(localWorkState(),id)+' gold';action.textContent='Start';
     action.setAttribute('aria-label','Start '+job.title);
     action.disabled=id==='classwork'&&!state.buildings.some(site=>site.kind==='school');
     action.onclick=()=>{
       visitPurse.job={id,index:0};
+      if(id==='weeding'){readyFernWeeds(localWorkState());paintVisitWeeds();}
       if(id==='mine')view.resetMiningVisual();
       workDialog.close();doorNotice('Follow the job marker.');
     };
@@ -149,27 +176,87 @@ async function payVisit(id){
   workBusy=true;
   try{
     const paid=await recordVisitJob(id);
+    Object.assign(visitPurse,readVisitProfile().work);
     if(paid?.wage){earnedHere+=paid.wage;doorNotice('Job done! '+paid.wage+' gold for your own purse.');}
     else doorNotice(paid?.error??'No wages were recorded.');
     return paid;
   }finally{workBusy=false;}
 }
+function visitorAboveGround(){const p=controller?.pose,n=controller?.navigation;return !inside&&p&&Number.isFinite(p.footY)&&Math.abs(p.footY-Math.max(walkingHeight(p.x,p.z),n?.stepFloor?.(p)??-Infinity))>.52;}
 function workTarget(){
-  if(!active||settings||workBusy||workDialog.open||classPanel.dialog.open||!rotate.hidden||!controller?.pose||!visitPurse.job)return null;
+  if(!active||visitResting||settings||workBusy||workDialog.open||classPanel.dialog.open||!rotate.hidden||!controller?.pose||controller.seated||controller.pose.climbing||controller.pose.grounded===false||visitorAboveGround()||!visitPurse.job)return null;
   const eye=controller.pose,nav=controller.navigation;
   if(inside){
     const seat=visitPurse.job.id==='classwork'&&visitPurse.job.index===0&&classroomSeat(inside.site,inside.room,eye,nav);
-    return seat?pickPOVTarget(eye,[{label:'Sit for arithmetic',point:seat.focus,lift:.82,seat}],view.projectPOV):null;
+    const hit=seat&&jobActionCandidate({focus:seat.focus,classSeat:true,indoor:true},eye,view.projectPOV);return hit?{...hit,label:'Sit for arithmetic',seat}:null;
   }
   const target=residentJobTarget(localWorkState(),nav,visitorRecipient(nav));
-  if(!canUseJobTarget(target,eye,nav))return null;
-  const near=Math.hypot(eye.x-target.focus.x,eye.z-target.focus.z)<.45;
-  const point=near?{x:eye.x+Math.sin(eye.yaw),z:eye.z+Math.cos(eye.yaw)}:target.focus;
-  return pickPOVTarget(eye,[{label:target.label,point,lift:target.handoff?1.42:1.05,target}],view.projectPOV);
+  if(!canUseJobTarget(target,eye,nav,localWorkState()))return null;
+  const hit=jobActionCandidate(target,eye,view.projectPOV);return hit?{...hit,label:target.label,target}:null;
 }
+function seatTarget(){
+  const eye=controller?.pose,nav=controller?.navigation;
+  if(!active||visitResting||!eye||!nav||settings||doorPending||workDialog.open||classPanel.dialog.open||controller.seated||eye.climbing||eye.grounded===false||visitorAboveGround())return null;
+  const seats=inside?inside.space==='host-home'?homeSeats(state,'interior'):roomSeats(inside.room,inside.space==='cottage'?'rowan':inside.key,visitPurse.job?.id==='classwork'):publicSeats(state).concat(homeSeats(state,'garden'),view.nearbyPublicSeats(eye));
+  return pickPOVTarget(eye,reachableSeats(seats,eye,nav).map(p=>({label:'Sit down · '+p.name,point:p,lift:p.h,seat:p})),view.projectPOV);
+}
+function standVisit(){if(controller?.seated){view.setHeroPOV(controller.stand());return true;}return false;}
+let visitLine=null,fishNoticeUntil=0;
+function fishNotice(copy){const guide=el('resident-fishing-guide');guide.hidden=false;if(guide.textContent!==copy)guide.textContent=copy;}
+function stopVisitFishing(copy=''){if(visitLine)view?.setResidentFishing(null);visitLine=null;const guide=el('resident-fishing-guide');guide.classList.remove('bite');guide.hidden=!copy;fishNoticeUntil=copy?performance.now()+3600:0;if(copy)fishNotice(copy);}
+function canFishVisit(){return active&&!inside&&!settings&&!doorPending&&!workDialog.open&&!classPanel.dialog.open&&rotate.hidden&&!controller?.seated&&controller?.pose?.grounded!==false&&!controller?.pose?.climbing&&!visitorAboveGround()&&!document.hidden;}
+function fishTarget(){if(visitLine||!canFishVisit())return null;const eye=controller.pose,water=riverCastTarget(eye,controller.navigation);return water?pickPOVTarget(eye,[{label:'Cast line',point:water,lift:waterHeight-view.homeTerrainHeight(water.x,water.z)+.12}],view.projectPOV):null;}
+function updateVisitFish(dt,now){
+  if(!canFishVisit()){if(visitLine||!el('resident-fishing-guide').hidden)stopVisitFishing();return;}
+  if(!visitLine){if(fishNoticeUntil&&now>=fishNoticeUntil)stopVisitFishing();return;}
+  const phase=advanceRiverLine(visitLine,dt,controller.pose);
+  if(phase==='left'||phase==='landed'){stopVisitFishing(phase==='landed'?el('resident-fishing-guide').textContent:'');return;}
+  if(phase==='missed'){stopVisitFishing('It got away. Cast again!');return;}
+  if(phase==='wait')fishNotice('Watch the float…');
+  if(phase==='bite'){el('resident-fishing-guide').classList.add('bite');fishNotice('Bite! Reel it in!');}
+  view.setResidentFishing(visitLine);
+}
+function gatherTarget(){
+  if(visitLine||!canFishVisit())return null;const eye=controller.pose,nav=controller.navigation,local=localWorkState(),candidates=[];
+  for(const n of view.nearbyForage(eye,3.6)){
+    const stage=forageStage(local,n),label=foragePrompt(local,n),pickup=stage.loot?{...n,...visitPickupPoint(n)}:n;
+    const point=stage.loot&&nav.clear(pickup)?pickup:n;
+    if(visitPurse.job?.id==='weeding'&&n.type==='weed'||!forageInReach(local,point,eye,nav))continue;
+    if(!label||!stage.loot&&forageStage(state,n).cleared&&!localWeedPatches[n.id])continue;
+    candidates.push({label,point,lift:stage.loot?.32:n.type==='tree'?1.05:n.type==='rock'?.4:.27,node:point});
+  }
+  for(const p of woolTargets(local))if(sheepInReach(p,eye,nav))candidates.push({label:p.kind==='shear'?'Trim fleece':'Collect wool',point:p,lift:p.kind==='shear'?.62:.21,wool:p});
+  return pickPOVTarget(eye,candidates,view.projectPOV);
+}
+function collectVisitMaterial(id,source){void recordVisitMaterial(id,localStorage,globalThis.navigator?.locks,source).then(p=>doorNotice(p?'Collected '+p.amount+' '+p.id+' for your own bag.':'That resource is still recovering or could not be saved.'));}
+function visitBedTarget(){
+  if(visitResting||inside?.space!=='host-home'||settings||doorPending||controller.seated||workDialog.open||classPanel.dialog.open)return null;
+  const eye=controller.pose,nav=controller.navigation,bed=inside.room.fixtures.bed;
+  return bed&&homeBedInReach(eye,nav,bed)?pickPOVTarget(eye,[{label:'Lie down',point:bed,lift:.8,bed}],view.projectPOV):null;
+}
+function stopVisitRest(){if(!visitResting)return false;visitResting=false;view.setHeroPOV(controller.pose);return true;}
 function visitorInteract(){
+  if(stopVisitRest()||standVisit())return;
+  if(visitLine){
+    if(!canFishVisit()||!reelRiverFish(visitLine))return;
+    const line=visitLine;if(!line.counted){line.counted=true;el('resident-fishing-guide').classList.remove('bite');fishNotice('Reeling in…');void recordVisitFish(line.fish).then(p=>{if(visitLine===line||!visitLine)fishNotice(p?'Caught a '+p.name.toLowerCase()+' for your own collection!':'Could not save this catch.');});}
+    view.setResidentFishing(line);return;
+  }
   const work=workTarget();
-  if(!work){void openDoor();return;}
+  if(!work){
+    const bed=visitBedTarget();if(bed){visitResting=true;controller.suspend();view.setHeroPOV(homeBedView(bed.bed,controller.pose.id));return;}
+    const target=seatTarget(),p=target?.seat;
+    if(p){const pose=controller.sit({x:p.x,z:p.z,yaw:p.yaw,eyeY:(inside?0:view.homeTerrainHeight(p.x,p.z))+p.h+.68});if(pose)view.setHeroPOV(pose);return;}
+    const gathering=gatherTarget();if(gathering){
+      const now=performance.now();if(now-lastWorkAt<380)return;
+      const eye=controller.pose,nav=controller.navigation,local=localWorkState();
+      if(gathering.node){const n=gathering.node;visitGatherKinds.set(n.id,n.type);const result=takeForageAction(local,n,eye,nav);if(result){lastWorkAt=now;view.residentGesture(forageGesture(result),gathering.point,eye);paintVisitWeeds();if(result.kind==='collect')collectVisitMaterial(result.item,n.id);}}
+      else if(gathering.wool){const result=useWoolTarget(local,gathering.wool,eye,nav);if(result){lastWorkAt=now;visitWool.rows=local.realm.sheepWool??{};visitWool.count=local.realm.craftMaterials?.wool??0;paintVisitWeeds();view.residentGesture({prop:'',tool:'',motion:'stitch'},gathering.point,eye);if(result==='wool')collectVisitMaterial('wool','sheep:'+gathering.wool.i);}}
+      return;
+    }
+    const fishing=fishTarget();if(fishing){visitLine=castRiverLine(controller.pose,fishing.point,Math.random,localWorkState());fishNoticeUntil=0;fishNotice('Casting…');view.setResidentFishing(visitLine);return;}
+    void openDoor();return;
+  }
   if(work.seat){
     const {spot,focus}=work.seat;controller.suspend();
     view.setHeroPOV({...controller.pose,...spot,yaw:Math.atan2(focus.x-spot.x,focus.z-spot.z),pitch:-.23,eyeY:1.12,seated:true});
@@ -183,26 +270,29 @@ function visitorInteract(){
     lastWorkAt=now;
     const cue=step.handoff?handoffCue(step.carry):residentJobCue(step.id,step.index);
     if(cue)view.residentGesture(cue,step.focus,controller.pose);
+    if(step.weedId)paintVisitWeeds();
     if(result.wage)void payVisit(step.id);
   }
 }
+const nextVisitorJobPoint=makeJobRoute();
 function updateWorkGuide(eye,nav){
-  const guide=el('resident-job-guide'),job=visitPurse.job;
-  if(!job||!eye||!nav){guide.hidden=true;view.setResidentJobStation(null);return;}
-  const target=!inside&&residentJobTarget(localWorkState(),nav,visitorRecipient(nav));view.setResidentJobStation(target||null);
-  guide.hidden=false;
-  if(!target){guide.textContent=job.id==='classwork'&&job.index===0?'Sit at a classroom desk':'Head outside to finish '+residentJobs[job.id].title;return;}
-  const dx=target.stand.x-eye.x,dz=target.stand.z-eye.z;
-  const angle=Math.atan2(dx,dz)-eye.yaw;
-  const arrow=['↑','↗','→','↘','↓','↙','←','↖'][((Math.round(angle/(Math.PI/4))%8)+8)%8];
-  guide.textContent=Math.hypot(dx,dz)>2?arrow+' '+target.spot+' · '+Math.ceil(Math.hypot(dx,dz))+' m':target.label+' · '+(target.index+1)+'/'+target.total;
+  const guide=el('resident-job-guide'),pin=el('resident-job-pin'),job=visitPurse.job;
+  const suspended=!job||!eye||!nav||visitResting||visitLine||settings||workBusy||workDialog.open||classPanel.dialog.open||!rotate.hidden;
+  const target=suspended?null:inside?classroomJobTarget(job,inside.site,inside.room,nav):residentJobTarget(localWorkState(),nav,visitorRecipient(nav));
+  guide.hidden=suspended;pin.hidden=true;view.setResidentJobStation(!inside?target:null);
+  if(!target){nextVisitorJobPoint(null);if(!suspended)guide.textContent='Step outside to continue the job';return;}
+  const next=nextVisitorJobPoint(target,eye,nav);
+  const use=target.indoor?classroomSeat(inside.site,inside.room,eye,nav):canUseJobTarget(target,eye,nav,localWorkState());
+  const ready=Boolean(use&&jobActionCandidate(target,eye,view.projectPOV));
+  const copy=jobGuideText(target,eye,next,ready);if(guide.textContent!==copy)guide.textContent=copy;
+  paintJobMarker(pin,target,eye,nav,view.projectPOV,next,guide);
 }
 function leave(){
   leaving=true;clearTimeout(autoHome);
   session.stop();location.assign(path);
 }
 function doorTarget(){
-  if(!active||settings||!rotate.hidden||!controller?.pose)return null;
+  if(!active||visitResting||settings||!rotate.hidden||!controller?.pose||controller.seated||controller.pose.climbing||controller.pose.grounded===false||visitorAboveGround())return null;
   return visitDoorTarget(state,controller.pose,controller.navigation,view.hasTownDoor,inside?.space);
 }
 function updateVisitNote(){
@@ -264,11 +354,11 @@ function syncRotate(){
 }
 function lookMode(mode){
   hud.classList.toggle('pov-mouse',mode!=='touch');
-  el('pov-tip').textContent={touch:'Left joystick to move · Drag right side to look',locked:'WASD move · Mouse look · Esc frees cursor',
-    ready:'WASD move · Click to capture mouse',drag:'WASD move · Drag to look'}[mode];
+  el('pov-tip').textContent={touch:'Left joystick to move · Drag right side to look',locked:'WASD move · Space jump · E interact',
+    ready:'Click to look · WASD move · Space jump',drag:'WASD move · Drag to look · Space jump'}[mode];
 }
 function roster(frame,first=false){
-  const next=frame.state,key=layoutKey(next);
+  const next=frame.state,key=layoutKey(next);hostPublicForage={...next.realm.forage?.patches};
   const changed=first||key!==layout;
   if(!first){const realm=state.realm;Object.assign(realm,next.realm);Object.assign(state,next,{realm});}
   if(changed){layout=key;village.rebuild();}
@@ -282,8 +372,9 @@ function roster(frame,first=false){
     Object.assign(person,motion);
     seen.set(person.id,{x,z,facing});
   }
-  targets=seen;running=frame.running;targetClock=next.time;
+  targets=seen;running=frame.running;targetClock=next.time;paintVisitWeeds();
   view?.invalidate();
+  if(active&&inside?.space==='host-home'){const latestRoom=resolveSharedRoom(state,inside.space);if(latestRoom&&latestRoom.nav.clear(controller.pose.seatAnchor??controller.pose)){inside=latestRoom;controller.updateSpaceNavigation(inside.nav);}}
   if(active)updateVisitNote();
 }
 async function load(frame){
@@ -298,8 +389,9 @@ async function load(frame){
     if(latest!==frame)roster(latest);
     view.setCoopAvatar(remote);
     controller=createHeroPOV({surface:el('pov-surface'),joystick:el('pov-stick'),state,
-      canControl:()=>active&&!settings&&!doorPending&&!workDialog.open&&!classPanel.dialog.open&&rotate.hidden&&!document.hidden,
-      changed:()=>view.invalidate(),leave,interact:visitorInteract,
+      canControl:()=>active&&!visitResting&&!settings&&!doorPending&&!workDialog.open&&!classPanel.dialog.open&&rotate.hidden&&!document.hidden,
+      changed:()=>view.invalidate(),leave:()=>{if(standVisit())return;if(visitLine){stopVisitFishing();return;}leave();},interact:visitorInteract,
+      canTraverse:()=>true,traversalPaused:()=>Boolean(visitLine),routeChanged:route=>view.setTraversalRoute(route),
       sensitivity:()=>preference.sensitivity/100,lookMode});
     el('guest-start').hidden=false;
     message('Your host let you in. You’re ready to walk.');
@@ -324,20 +416,28 @@ function render(now){
   const step=controller.tick(dt);
   walking=(step?.distance??0)>.002;
   if(running)state.time=Math.min(state.time+dt,targetClock+1.2);
-  view.setResidentCarry(!inside?residentJobCarry(visitPurse.job):null);
+  updateVisitFish(dt,now);
+  view.setResidentCarry(!inside&&!visitLine?residentJobCarry(visitPurse.job):null);
   view.render(running?dt:0,active,dt,step);
   if(active){
     const other=view.coopPoint(),eye=controller.pose,nav=controller.navigation;
+    const trail=controller.route,canJump=!inside&&!visitResting&&!visitLine&&!settings&&!doorPending&&!classPanel.dialog.open&&!workDialog.open&&rotate.hidden&&!controller.seated;
+    el('pov-jump').hidden=!(canJump&&touch);
+    const ladder=nearestTraversalLadder(trail,eye),tip=el('pov-climb-tip');
+    tip.hidden=!(canJump&&eye&&ladder&&!eye.climbing);
+    if(!tip.hidden)tip.textContent=eye.footY>=ladder.top-.08?'Move to the ladder to climb down':'Move into the ladder to climb';
     const door=doorTarget(),focus=el('guest-door-focus'),button=el('pov-interact');
     const job=workTarget();
-    const at=job?.at??(door&&!doorPending?view.projectPOV(door.focus.x,door.focus.z,door.lift??1.32):null);
-    button.textContent=job?.label??'Open door';
+    const bed=visitBedTarget(),seat=seatTarget(),gather=gatherTarget(),fish=fishTarget();
+    if(fish)view.setResidentFishing(null,true);
+    const at=job?.at??bed?.at??seat?.at??gather?.at??fish?.at??(door&&!doorPending?view.projectPOV(door.focus.x,door.focus.z,door.lift??1.32):null);
+    button.textContent=visitLine?'Reel in':visitResting||controller.seated?'Get up':job?.label??bed?.label??seat?.label??gather?.label??fish?.label??'Open door';
     updateWorkGuide(eye,nav);
-    button.hidden=focus.hidden=!at?.visible;
+    button.hidden=visitLine?visitLine.phase!=='bite':!visitResting&&!controller.seated&&!at?.visible;focus.hidden=visitResting||!!visitLine||!at?.visible||Boolean(job&&!el('resident-job-pin').hidden)||controller.seated;
     if(!focus.hidden)focus.style.translate=Math.round(at.x)+'px '+Math.round(at.y)+'px';
     if(!doorPending&&now>doorNoteUntil)el('guest-door-note').hidden=true;
     const pos=other&&eye&&nav&&inside?.space===other.space&&Math.hypot(eye.x-other.x,eye.z-other.z)<18&&nav.lineClear(eye,other)
-      ?view.projectPOV(other.x,other.z,2.04):null;
+      ?view.projectPOV(other.x,other.z,2.04+(Number.isFinite(other.footY)&&!other.space?other.footY-view.homeTerrainHeight(other.x,other.z):0)):null;
     const tag=el('host-tag');
     tag.hidden=!pos?.visible;
     if(!tag.hidden)tag.style.translate='calc('+Math.round(pos.x)+'px - 50%) '+Math.round(pos.y)+'px';
@@ -355,7 +455,7 @@ const session=createRealmCoop({
   ended(role,reason){
     if(leaving)return;
     const completed=Boolean(state||spawn);
-    clearTimeout(doorTimer);doorPending=null;inside=false;view?.setCottage(null);
+    stopVisitRest();stopVisitFishing();clearTimeout(doorTimer);doorPending=null;inside=false;view?.setCottage(null);
     if(classPanel.dialog.open)classPanel.dialog.close();if(workDialog.open)workDialog.close();
     active=false;controller?.exit();hud.hidden=true;shell.hidden=false;
     el('guest-start').hidden=true;el('guest-join').hidden=completed;
@@ -407,6 +507,7 @@ const session=createRealmCoop({
         inside=room;
         view.setCottage(scene,room.space);
       }else{
+        stopVisitRest();
         if(classPanel.dialog.open)classPanel.dialog.close();
         pose=controller.leaveSpace();
         inside=false;
@@ -417,7 +518,9 @@ const session=createRealmCoop({
       el('guest-location').textContent=(ownName||'Guest')+(inside?' · '+inside.name:' · First person');
       updateVisitNote();
     }
+    if(controller.seated){if(approved.seat)return;view.setHeroPOV(controller.stand());pose=controller.pose;}
     pose.x=approved.x;pose.z=approved.z;
+    if(!inside&&Number.isFinite(approved.footY)){pose.footY=approved.footY;pose.grounded=approved.grounded;pose.climbing=approved.climbing;pose.vy=0;}else{delete pose.footY;delete pose.vy;pose.grounded=true;pose.climbing=false;}
     if(changed)pose.yaw=approved.yaw;
     view.invalidate();
   },
@@ -458,8 +561,13 @@ rotate.onkeydown=e=>{
   if(e.key==='Tab'){e.preventDefault();el('guest-portrait').focus();}
 };
 portrait.addEventListener('change',syncRotate);
+bindPOVTouchAction(el('pov-interact'),visitorInteract);
 el('pov-interact').onclick=visitorInteract;
+bindPOVTouchAction(el('pov-jump'),()=>controller?.jump());
+el('pov-jump').onclick=()=>controller?.jump();
 el('guest-work').onclick=showWork;
 el('guest-exit').onclick=leave;
 el('guest-home').onclick=e=>{e.preventDefault();leave();};
 window.addEventListener('pagehide',()=>{leaving=true;session.stop();});
+
+document.addEventListener('keydown',event=>{if(visitResting&&!event.repeat&&(event.code==='KeyE'||event.code==='Escape')){event.preventDefault();stopVisitRest();}});

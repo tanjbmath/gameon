@@ -85,7 +85,7 @@ export function dressMedievalRoom(id,k){
       }
       for(const z of [-d*.26,d*.18]){
         const y=cathedral?4.1:3.75;
-        cylinder(.042,.92,w*.01,y+.68,z,iron);
+        cylinder(.042,.042,.92,w*.01,y+.68,z,iron);
         mesh(new T.TorusGeometry(cathedral?.65:.80,.045,6,12),iron,0,y,z,Math.PI/2);
         for(let j=0;j<6;j++)candle(.63*Math.cos(j*Math.PI/3),y,.63*Math.sin(j*Math.PI/3)+z,j);
       }

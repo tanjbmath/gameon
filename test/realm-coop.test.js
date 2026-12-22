@@ -179,3 +179,53 @@ test('optional nicknames support international text, a clean fallback and device
   assert.equal(readVisitName(storage),'');
   assert.deepEqual([...map],[['settlement-save','unchanged']]);
 });
+
+test('co-op vertical samples follow real rooftop and tower supports, reject flight and preserve shared route',async()=>{
+  const {footHeight,requestJump,traversalRoute,traversalChoice,walkingHeight,walkVertical}=await import('../src/settlement/resident-traversal.js');
+  const s=newRealm(()=>.57),game=townLife(s);s.realm.watch=3;
+  const nav=heroGround(s),route=traversalRoute(nav),frame=sharedTownFrame(s,game.village,false,nav),guest=decodeSharedTown(frame);
+  assert.deepEqual(traversalChoice(traversalRoute(heroGround(guest.state))),traversalChoice(route));
+  assert.equal(decodeSharedTown({...frame,traversal:{slot:99,towers:[]}}),null);
+  const lastByPlayer=new WeakMap();
+  function follow(p,n,dx=0,dz=0,climb=0){let last=lastByPlayer.get(p)??playerPose(p);for(let i=0;i<n;i++){walkVertical(p,dx,dz,1/60,nav,route,climb);if(i%5===4||i===n-1){const next=playerPose(p);const approved=acceptedGuestPose(next,last,(i%5+1)/60,nav);assert.ok(approved,'reject legitimate pose '+JSON.stringify({next,last}));last=approved;}}lastByPlayer.set(p,last);}
+  const player={x:route.blocks[0].x-1.01,z:route.blocks[0].z,yaw:0};follow(player,30,.057);
+  for(const target of route.blocks.slice(0,3)){assert.ok(requestJump(player));follow(player,10);while(player.x<target.x-.25&&player.grounded===false)follow(player,1,.057);follow(player,65);assert.ok(Math.abs(footHeight(player)-target.top)<.03);}
+  for(const t of route.towers){const p={x:t.x,z:t.z+.35,yaw:Math.PI};follow(p,25);follow(p,240,0,-.04,1);assert.ok(Math.abs(footHeight(p)-t.top)<.03);follow(p,260,0,.04,-1);assert.ok(Math.abs(footHeight(p)-walkingHeight(p.x,p.z))<.03);}
+  const a=spawnWalkGuest(nav);assert.equal(acceptedGuestPose({...a,footY:30,grounded:false,climbing:false},a,.09,nav),null);assert.equal(acceptedGuestPose({...a,footY:walkingHeight(a.x,a.z)+.2,grounded:false,climbing:true},a,.09,nav),null);
+  const before=JSON.stringify(s);const p={...a,footY:walkingHeight(a.x,a.z)+.1,grounded:false,climbing:false};assert.ok(acceptedGuestPose(p,a,.09,nav));assert.equal(JSON.stringify(s),before);
+});
+test('guest sitting is visual only, must use a known reachable seat and never cross furniture',async()=>{
+ const {sharedRoomLayout}=await import('../src/settlement/realm-coop-rooms.js');
+ const {roomSeats,reachableSeats}=await import('../src/settlement/resident-seating.js');
+ const room=sharedRoomLayout('cottage'),seat=roomSeats(room.room,'rowan')[0];assert.ok(seat);
+ let point;for(let x=-2;x<2&&!point;x+=.2)for(let z=-2;z<2&&!point;z+=.2){const p={x,z,yaw:0,moving:false,space:'cottage'};if(room.nav.clear(p)&&reachableSeats([seat],p,room.nav).length)point=p;}
+ assert.ok(point);const raw={...point,seat:{x:seat.x,z:seat.z,h:seat.h,yaw:seat.yaw}};
+ assert.equal(acceptedGuestPose(raw,point,.1,room.nav),null);
+ assert.ok(acceptedGuestPose(raw,point,.1,room.nav,[seat]));
+ assert.equal(acceptedGuestPose({...raw,seat:{...raw.seat,h:1.4}},point,.1,room.nav,[seat]),null);
+ assert.ok(acceptedGuestPose(point,raw,.1,room.nav,[seat]));
+});
+test('host cottage snapshot shows only placed décor and allows read-only entry, exact collision and exit',async()=>{
+ const {setUpHome,homeOrder,removeHomeDecoration,personalLand,homeCottage,homeDecor}=await import('../src/settlement/resident-home.js');
+ const {residentWork}=await import('../src/settlement/resident-jobs.js');
+ const {entrance}=await import('../src/settlement/layout.js');
+ const {resolveSharedRoom}=await import('../src/settlement/realm-coop-rooms.js');
+ const s=newRealm(()=>.4),game=townLife(s);assert.ok(setUpHome(s));residentWork(s).gold=989898;
+ assert.ok(homeOrder(s,'garden-flowers'));
+ assert.ok(homeOrder(s,'shelf-mug'));assert.ok(homeOrder(s,'garden-bench'));assert.ok(removeHomeDecoration(s,'garden-bench'));
+ s.realm.residentHome.secret='hidden-personal';s.realm.residentHome.unplaced=['not-rendered'];
+ const nav=heroGround(s),packet=sharedTownFrame(s,game.village,false,nav),raw=JSON.stringify(packet);
+ assert.doesNotMatch(raw,/989898|hidden-personal|not-rendered|garden-bench/);
+ const guest=decodeSharedTown(packet).state;assert.deepEqual(personalLand(guest).lot,personalLand(s).lot);
+ assert.deepEqual(homeDecor(guest,'garden').map(x=>x.id),['garden-flowers']);assert.deepEqual(homeDecor(guest,'interior').map(x=>x.id),['shelf-mug']);
+ const lot=personalLand(s),fence={x:lot.x+3,z:lot.z+5};assert.equal(nav.clear(fence),false);assert.equal(heroGround(guest).clear(fence),false);
+ const stand=entrance(homeCottage(s),.93),remote={...stand,yaw:Math.PI,moving:false};
+ const request={space:'host-home',yaw:Math.PI,pitch:0};
+ const saved=JSON.stringify(s);assert.equal(guestDoorTransition(s,spawnWalkGuest(nav),nav,null,request),null);
+ const entered=guestDoorTransition(s,remote,nav,null,request);assert.equal(entered.pose.space,'host-home');
+ const layout=resolveSharedRoom(guest,'host-home');assert.ok(layout.nav.clear(entered.pose));
+ const exit={...entered.pose,x:layout.room.door.x,z:layout.room.door.z-.5,yaw:0};assert.ok(layout.nav.clear(exit));
+ const out=guestDoorTransition(s,exit,nav,entered.street,{...request,yaw:0});assert.ok(out);assert.equal(out.pose.space,undefined);assert.equal(JSON.stringify(s),saved);
+ assert.equal(decodeSharedTown({...packet,home:{...packet.home,x:999}}),null);
+ assert.equal(decodeSharedTown({...packet,home:{...packet.home,items:[{id:'unknown',slot:'seat'}]}}),null);
+});
