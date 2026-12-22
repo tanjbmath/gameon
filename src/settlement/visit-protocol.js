@@ -68,7 +68,7 @@ export function publicScene(state,village,running,{reserveLayout=true}={}){
     citizens:village.people.map(p=>{
       const record=Object.fromEntries(personKeys.map(k=>[k,p[k]??null]));
       // Legacy peers can render the walk without knowing the new local phases.
-      if(['strollStart','strollLane','strollLook'].includes(p.phase)){
+      if(['strollStart','strollLane','strollLook','leadReturn','leadPost','leadWalk'].includes(p.phase)){
         record.phase=p.moving?'travel':'idle';
         record.placeId=null;
       }

@@ -1,3 +1,4 @@
+import {districtMeetingName,districtMeetingPost,postDistricts} from './resident-posts.js';
 import {joinGathering} from './gatherings.js';
 import {greetVisitor} from './visitors.js';
 import {finishFlowerPlanting,flowerSpot} from './flowers.js';
@@ -58,6 +59,7 @@ export const animations = {
 
 const care = tuning.healthcare;
 const patientPhases = new Set(['careSit','careStand','careTravel','careRest','careRise']);
+const leadPhases=new Set(['leadReturn','leadPost','leadWalk']);
 const strollPhases = new Set(['strollStart','strollLane','strollLook']);
 let plantingScenery;
 const treeScenery=()=>plantingScenery??=landscapeDecor().filter(p=>['treeLarge','treeSmall','pine','mountain','rockTall','fence'].includes(p.name));
@@ -137,7 +139,9 @@ export function createCitizens(state, random = Math.random) {
     }
     return millFrontages.get(pose);
   }
-  let bonuses = townBonuses(state);
+  let bonuses = townBonuses(state),leadPosts=new Map();
+  const leadRounds=new WeakMap(),leadWalk=new WeakMap(),leadRetry=new WeakMap();
+  function setLeadPosts(next){leadPosts=next;}
   const getBarrowPlan=()=>state.discoveries.includes(barrowReward)?planBarrow(occupied(state),state.ownedPlots):null;
   let barrowPlan=getBarrowPlan();
   const getFishingPlan=()=>state.discoveries.includes(fishingReward)?fishingPlan(occupied(state),state.ownedPlots,nav):null;
@@ -226,7 +230,7 @@ export function createCitizens(state, random = Math.random) {
 
   function snapshot() {
     state.citizens = people.map(({ id, x, z, facing, phase, elapsed, duration, round, placeId, projectId, row, resume, wellUntil, careSlot, joinerCycles, farmTurns }) =>
-      (plantingPhases.includes(phase) ? {id,x,z,facing,phase:'idle',elapsed:0,duration:1,round,wellUntil} :
+      ((plantingPhases.includes(phase)||leadPhases.has(phase)) ? {id,x,z,facing,phase:'idle',elapsed:0,duration:1,round,wellUntil} :
       { id, x, z, facing, phase, elapsed, duration, round, placeId, projectId, row, resume, wellUntil, careSlot, joinerCycles, farmTurns }));
   }
   function face(person, target) {
@@ -456,6 +460,47 @@ export function createCitizens(state, random = Math.random) {
     }
   }
 
+  function stepLeadPost(person,dt){
+    const district=leadPosts.get(person.id);
+    if(!district){
+      if(leadPhases.has(person.phase))phase(person,'idle',.9);
+      return false;
+    }
+    // Finish the existing work, delivery or care visit; redirect only at idle.
+    if(person.phase==='idle'){
+      if(state.time<(leadRetry.get(person)??0))return false;
+      phase(person,'leadReturn');
+    }
+    if(!leadPhases.has(person.phase))return false;
+    const {point,walk}=districtMeetingPost(state,district,nav);
+    function travel(target,next,duration=0){
+      if(move(person,target,dt))phase(person,next,duration);
+      else if(!person.path){
+        leadRetry.set(person,state.time+15);
+        phase(person,'idle',.9);
+      }
+    }
+    person.moving=false;
+    person.elapsed+=dt;
+    if(person.phase==='leadReturn'){
+      travel(point,'leadPost',68+postDistricts.indexOf(district)*3+(leadRounds.get(person)??0)%4*4);
+    }else if(person.phase==='leadWalk'){
+      travel(leadWalk.get(person)??point,'leadReturn');
+    }else if(person.elapsed>=person.duration){
+      const round=(leadRounds.get(person)??0)+1;
+      leadRounds.set(person,round);
+      if(round%3===0){
+        // Keep ordinary district work and unique errands in the rotation.
+        leadRetry.set(person,state.time+1);
+        phase(person,'idle',0);
+        return false;
+      }
+      const spot=walk.length&&walk[round%walk.length];
+      leadWalk.set(person,spot||point);
+      phase(person,'leadWalk');
+    }
+    return true;
+  }
   function stepPerson(person, dt) {
     const t = table(person), { role } = person;
     const project = role === 'builder' && !person.projectId ? activeProject(person) : null;
@@ -1016,6 +1061,7 @@ export function createCitizens(state, random = Math.random) {
           continue;
         }
       }
+      if(stepLeadPost(person,dt))continue;
       // Finish any active delivery first; only skip at a safe task boundary.
       if(person.discontent&&['idle','rest','social'].includes(person.phase)){
         person.moving=false;
@@ -1030,6 +1076,12 @@ export function createCitizens(state, random = Math.random) {
     millFrontages = new WeakMap();
     walkStations = new Map();
     bonuses = townBonuses(state);
+    for(const person of people){
+      if(person.phase==='leadWalk')phase(person,'leadReturn');
+      const district=leadPosts.get(person.id);
+      if(person.phase==='leadPost'&&district&&distance(person,districtMeetingPost(state,district,nav).point)>.04)
+        phase(person,'leadReturn');
+    }
     barrowPlan=getBarrowPlan();
     fishPlan=getFishingPlan();
     welcomeTownshipCitizens();
@@ -1105,6 +1157,7 @@ export function createCitizens(state, random = Math.random) {
   function visual(person) {
     if(person.gatheringMotion)return person.gatheringMotion;
     if(person.greeting)return {motion:person.greeting};
+    if(leadPhases.has(person.phase))return {motion:person.moving?'walk':'idle'};
     if(person.discontent&&['idle','rest','social'].includes(person.phase)){
       const tired=person.id.length%2===0;
       return {motion:tired?'sleep':'sit',sleeping:tired};
@@ -1202,7 +1255,9 @@ export function createCitizens(state, random = Math.random) {
     if(person.discontent&&['idle','rest','social'].includes(mode)){
       return {occupation:person.profession??occupations[role],district,activity:person.id.length%2===0?'Napping instead of working':'Frustrated and taking a break'};
     }
-    let activity = actions[mode];
+    const meetingPost=leadPosts.get(person.id);
+    let activity = mode==='leadPost'&&meetingPost?'Taking job requests by '+districtMeetingName(meetingPost):
+      mode==='leadWalk'?'Checking nearby work':mode==='leadReturn'?'Heading back to the meeting spot':actions[mode];
     if (industrialServicePhases.includes(mode)) {
       const service=industrialService(place);
       activity=mode==='industrialService' ? service?.spec.activity : 'Heading to the district work station';
@@ -1292,5 +1347,5 @@ export function createCitizens(state, random = Math.random) {
     const fern=people.find(p=>p.id==='fern');
     return Boolean(fern?.phase==='idle'&&beginFlowerWork(fern));
   };
-  return {wallInaccessible,originalJob,setCareer,resumeCareer, people, step, snapshot, rebuild, visual, details, canReachFernBed, offerFlowerWork, followPoint, wakeDistrict, tapCitizen, millFrontOpen, get bonuses() { return bonuses; }, get barrowPlan(){return barrowPlan;}, get fishPlan(){return fishPlan;} };
+  return {wallInaccessible,originalJob,setLeadPosts,setCareer,resumeCareer, people, step, snapshot, rebuild, visual, details, canReachFernBed, offerFlowerWork, followPoint, wakeDistrict, tapCitizen, millFrontOpen, get bonuses() { return bonuses; }, get barrowPlan(){return barrowPlan;}, get fishPlan(){return fishPlan;} };
 }

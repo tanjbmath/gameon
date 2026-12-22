@@ -1,3 +1,4 @@
+import {districtMeetingName} from './resident-posts.js';
 import {activeResidentStory,guidedResidentStory,activateResidentChapter,chapterGoal,chapterOpen,discoverResidentChapters,finishChapterStep,residentChapterDecor,residentChapterIds} from './resident-chapters.js';
 import {residentStoryCatalog as chapterCatalog} from './resident-story-catalog.js';
 import {applyLandingAction,chooseLandingPath,landingGoal,landingName,landingPaths,landingPhase,landingPropPositions,startLanding} from './resident-landing.js';
@@ -1042,7 +1043,7 @@ function jobBoard(){
   const intro=work.job?'On the job: '+residentJobs[work.job.id].title+'.':'Meet a district lead in first person to take on a job.';
   return '<p>'+esc(intro)+'</p>'+(work.job?'<button class="link" data-act="leave-job">Leave current job</button>':'')+Object.entries(districts).map(([district,info])=>{
     const lead=r.people[residentLead(s,district)],skill=residentSkill(s,district);
-    return '<article><h2>'+icon(info.icon)+esc(info.name)+'</h2><p>'+esc(lead?'Lead: '+lead.name:'No lead on duty yet')+
+    return '<article><h2>'+icon(info.icon)+esc(info.name)+'</h2><p>'+esc(lead?'Lead: '+lead.name+' · Usually by '+districtMeetingName(district):'No lead on duty yet')+
       '</p><p><strong>'+esc(skill.name)+' · Lv '+skill.level+'</strong>'+(skill.toNext?' · '+skill.toNext+' job'+(skill.toNext===1?'':'s')+' to next level':'')+'</p><small>'+esc(jobsInDistrict(district).map(id=>residentJobs[id].title+' ('+residentWage(s,id)+' gold)').join(' · '))+
       '</small> <button class="link" data-act="visit" data-id="'+district+'">Find district ›</button></article>';
   }).join('');

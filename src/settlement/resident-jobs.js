@@ -1,3 +1,4 @@
+import {districtMeetingPost} from './resident-posts.js';
 import {classRoundLength,classPassMark} from './resident-class.js';
 import {sectors,workSites} from './definitions.js';
 import {entrance} from './layout.js';
@@ -133,7 +134,8 @@ export function residentJobTarget(state,nav,recipient=null){
   const base={...current,id:active.id,index:active.index,total:job.steps.length,title:job.title};
   const fallback=sectors[job.district]?.supply??sectors[job.district]?.badge??[-38,0];
   if(current.handoff){
-    const stand=workPoint(nav,recipient??{x:fallback[0],z:fallback[1]});
+    const post=recipient?null:districtMeetingPost(state,job.district,nav);
+    const stand=workPoint(nav,recipient??post?.point??post??{x:fallback[0],z:fallback[1]});
     const name=recipient?.name??'the '+residentDistrictName(job.district)+' lead';
     return {...base,recipient:recipient?.id??null,stand,focus:recipient??stand,
       label:'Hand in '+current.deliverable,spot:recipient?'Find '+name+' · '+current.deliverable:'Find '+name};

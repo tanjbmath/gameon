@@ -1,3 +1,4 @@
+import {residentLead} from './resident-jobs.js';
 import {personalLotClear} from './resident-home.js';
 import {validLanternFavor,deliverLantern,lanternPost,lanternDay} from './lantern-favor.js';
 import {isParcelFavor} from './town-favor.js';
@@ -535,6 +536,7 @@ export function residentLandmarkCandidate(s){
 
 export function townLife(s,rng=Math.random) {
   const village=createCitizens(s,rng),r=s.realm;
+  let leadPosts=new Map();
   function register() {
     const eras=districtWardrobes(s);
     const fallen=new Set(r.fallen.map(p=>p.id));
@@ -551,6 +553,11 @@ export function townLife(s,rng=Math.random) {
       p.mustered=member.sector==='watch';
       p.away=p.mustered||!!status(s,p.id);
     }
+    leadPosts=new Map(isResidentTown(s)?Object.keys(sectors).flatMap(district=>{
+      const id=residentLead(s,district);
+      return id?[[id,district]]:[];
+    }):[]);
+    village.setLeadPosts(leadPosts);
   }
   register();
 
@@ -564,7 +571,7 @@ export function townLife(s,rng=Math.random) {
     // essential posts, active deliveries, patients, gatherings and explorers.
     const suitable=village.people.filter(p=>{
       const m=r.people[p.id], origin=village.originalJob(p);
-      if(!m||status(s,p.id)||p.workplace||origin.recruitSite||origin.role==='builder'||
+      if(!m||leadPosts.has(p.id)||(isResidentTown(s)&&p.id===residentLead(s,'watch'))||status(s,p.id)||p.workplace||origin.recruitSite||origin.role==='builder'||
           ['healer','study','trade','chop','mine'].includes(origin.role)||
           s.time-(m.careerSince??0)<pace.careerStay||r.gathering?.ids.includes(p.id)||r.visitor?.host===p.id)return false;
       if(m.sector==='watch')return soldiers>targetSoldiers && !r.raid;
