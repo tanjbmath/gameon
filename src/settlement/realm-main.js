@@ -1,14 +1,18 @@
+import {walkingHeight as traversalGround} from './resident-traversal.js';
+import {forageInReach,foragePrompt,takeForageAction} from './resident-forage.js';
+import {fitDirectionGuide} from './direction-guide.js';
+import {castleStoryAtWestwatch,storyPlace} from './resident-chapters.js';
 import {districtMeetingName} from './resident-posts.js';
 import {activeResidentStory,guidedResidentStory,activateResidentChapter,chapterGoal,chapterOpen,discoverResidentChapters,finishChapterStep,residentChapterDecor,residentChapterIds} from './resident-chapters.js';
 import {residentStoryCatalog as chapterCatalog} from './resident-story-catalog.js';
 import {applyLandingAction,chooseLandingPath,landingGoal,landingName,landingPaths,landingPhase,landingPropPositions,startLanding} from './resident-landing.js';
-import {advanceRiverLine,castRiverLine,countRiverCatch,reelRiverFish,riverCastTarget,riverFishName} from './resident-fishing.js';
+import {advanceRiverLine,castRiverLine,landRiverCatch,reelRiverFish,riverCastTarget} from './resident-fishing.js';
 import {waterHeight} from './fishing.js';
 import {claimVisitWork,visitWorkKey} from './resident-visit-work.js';
 import {classroomSeat} from './resident-class.js';
 import {makeClassPanel} from './resident-class-panel.js';
 import {mountResidentPersonalUI} from './resident-personal-store.js';
-import {handoffCue,residentJobCarry,residentJobCue} from './resident-job-art.js';
+import {forageGesture,handoffCue,residentJobCarry,residentJobCue} from './resident-job-art.js';
 import {aimHomeGround,atHomeGarden,canPlaceHomeDecoration,homeCatalog,homeDecorFootprint,homeInteriorFixtures,homeBedInReach,homeBedView,homeDoor,personalLand,relocateHomeDecoration,restoreChapterKeepsakes,restoreLandingKeepsake,setUpHome} from './resident-home.js';
 import {mountResidentHomeMenu} from './resident-home-menu.js';
 import {castleObstacles} from './medieval-castle.js';
@@ -16,7 +20,7 @@ import {interiorNavigation as personalNavigation,townInteriors as privateRoomLay
 import {residentId,residentLook,residentName,rememberResidentAppearance} from './resident-profile.js';
 import {mountResidentCreator} from './resident-creator.js';
 import {setupResidentTown} from './resident-town.js';
-import {canUseJobTarget,jobRecipient,jobsInDistrict,residentJobs,residentLead,residentWork,startResidentJob,residentJobTarget,finishResidentStep,abandonResidentJob,finishResidentClass,residentSkill,residentWage,residentDistrictName} from './resident-jobs.js';
+import {canUseJobTarget,jobRecipient,residentJobChoices,residentJobUnlocked,residentJobs,residentLead,residentWork,startResidentJob,residentJobTarget,finishResidentStep,abandonResidentJob,finishResidentClass,residentSkill,residentWage,residentDistrictName} from './resident-jobs.js';
 import './resident.css';
 import {sharedRoomId} from './realm-coop-rooms.js';
 import {campaignExpeditions} from './campaign-features.js';
@@ -132,6 +136,8 @@ document.body.insertAdjacentHTML('beforeend',`
   <div id="parcel-guide" class="plate" hidden><span id="parcel-arrow" aria-hidden="true">↑</span><span id="parcel-guide-text" role="status"></span></div>
   <span id="parcel-pin" aria-hidden="true" hidden>${icon('envelope')}</span>
   <div id="pov-dialogue" class="plate" role="status" hidden><strong></strong><span></span><div class="resident-job-options" hidden></div></div>
+  <button id="pov-jump" class="plate" type="button" data-act="pov-jump" hidden><span aria-hidden="true">↑</span> Jump</button>
+  <p id="pov-climb-tip" class="plate" hidden>Move into the ladder to climb</p>
   <button id="pov-interact" class="plate" type="button" data-act="pov-interact" hidden></button>
   <div id="home-place-hud" class="plate" hidden><span id="home-place-instructions" role="status"></span><button data-act="home-place-cancel" type="button">Cancel</button></div>
   <div id="pov-stick" aria-hidden="true"><i></i></div>
@@ -189,7 +195,7 @@ document.body.insertAdjacentHTML('beforeend',`<dialog id="resident-home-menu" ar
 document.body.insertAdjacentHTML('beforeend',`<dialog id="personal-store" aria-labelledby="personal-store-title">
   <div class="home-heading"><h2 id="personal-store-title">Personal Store</h2><button type="button" data-close aria-label="Close Store">×</button></div>
   <div class="home-menu-content"><p class="personal-wallet"></p><nav aria-label="Store categories">
-  <button data-store-section="equipment">Equipment</button><button data-store-section="garden">Garden & exterior</button><button data-store-section="interior">Interior</button><button data-store-section="zodiac">Zodiac Flowers</button></nav>
+  <button data-store-section="equipment">Equipment</button><button data-store-section="garden">Garden & exterior</button><button data-store-section="interior">Interior</button><button data-store-section="fishing">Fishing</button><button data-store-section="upgrades">Home upgrades</button><button data-store-section="zodiac">Zodiac Flowers</button></nav>
   <p role="status"></p><div class="personal-catalog"></div></div>
 </dialog>
 <dialog id="resident-player" aria-labelledby="resident-player-title">
@@ -205,7 +211,7 @@ $('#warning').textContent=warning;
 const dialog=$('dialog'),sheet=$('#sheet');
 let dungeonArt;
 const townFrontier=frontier(s,data=>{dungeonArt=data;});
-const view=await createSettlementView(world,s,game.village,{showPlayerAvatar:false,extension:townFrontier});
+const view=await createSettlementView(world,s,game.village,{showPlayerAvatar:false,residentScenery:true,extension:townFrontier});
 let sheetMarkup='',footMarkup='',report=null;
 let panel='',party=[],following='',speed=1,paused=false,news,gateIndex;
 let coopHost=null,coopStarting=false,lastWalking=false;
@@ -309,13 +315,16 @@ function updateLookMode(mode){
   }
   $('#pov-tip').textContent={
     touch:'Left joystick to move · Drag right side to look',
-    ready:'Click to capture mouse · WASD move · E interact',
-    locked:'WASD move · Mouse look · E interact · Esc release',
-    drag:'WASD move · Drag to look · E interact',
+    ready:'Click to look · WASD move · Space jump',
+    locked:'WASD move · Space jump · E interact',
+    drag:'WASD move · Drag to look · Space jump',
   }[mode];
 }
+let lastTraversalVisit=false;
 const obscured=()=>[world,...document.querySelectorAll('body > :is(header,aside,#alerts,#bottom,#pins)')];
 const heroPOV=createHeroPOV({surface:$('#pov-surface'),joystick:$('#pov-stick'),state:s,
+  canTraverse:()=>!coopHost?.visitActive(),traversalPaused:()=>Boolean(riverLine||homePlacement),
+  routeChanged:route=>view.setTraversalRoute(coopHost?.visitActive()?null:route),
   sensitivity:()=>preferences.sensitivity/100,canControl:()=>!!povHero&&!restingAtHome&&!classSession&&!controlsOpen&&!homeMenuDialog.open&&!personalStoreDialog.open&&!dialog.open&&!document.hidden&&rotatePanel.hidden,lookMode:updateLookMode,changed:()=>view.invalidate(),leave:()=>riverLine?stopResidentFishing():homePlacement?cancelHomePlacement():cottageInside&&!povStatus?dismissPOVDialogue():exitHeroView(),interact:usePOVInteraction});
 
 const parcel=createParcelHUD({state:s,village:game.village,hero:heroPOV,view,$,
@@ -327,6 +336,7 @@ const townTalk=createTownTalk();
 let parcelOffer=null,jobLeadOffer=null,lastJobStep=-Infinity;
 const povButton=$('#pov-interact'),povDialogue=$('#pov-dialogue');
 const povSpeaker=povDialogue.querySelector('strong'),povLine=povDialogue.querySelector('span');
+fitDirectionGuide(document.querySelector('#hero-pov'));
 const jobOptions=povDialogue.querySelector('.resident-job-options'),jobGuide=$('#resident-job-guide');
 function clearJobOffer(){jobLeadOffer=null;jobOptions.hidden=true;jobOptions.replaceChildren();}
 function dismissPOVDialogue(){talkUntil=0;parcelOffer=null;clearJobOffer();povDialogue.hidden=true;}
@@ -340,10 +350,11 @@ function offerJobs(person,name,district){
   if(residentWork(s).job){sayInPOV(name,'Finish your current job first.');return;}
   jobLeadOffer={id:person.id,district};
   sayInPOV(name,'Want to help out in '+residentDistrictName(district)+'?',20000);
-  for(const id of jobsInDistrict(district)){
+  for(const id of residentJobChoices(s,district)){
     const job=residentJobs[id],button=document.createElement('button');
     button.type='button';button.dataset.act='accept-job';button.dataset.id=id;
-    button.textContent=job.title+' · '+residentWage(s,id)+' gold';
+    button.disabled=!residentJobUnlocked(s,id);
+    button.textContent=job.title+' · '+(button.disabled?'Lv '+job.level:residentWage(s,id)+' gold');
     jobOptions.append(button);
   }
   jobOptions.hidden=false;
@@ -471,7 +482,7 @@ function updateResidentFishing(dt,now){
 function currentPOVTarget(){
   if(!povHero||povStatus||cottageOpening||controlsOpen||dialog.open||homeMenuDialog.open||personalStoreDialog.open||classSession||!rotatePanel.hidden)return null;
   const eye=heroPOV.pose,nav=heroPOV.navigation;
-  if(!eye||!nav||riverLine)return null;
+  if(!eye||!nav||riverLine||eye.climbing||(!cottageInside&&Number.isFinite(eye.footY)&&Math.abs(eye.footY-traversalGround(eye.x,eye.z))>.52))return null;
   const targets=[];
   const add=(kind,label,point,lift,resident)=>targets.push({kind,label,point,lift,resident});
   if(cottageInside){
@@ -508,7 +519,12 @@ function currentPOVTarget(){
     if(canUseJobTarget(work,eye,nav)){
       const near=Math.hypot(eye.x-work.focus.x,eye.z-work.focus.z)<.45;
       const focus=near?{x:eye.x+Math.sin(eye.yaw),z:eye.z+Math.cos(eye.yaw)}:work.focus;
-      add('job-step',work.label,focus,work.handoff?1.42:1.05,work);
+      add('job-step',work.label,focus,work.handoff?1.42:work.weedId?.26:1.05,work);
+    }
+    for(const node of view.nearbyForage(eye)){
+      if((work?.id==='weeding'&&node.type==='weed')||!forageInReach(s,node,eye,nav))continue;
+      const label=foragePrompt(s,node);
+      if(label)add('forage',label,node,label.startsWith('Collect')?.38:node.type==='tree'?1.05:node.type==='rock'?.4:.27,node);
     }
     const water=riverCastTarget(eye,nav);
     if(water)add('fish','Cast line',water,waterHeight-view.homeTerrainHeight(water.x,water.z)+.12);
@@ -641,19 +657,28 @@ function usePOVInteraction(){
   if(restingAtHome){restAtHome(false);return;}
   if(riverLine){
     if(!canFishHere()||!reelRiverFish(riverLine))return;
-    const count=countRiverCatch(s);
+    const catchResult=landRiverCatch(s,riverLine);
     riverGuide.classList.remove('bite');
-    fishMessage('Caught a '+riverFishName.toLowerCase()+'! · '+count+' caught');
+    if(catchResult)fishMessage('Caught a '+catchResult.name.toLowerCase()+'! · '+catchResult.count+' caught');
     view.setResidentFishing(riverLine);
     void save();return;
   }
   const target=currentPOVTarget();
   if(!target)return;
   const eye=heroPOV.pose;
-  if(target.kind==='fish'){
+  if(target.kind==='forage'){
+    const now=performance.now();
+    if(now-lastJobStep<380)return;
+    const result=takeForageAction(s,target.resident,eye,heroPOV.navigation);
+    if(!result)return;
+    lastJobStep=now;
+    view.residentGesture(forageGesture(result),target.point,eye);
+    if(result.kind==='collect')sayInPOV('Gathered',result.total+' '+(result.item==='logs'?'logs':'stone')+' in your inventory.',1600);
+    void save();
+  }else if(target.kind==='fish'){
     if(!canFishHere())return;
     dismissPOVDialogue();
-    riverLine=castRiverLine(eye,target.point);
+    riverLine=castRiverLine(eye,target.point,Math.random,s);
     riverNoticeUntil=0;
     fishMessage('Casting…');
     view.setResidentFishing(riverLine);
@@ -965,7 +990,7 @@ function takeChapterStep(state,goal,eye){
   const c=chapterCatalog[goal.chapter],{type,path}=result;
   if(type==='pickup'){
     view.residentGesture({...residentJobCue('stock',0),prop:path.carry,tool:path.carry},goal.point,eye);
-    sayInPOV(c.title,'Take it to '+c.place+'.');
+    sayInPOV(c.title,'Take it to '+storyPlace(s,goal.chapter)+'.');
   }else if(type==='help'){
     const cue=residentJobCue(path.job,1);
     if(cue)view.residentGesture(cue,goal.point,eye);
@@ -1019,10 +1044,10 @@ function landingJournal(){
   }).join('')+'</select></label>';
   const phase=landingPhase(s),isOpen=landing?phase===3:chapterOpen(s,id),choices=landing?landingPaths:c.choices;
   const status=landing?(isOpen?'The landing is open.':phase===2?'The town is laying the river path.':'Moss is building by the river.'):
-    isOpen?c.open:c.setup;
+    castleStoryAtWestwatch(s,id)?(isOpen?'Westwatch is ready to welcome visitors.':'The town is preparing a welcome at Westwatch.'):(isOpen?c.open:c.setup);
   const instruction=d.rewarded?(landing?'Your sketchbook is in Decorate.':c.reward+' is in Decorate.'):
-    d.helped?(isOpen?'Visit '+(landing?'the landing':c.place)+' for your keepsake.':'Come back when it opens.'):
-    d.carrying?'Take your supplies to '+(landing?'the landing':c.place)+'.':'Pick one job, or skip.';
+    d.helped?(isOpen?'Visit '+(landing?'the landing':storyPlace(s,id))+' for your keepsake.':'Come back when it opens.'):
+    d.carrying?'Take your supplies to '+(landing?'the landing':storyPlace(s,id))+'.':'Pick one job, or skip.';
   const working=!!residentWork(s).job;
   const keys=['timber','market','flowers'];
   return menu+'<article class="riverside-story" aria-labelledby="riverside-title">'+
@@ -1044,7 +1069,7 @@ function jobBoard(){
   return '<p>'+esc(intro)+'</p>'+(work.job?'<button class="link" data-act="leave-job">Leave current job</button>':'')+Object.entries(districts).map(([district,info])=>{
     const lead=r.people[residentLead(s,district)],skill=residentSkill(s,district);
     return '<article><h2>'+icon(info.icon)+esc(info.name)+'</h2><p>'+esc(lead?'Lead: '+lead.name+' · Usually by '+districtMeetingName(district):'No lead on duty yet')+
-      '</p><p><strong>'+esc(skill.name)+' · Lv '+skill.level+'</strong>'+(skill.toNext?' · '+skill.toNext+' job'+(skill.toNext===1?'':'s')+' to next level':'')+'</p><small>'+esc(jobsInDistrict(district).map(id=>residentJobs[id].title+' ('+residentWage(s,id)+' gold)').join(' · '))+
+      '</p><p><strong>'+esc(skill.name)+' · Lv '+skill.level+'</strong>'+(skill.toNext?' · '+skill.toNext+' job'+(skill.toNext===1?'':'s')+' to next level':'')+'</p><small>'+esc(residentJobChoices(s,district).map(id=>residentJobs[id].title+' ('+(residentJobUnlocked(s,id)?residentWage(s,id)+' gold':'Lv '+residentJobs[id].level)+')').join(' · '))+
       '</small> <button class="link" data-act="visit" data-id="'+district+'">Find district ›</button></article>';
   }).join('');
 }
@@ -1147,6 +1172,7 @@ document.body.addEventListener('click',e=>{
     case 'pov-settings':showPreferences(!controlsOpen);break;
     case 'pov-portrait':continuedPortrait=true;setPreferences({portrait:true});setRotatePanel();break;
     case 'pov-fullscreen':void togglePOVFullscreen();break;
+    case 'pov-jump':heroPOV.jump();break;
     case 'pov-interact':usePOVInteraction();break;
     case 'home-place-cancel':cancelHomePlacement();updatePOVInteractions();break;
     case 'visit':dialog.close();centre(...districts[id].badge,id==='watch'?16:22);break;
@@ -1249,6 +1275,15 @@ function frame(now) {
       syncTownInterior();
       heroWalk=heroPOV.tick(elapsed);
       lastWalking=(heroWalk?.distance??0)>.002;
+      const eye=heroPOV.pose,trail=heroPOV.route,canJump=!cottageInside&&!povStatus&&!riverLine&&!homePlacement&&!controlsOpen&&rotatePanel.hidden&&!dialog.open&&!personalStoreDialog.open&&!homeMenuDialog.open&&!coopHost?.visitActive();
+      $('#pov-jump').hidden=!(canJump&&touchPOV);
+      const ladder=trail?.ladder;
+      const climbTip=$('#pov-climb-tip'),byLadder=ladder&&eye&&Math.hypot(eye.x-ladder.x,eye.z-ladder.z)<2;
+      climbTip.hidden=!(canJump&&eye&&trail&&Math.hypot(eye.x-trail.x,eye.z-trail.z)<7&&!eye.climbing);
+      if(!climbTip.hidden)setText(climbTip,byLadder?'Move into the ladder to climb':'Timber Lookout · Try the stairs or jump up');
+      if(lastTraversalVisit!==Boolean(coopHost?.visitActive())){
+        lastTraversalVisit=Boolean(coopHost?.visitActive());view.setTraversalRoute(lastTraversalVisit?null:trail);
+      }
     }else{input.flush();view.setResidentJobStation(null);}
     if(now<lanternThanksUntil)view.invalidate();
     if(povHero)updateResidentFishing(elapsed,now);

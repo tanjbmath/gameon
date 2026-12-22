@@ -31,7 +31,7 @@ test('every district has optional work; only the personal purse is paid, once pe
   assert.equal(startResidentJob(s,'mine','mira'),false);
   let total=0;
   for(const [id,job] of Object.entries(residentJobs)){
-    if(id==='classwork')continue;
+    if(id==='classwork'||job.level||job.solo)continue;
     const nav=heroGround(s);
     assert.ok(startResidentJob(s,id,residentLead(s,job.district)),id);
     assert.equal(startResidentJob(s,id,residentLead(s,job.district)),false);
@@ -141,4 +141,41 @@ test('a returning woodcutter still has the raw logs and earns only at the lead, 
   assert.equal(residentWork(s).gold,55);
   assert.equal(residentWork(s).skills.industry,5);
   assert.equal(residentWork(s).job,null);
+});
+
+test('mastery commissions unlock by district and still pay once at hand-in',()=>{
+  const s=newRealm(seeded);townLife(s,seeded);
+  const id='joineryOrder',lead=residentLead(s,'industry'),nav=heroGround(s);
+  assert.equal(startResidentJob(s,id,lead),false);
+  residentWork(s).skills.industry=20;
+  const wage=residentWage(s,id);
+  assert.equal(startResidentJob(s,'porchRepair',residentLead(s,'residential')),false);
+  assert.equal(startResidentJob(s,id,lead),true);
+  const recipient=handoffAt(s,nav,id);
+  for(const [i,step] of residentJobs[id].steps.entries()){
+    const t=residentJobTarget(s,nav,recipient);
+    assert.equal(t.index,i);
+    assert.equal(finishResidentStep(s,t,t.stand,nav,recipient).wage,step.handoff?wage:0);
+    assert.equal(finishResidentStep(s,t,t.stand,nav,recipient),null);
+  }
+  assert.equal(residentWork(s).skills.industry,21);
+});
+
+test('every district advances through Lv 5, 7 and 9 commissions with longer workflows',()=>{
+ const s=newRealm(seeded);townLife(s,seeded);
+ const districts=Object.keys(s.districts).concat('watch');
+ for(const district of districts){
+  const jobs=Object.entries(residentJobs).filter(([,j])=>j.district===district&&j.level);
+  assert.deepEqual(jobs.map(([,j])=>j.level),[3,5,7,9],district);
+  assert.deepEqual(jobs.map(([,j])=>j.steps.length),[4,5,6,7],district);
+  for(const [id,j] of jobs){
+   residentWork(s).skills[district]=(j.level-1)*10-1;
+   assert.equal(startResidentJob(s,id,residentLead(s,district)),false);
+   residentWork(s).skills[district]++;
+   assert.ok(startResidentJob(s,id,residentLead(s,district)));
+   const loaded=decodeRealm(JSON.stringify(s));
+   assert.equal(residentWork(loaded).job.id,id);
+   residentWork(s).job=null;
+  }
+ }
 });

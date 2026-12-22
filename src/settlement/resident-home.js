@@ -5,6 +5,31 @@ import {footprint,footprintsOverlap,makeNavigation,roadDistance,entrance} from '
 import {facingDoor} from './cottage-visit.js';
 import {residentShopRank,residentWork} from './resident-jobs.js';
 
+export const homeImprovements=Object.freeze({
+  cottage:[
+    {name:'Warm cottage',price:120,requires:3},
+    {name:'Cedar cottage',price:260,requires:5},
+    {name:'Keeper’s cottage',price:480,requires:7},
+  ],
+  garden:[
+    {name:'Garden path',price:110,requires:3},
+    {name:'Painted garden',price:230,requires:5},
+    {name:'Lantern garden',price:420,requires:7},
+  ],
+});
+export function homeImprovementLevel(state,track){
+  const level=state.realm?.residentHome?.improvements?.[track];
+  return Object.hasOwn(homeImprovements,track)&&Number.isInteger(level)&&level>=0&&level<=homeImprovements[track].length?level:0;
+}
+export function buyHomeImprovement(state,track){
+  if(!Object.hasOwn(homeImprovements,track)||!personalLand(state))return null;
+  const level=homeImprovementLevel(state,track),offer=homeImprovements[track][level],wallet=residentWork(state);
+  if(!offer||residentShopRank(state)<offer.requires||wallet.gold<offer.price)return null;
+  const cottage=homeImprovementLevel(state,'cottage'),garden=homeImprovementLevel(state,'garden');
+  wallet.gold-=offer.price;
+  state.realm.residentHome.improvements={cottage,garden,[track]:level+1};
+  return {level:level+1,paid:offer.price,name:offer.name};
+}
 export const homeFlowerBeds=Object.freeze({flowerWest:'Left bed',flowerEast:'Right bed',flowerPorch:'Porch bed'});
 export const zodiacHomeCatalog=Object.freeze(Object.fromEntries(zodiacCatalogue.map(([sign,name,collection],index)=>{
   const id='zodiac-'+sign.toLowerCase().replaceAll(' ','-');
@@ -24,6 +49,11 @@ export const homeCatalog=Object.freeze({
   'hearth-flowers':{name:'Hearth flowers',side:'interior',slot:'hearth',asset:'flowers',price:24,requires:3,size:.72},
   'shelf-mug':{name:'Potter’s mug',side:'interior',slot:'shelf',asset:'mug',price:18,size:.36},
   'shelf-book':{name:'Illustrated storybook',side:'interior',slot:'shelf',asset:'openJournal',price:28,requires:7,size:.63},
+  'porch-planter':{name:'Porch flower planter',side:'garden',slot:'planter',asset:'flowers',price:62,requires:5,size:1.6},
+  'garden-seat':{name:'Reading seat',side:'garden',slot:'seat',asset:'bench',price:84,requires:7,size:1.65},
+  'cottage-stool':{name:'Wooden sitting bench',side:'interior',slot:'hearth',asset:'bench',price:68,requires:5,size:.99},
+  'cottage-flowerpot':{name:'Flowerpot for the shelf',side:'interior',slot:'shelf',asset:'flowers',price:62,requires:7,size:.68},
+  'rug-gold':{name:'Harvest gold runner',side:'interior',slot:'rug',paint:'#ab7848',price:95,requires:9},
   'rug-river':{name:'River-blue runner',side:'interior',slot:'rug',paint:'#4f8394',price:38,requires:9},
   'rug-berry':{name:'Berry runner',side:'interior',slot:'rug',paint:'#994e6b',price:38,requires:9},
 });

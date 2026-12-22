@@ -3,6 +3,7 @@ import {residentStoryCatalog as catalog} from './resident-story-catalog.js';
 
 const own=(a,k)=>Object.hasOwn(a,k);
 export const residentChapterIds=Object.keys(catalog);
+const tiers=['forest','medieval','industrial','modern','space'];
 const eraPastForest=new Set(['medieval','industrial','modern','space']);
 export function restoreResidentChapters(s){
   const r=s.realm, list=r.residentChapters;
@@ -27,15 +28,26 @@ function unlocked(s,id){
   if(c.era==='Forest'){
     return builds.some(p=>eraPastForest.has(p.era))||active>=u.at||(u.sites&&builds.length>=u.sites&&active>=120);
   }
+  if(Number.isInteger(u.later)){
+    const era=c.era.toLowerCase(),tier=tiers.indexOf(era);
+    if(builds.some(p=>tiers.indexOf(p.era)>tier))return true;
+    const count=builds.filter(p=>p.era===era).length;
+    const eraStart=([0,9,18,32,56][tier])*3600;
+    return count>=1+u.later*2||(count>0&&active>=eraStart+u.later*3600);
+  }
   if(!builds.some(p=>eraPastForest.has(p.era)))return false;
   if(u.castle){
     const castle=s.realm.castle;
-    if(!castle||castle.cursor!==castleLayout(castle).length)return false;
+    if(!castle||castle.cursor!==castleLayout(castle).length)return castleStoryAtWestwatch(s,id);
   }
   if(id==='market'||id==='castle')return true;
   return builds.some(p=>['industrial','modern','space'].includes(p.era))||
     active>=u.at||builds.filter(p=>p.era==='medieval').length>=u.med;
 }
+export function castleStoryAtWestwatch(s,id){
+  return !!catalog[id]?.unlock.castle&&!s.realm.castle&&s.buildings.some(p=>tiers.indexOf(p.era)>1);
+}
+export const storyPlace=(s,id)=>castleStoryAtWestwatch(s,id)?'Westwatch':catalog[id]?.place;
 export function discoverResidentChapters(s){
   if(!s.realm.residentCreated)return false;
   let added=false;
@@ -85,9 +97,10 @@ export function chapterSite(s,id,nav){
   let sites=points.get(nav);
   if(!sites){sites=new Map();points.set(nav,sites);}
   if(sites.has(id))return sites.get(id);
-  const gate=catalog[id].unlock.castle?castleLayout(s.realm.castle).find(p=>p.type==='gatehouse'):null;
+  const alternate=castleStoryAtWestwatch(s,id);
+  const gate=catalog[id].unlock.castle&&s.realm.castle?castleLayout(s.realm.castle).find(p=>p.type==='gatehouse'):null;
   const gateSite=gate?castleApproach(nav,gate,nav.project(centre)):null;
-  let p=catalog[id].site?nearest(nav,catalog[id].site):gateSite;
+  let p=alternate?nearest(nav,{x:id==='courtyard'?-37.5:-35.7,z:2.4}):catalog[id].site?nearest(nav,catalog[id].site):gateSite;
   if(id==='courtyard'&&gateSite){
     const side=[-1,1].map(sign=>nearest(nav,{x:gateSite.x+sign*1.8*Math.cos(gate.angle),z:gateSite.z-sign*1.8*Math.sin(gate.angle)}))
       .find(q=>q&&Math.hypot(q.x-gateSite.x,q.z-gateSite.z)<2.8&&nav.lineClear(gateSite,q));
@@ -99,13 +112,13 @@ export function chapterGoal(s,id,nav){
   const d=s.realm.residentChapters?.[id],c=own(catalog,id)?catalog[id]:null;
   if(!c||!d?.choice||d.rewarded||!nav)return null;
   const path=c.choices[d.choice],site=chapterSite(s,id,nav);
-  if(d.helped)return site&&chapterOpen(s,id)?{id,type:'reward',label:'Collect keepsake',hint:c.place,point:site}:null;
+  if(d.helped)return site&&chapterOpen(s,id)?{id,type:'reward',label:'Collect keepsake',hint:storyPlace(s,id),point:site}:null;
   if(path.source&&!d.carrying){
     const p=nearest(nav,path.source);
     return p?{id,type:'pickup',label:({sack:'Pick up barley',crate:'Pick up the crate',wood:'Pick up the wood',bucket:'Fill the bucket',berryBasket:'Pick up the basket',mug:'Pick up the lantern'})[path.carry]??'Pick up supplies',
       hint:id==='fair'?'Sunmeadow farm':id==='market'?'Delivery crates':path.name,point:p}:null;
   }
-  return site?{id,type:'help',label:path.act,hint:c.place,point:site}:null;
+  return site?{id,type:'help',label:path.act,hint:storyPlace(s,id),point:site}:null;
 }
 export function finishChapterStep(s,id,goal,eye,nav){
   if(guidedResidentStory(s)!==id)return null;

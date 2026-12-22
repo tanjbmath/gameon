@@ -1,3 +1,4 @@
+import {fernWeeds,fernWeedById,forageInReach,readyFernWeeds,takeForageAction} from './resident-forage.js';
 import {districtMeetingPost} from './resident-posts.js';
 import {classRoundLength,classPassMark} from './resident-class.js';
 import {sectors,workSites} from './definitions.js';
@@ -8,7 +9,7 @@ const pass=(label,spot,anchor)=>({...step(label,spot,anchor),classSeat:true});
 const job=(district,title,wage,deliverable,proof,steps)=>({district,title,wage,
   steps:[...steps,{handoff:true,deliverable,carry:proof}]});
 const preferred=['moss','briar','poppy','pip','clover','saffron','fern','sage'];
-export const residentJobs=Object.freeze({
+const starterJobs=Object.freeze({
   chop:job('industry','Chop wood',8,'planks','woodPlankStack',[
     ...Array.from({length:3},()=>step('Chop wood','the timber tree',[workSites.chop.x+1.65,workSites.chop.z],'tool')),
     step('Saw logs into planks','the Woodcutters’ Shop','shop','handSaw','wood'),
@@ -48,6 +49,10 @@ export const residentJobs=Object.freeze({
     step('Water the saplings','the young trees',[workSites.saplings.x+1.7,workSites.saplings.z],'bucket','bucket'),
     step('Check the soil','the young trees',[workSites.saplings.x+1.2,workSites.saplings.z+1],'openJournal','bucket'),
   ]),
+  weeding:{...job('environment','Pull weeds at Fernbank',8,'weed report','openJournal',[
+    ...fernWeeds.map((n,i)=>({...step('Pull weed '+(i+1)+'/3','Fernbank weed patch',[n.x,n.z],null),weedId:n.id})),
+    {...step('Write the weed report','the report bench',[40.6,1.15],'openJournal'),station:'report'},
+  ]),solo:true},
   care:job('healthcare','Prepare care supplies',9,'care bundle','crate',[
     step('Collect clean supplies','Willowrest Clinic','willowrest-clinic','crate'),
     step('Sort the supplies','the care drop-off',[15.8,32.8],'crate','crate'),
@@ -59,7 +64,116 @@ export const residentJobs=Object.freeze({
     step('Log the bridge check','the bridge approach',[-31,-.55],'openJournal'),
   ]),
 });
+// Mastery commissions supplement starter jobs; old job IDs/indices stay fixed.
+const commission=(level,district,title,wage,deliverable,proof,steps)=>({...job(district,title,wage,deliverable,proof,steps),level});
+export const masteryJobs=Object.freeze({
+  joineryOrder:commission(3,'industry','Fit a timber frame',24,'fitted frame','woodPlankStack',[
+    step('Collect seasoned timber','the workshop','shop','wood','wood'),
+    step('Saw the frame pieces','the workshop',[-11,-4.15],'handSaw','wood'),
+    step('Fit the joints','the workbench',[-11,-4.15],'mallet','woodPlankStack'),
+  ]),
+  porchRepair:commission(3,'residential','Repair a porch',21,'repair checklist','openJournal',[
+    step('Collect spare boards','Rowan Cottage','home-west','woodPlankStack','woodPlankStack'),
+    step('Tap the boards into place','Greenroof Cottage','home-east','mallet','woodPlankStack'),
+    step('Check the step','Greenroof Cottage','home-east','openJournal'),
+  ]),
+  seedReserve:commission(3,'agriculture','Save next season’s seed',23,'seed sacks','sack',[
+    step('Choose ripe heads','the barley field','barley','sack','sack'),
+    step('Sift the seed','the farm drop-off',[-7.8,5.9],'berryBasket','sack'),
+    step('Tie the sacks','the farm drop-off',[-7.8,5.9],'sack','sack'),
+  ]),
+  stageShow:commission(3,'entertainment','Set a stage for the show',22,'stage checklist','openJournal',[
+    step('Bring the stage props','the fair supplies',[13.3,4],'crate','crate'),
+    step('Set the stage props','the pavilion','green','crate'),
+    step('Raise the show flag','the pavilion','green','flagRed'),
+  ]),
+  readingKit:commission(3,'education','Build a reading kit',24,'reading kit','crate',[
+    step('Collect books and labels','the schoolhouse','owlcrest-school','openJournal','crate'),
+    step('Group the books by topic','the reading drop-off',[15.8,-29.8],'openJournal','crate'),
+    step('Stamp the kit list','the reading drop-off',[15.8,-29.8],'openJournal','crate'),
+  ]),
+  tradeParcel:commission(3,'commerce','Prepare a trade shipment',25,'trade parcel','crate',[
+    step('Collect the market order','Coppercross Market','coppercross-market','openJournal'),
+    step('Pack the ordered goods','the delivery crates',[workSites.tradeCrates.x,workSites.tradeCrates.z+1.25],'crate','crate'),
+    step('Seal the parcel','Coppercross Market','coppercross-market','mallet','crate'),
+  ]),
+  nurseryBeds:commission(3,'environment','Prepare a nursery bed',22,'seedling report','openJournal',[
+    step('Bring the seedling tray','the nursery','fernbank-nursery','berryBasket','berryBasket'),
+    step('Dig planting pockets','the young trees',[workSites.saplings.x+1.7,workSites.saplings.z],'shovel'),
+    step('Water the planted bed','the young trees',[workSites.saplings.x+1.7,workSites.saplings.z],'bucket'),
+  ]),
+  clinicKits:commission(3,'healthcare','Assemble clinic kits',23,'clinic kits','crate',[
+    step('Read the clinic list','Willowrest Clinic','willowrest-clinic','openJournal'),
+    step('Pair up the clean supplies','the care drop-off',[15.8,32.8],'crate','crate'),
+    step('Label the finished kits','the care drop-off',[15.8,32.8],'openJournal','crate'),
+  ]),
+  trailCheck:commission(3,'watch','Mark the safe trail',24,'trail chart','openJournal',[
+    step('Collect trail flags','the Westwatch trail marker',[-35.3,-.9],'flagRed','flagRed'),
+    step('Set the bridge flag','the bridge approach',[-31,-.55],'flagRed'),
+    step('Record the clear route','the Westwatch trail marker',[-35.3,-.9],'openJournal'),
+  ]),
+});
+// Higher commissions reuse familiar stations but add a distinct planning,
+// quality or delivery step. Every completed commission still earns one credit.
+const masteryTiers={
+  joineryOrder:[
+    ['Square a door frame','Mark the cut lines','Check the frame corners','Tie the finished frame'],
+    ['Build a market stall frame','Read the stall plan','Check all four joints','Bundle the numbered frame'],
+    ['Prepare festival timber frames','Lay out the frame plan','Check the matching braces','Bundle the two frame sets']],
+  porchRepair:[
+    ['Mend a garden gate','Read the hinge list','Test the gate swing','Pack the spare hinge'],
+    ['Restore a cottage entrance','Mark the worn step','Check the step is level','Label the leftover boards'],
+    ['Restore the guesthouse porch','Inspect the porch plan','Check the rails and steps','Pack the care instructions']],
+  seedReserve:[
+    ['Sort next season’s seed','Read the seed chart','Check the dry seed sacks','Label the sowing dates'],
+    ['Prepare a village seed swap','Plan the seed bundles','Compare the seed samples','Label the seed-swap sacks'],
+    ['Stock the town seed reserve','Draw up the reserve plan','Check the batches for damp','Pack the labelled reserve']],
+  stageShow:[
+    ['Prepare the music stage','Read the show list','Check the stage props','Set out the cue flag'],
+    ['Set up a lantern show','Mark the lantern positions','Check the display is ready','Pack the spare fittings'],
+    ['Run the grand fair setup','Plan the fair stages','Check the signs and signals','Raise the opening banner']],
+  readingKit:[
+    ['Prepare a reading lesson','Read the lesson plan','Check the cards in order','Tie the teaching kit'],
+    ['Organize the school archive','Read the shelf map','Check the book labels','Pack the archive guide'],
+    ['Prepare the town learning fair','Sketch the learning stations','Check the activity cards','Bundle the fair materials']],
+  tradeParcel:[
+    ['Fill a market delivery order','Read the order ticket','Check the packed goods','Tag the parcel for delivery'],
+    ['Prepare a double trade order','Compare the two order slips','Check the weights match','Pack the labelled shipment'],
+    ['Prepare the fair’s trade shipment','Plan the loading order','Check the batch tallies','Label the final shipment']],
+  nurseryBeds:[
+    ['Plant the herb garden','Mark the planting row','Check the soil moisture','Pack the spare seed'],
+    ['Replant the nursery beds','Draw the new bed layout','Check the drainage grooves','Label the seed trays'],
+    ['Prepare a town planting day','Read the planting schedule','Check the seedlings by bed','Bundle the garden kits']],
+  clinicKits:[
+    ['Stock the travelling care bag','Read the travel checklist','Check the contents are clean','Secure the care bag'],
+    ['Prepare the clinic’s first-aid sets','Plan the clinic restock','Check the paired kits','Label the spare packs'],
+    ['Plan the town health day','Read the health-day list','Check the marked care bundles','Pack the full health-day sets']],
+  trailCheck:[
+    ['Check the west trail route','Read the trail chart','Check the bridge signal','Set the safe-turn flag'],
+    ['Chart the lantern patrol','Note the lantern points','Check the dusk markers','Raise the return signal'],
+    ['Prepare the festival patrol','Mark the busy route','Check both crossing points','Raise the safe-route pennant']],
+};
+export const skilledCommissions=Object.freeze(Object.fromEntries(Object.entries(masteryTiers).flatMap(([id,tiers])=>{
+  const source=masteryJobs[id], original=source.steps.slice(0,-1),worksite=original[0],finish=original.at(-1),receipt=source.steps.at(-1);
+  return tiers.map(([title,plan,check,pack],i)=>{
+    const level=5+2*i;
+    const steps=[
+      ...(i>0?[step(plan,worksite.spot,worksite.anchor,'openJournal')]:[]),
+      ...original,
+      step(check,finish.spot,finish.anchor,'openJournal',receipt.carry),
+      ...(i===2?[step(pack,worksite.spot,worksite.anchor,source.district==='watch'?'flagGreen':source.district==='industry'?'mallet':receipt.carry,receipt.carry)]:[]),
+    ];
+    return [id+'Lv'+level,commission(level,source.district,title,source.wage+[7,15,25][i],receipt.deliverable,receipt.carry,steps)];
+  });
+})));
+export const residentJobs=Object.freeze({...starterJobs,...masteryJobs,...skilledCommissions});
+export const residentJobUnlocked=(state,id)=>Object.hasOwn(residentJobs,id)&&residentSkill(state,residentJobs[id].district).level>=(residentJobs[id].level??1);
 export const jobsInDistrict=district=>Object.keys(residentJobs).filter(id=>residentJobs[id].district===district);
+export function residentJobChoices(state,district){
+  const choices=jobsInDistrict(district);
+  const firstLocked=choices.find(id=>!residentJobUnlocked(state,id));
+  return choices.filter(id=>id===firstLocked||residentJobUnlocked(state,id));
+}
 export function residentLead(state,district){
   // Keep named starter leads while they still work there; if they change jobs,
   // the next available resident takes the role.
@@ -101,9 +215,10 @@ export function residentWage(state,id){
 }
 export function startResidentJob(state,id,lead){
   const job=residentJobs[id];
-  if(!Object.hasOwn(residentJobs,id)||lead!==residentLead(state,job.district)||!lead)return false;
+  if(!residentJobUnlocked(state,id)||lead!==residentLead(state,job.district)||!lead)return false;
   const work=residentWork(state);
   if(work.job)return false;
+  if(id==='weeding')readyFernWeeds(state);
   work.job={id,index:0};return true;
 }
 export function abandonResidentJob(state){
@@ -154,6 +269,7 @@ export function residentJobTarget(state,nav,recipient=null){
 }
 export function canUseJobTarget(target,eye,nav){
   if(!target||!eye||!nav||target.classSeat||target.handoff&&!target.recipient)return false;
+  if(target.weedId&&!Number.isFinite(eye.yaw))return false;
   const point=target.handoff?target.focus:target.stand;
   return Math.hypot(eye.x-point.x,eye.z-point.z)<=(target.handoff?2.05:1.75)&&nav.lineClear(eye,point);
 }
@@ -162,6 +278,10 @@ export function finishResidentStep(state,target,eye,nav,recipient=null){
   if(!canUseJobTarget(current,eye,nav)||!target||target.id!==current.id||target.index!==current.index||
       current.handoff&&target.recipient!==current.recipient)return null;
   if(current.handoff)return payResidentJob(state,current.id);
+  if(current.weedId){
+    const weed=fernWeedById(current.weedId);
+    if(!forageInReach(state,weed,eye,nav)||takeForageAction(state,weed,eye,nav)?.kind!=='pull')return null;
+  }
   residentWork(state).job.index++;return {tool:current.tool,wage:0};
 }
 export function finishResidentClass(state,result){

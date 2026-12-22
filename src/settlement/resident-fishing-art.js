@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import {fishingMotion,waterHeight} from './fishing.js';
 import {castSeconds,reelSeconds} from './resident-fishing.js';
 
+const fishLooks={perch:[1,'#ffffff'],minnow:[.70,'#e6ad79'],roach:[.88,'#ffc7c5'],
+  trout:[1.14,'#f9cd7a'],bream:[1.03,'#d99d58'],char:[1.24,'#a7ddff']};
 export const residentFishingAssets=['fishingRod','fishingFloat','riverFish'];
 
 export function makeResidentFishingArt(scene,asset,ground,splash){
@@ -14,7 +16,20 @@ export function makeResidentFishingArt(scene,asset,ground,splash){
   const reel=rod.getObjectByName('fishing_rod_reelhandle');
   const tip=staticLine??rod;
   const float=asset('fishingFloat',.25,stage);
-  const fish=asset('riverFish',.76,stage);
+  const fish=asset('riverFish',.76,stage),baseFishScale=fish.scale.clone();
+  const fishMaterials=[];
+  fish.traverse(object=>{
+    if(!object.isMesh)return;
+    const clone=material=>{
+      const own=material.clone();
+      if(own.color)fishMaterials.push([own.color,own.color.clone()]);
+      return own;
+    };
+    object.material=Array.isArray(object.material)?object.material.map(clone):clone(object.material);
+  });
+  let fishLook='';
+  const tint=new THREE.Color();
+
   const ribbon=new THREE.BufferAttribute(new Float32Array(9),3);
   const line=new THREE.Line(new THREE.BufferGeometry().setAttribute('position',ribbon),
     new THREE.LineBasicMaterial({color:'#fff0cb',transparent:true,opacity:.87}));
@@ -55,6 +70,13 @@ export function makeResidentFishingArt(scene,asset,ground,splash){
     float.position.copy(to);float.visible=phase!=='reel';
     fish.visible=phase==='reel';
     if(fish.visible){
+      if(fishLook!==session.fish){
+        fishLook=session.fish;
+        const [size,hue]=fishLooks[fishLook]??fishLooks.perch;
+        fish.scale.copy(baseFishScale).multiplyScalar(size);
+        tint.set(hue);
+        for(const [color,original] of fishMaterials)color.copy(original).multiply(tint);
+      }
       fish.position.copy(to);fish.position.y-=.12;
       fish.rotation.set(.18,yaw+Math.PI/2,reduced?0:.42*Math.sin(age*22));
     }

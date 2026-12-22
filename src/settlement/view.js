@@ -1,3 +1,5 @@
+import {makeTraversalScene} from './resident-traversal-scene.js';
+import {fernWeeds,forageStage,forageVisualKey,plantedResource,resourceNode} from './resident-forage.js';
 import {makeLandingArt} from './resident-landing-art.js';
 import {makeResidentFishingArt,residentFishingAssets} from './resident-fishing-art.js';
 import {createHomeSurfaceProbe} from './resident-surfaces.js';
@@ -16,7 +18,7 @@ import {droughtCropHealth} from './incident-recovery.js';
 import {createPassingTraffic,trafficPose} from './passing-traffic.js';
 import {makePassingVehicle} from './passing-traffic-art.js';
 import {footprint} from './layout.js';
-import {treeGrowthSeconds,treeModel} from './town-trees.js';
+import {pointUnderBuilding,treeGrowthSeconds,treeModel} from './town-trees.js';
 import { openReserveLots, reserveRoads, reserveScenery } from './district-reserves.js';
 import {createLandmarkPerformance,landmarkSoundMix} from './landmark-sounds.js';
 import {installLocalLaneVisual} from './local-lane-view.js';
@@ -106,7 +108,7 @@ const tentPalettes = {
   nursery: ['#bfdc99','#b4dca9','#d1e5ad'],
 };
 
-export async function createSettlementView(container, state, village, {extension,showPlayerAvatar=true,onWorldSound,onWorldSoundTrack,showReview=false,trafficPreview=null,keepFrame=false,cameraHeadroom=0,dressGround,groundReviewTint,settledSeason=false}={}) {
+export async function createSettlementView(container, state, village, {extension,showPlayerAvatar=true,residentScenery=false,onWorldSound,onWorldSoundTrack,showReview=false,trafficPreview=null,keepFrame=false,cameraHeadroom=0,dressGround,groundReviewTint,settledSeason=false}={}) {
   // keepFrame keeps the drawing buffer after a frame composites, which is what lets
   // a preview page read back the pixels it just drew. Off by default: the game
   // never reads its own frames.
@@ -120,6 +122,7 @@ export async function createSettlementView(container, state, village, {extension
   container.append(renderer.domElement);
 
   const scene = new THREE.Scene();
+  const traversalArt=makeTraversalScene(scene);
   const sky = new THREE.Color('#b7cfaa');
   scene.background = sky;
   // Wide orthographic review shots can include the sea beyond the usual near plane.
@@ -255,7 +258,7 @@ export async function createSettlementView(container, state, village, {extension
   scene.add(sun,sun.target,hemi);
   const water = addLandscape(scene,dressGround);
   const roads=installEraRoads(scene);
-  const decor = landscapeDecor().filter(item=>!extension?.clear(item));
+  const decor = [...landscapeDecor(),...(residentScenery?fernWeeds:[])].filter(item=>!extension?.clear(item));
   const doorstepLanes=installLocalLaneVisual(scene,decor,elevation,roads);
 
   const names = new Set([
@@ -274,7 +277,46 @@ export async function createSettlementView(container, state, village, {extension
   const assets = Object.fromEntries(await Promise.all([...names].map(async name =>
     [name, prepareAsset(await loader.loadAsync(URLs[name]))])));
   const renderExtension = await extension?.create({scene,assets,loader,walkingHeight,renderer});
-  const laneScenery=new Map(), staticScenery=[], treeBatches=[];
+  const laneScenery=new Map(), staticScenery=[], treeBatches=[],resourceBatches=[];
+  const fieldNodes=new Map(),resourceCells=new Map(),resourceId=new WeakMap();
+  const cell=(x,z)=>Math.floor(x/4)+':'+Math.floor(z/4);
+  function registerResources(mesh,items,tree=false){
+    if(!residentScenery)return;
+    const entries=[];
+    items.forEach((item,i)=>{
+      let node=resourceId.get(item);
+      if(node===undefined){
+        node=resourceNode(item);resourceId.set(item,node);
+        if(node){
+          fieldNodes.set(node.id,node);
+          const key=cell(node.x,node.z);
+          if(!resourceCells.has(key))resourceCells.set(key,[]);
+          resourceCells.get(key).push(node);
+        }
+      }
+      if(!node)return;
+      node.mesh=mesh;
+      entries.push({node,i,original:null});
+    });
+    if(entries.length&&!tree)resourceBatches.push({mesh,entries});
+  }
+  function isVisibleInScene(mesh){
+    for(let group=mesh;group;group=group.parent)if(!group.visible)return false;
+    return true;
+  }
+  function nearbyForage(eye){
+    if(!residentScenery||!eye||!state.realm?.residentCreated)return [];
+    const result=[];
+    for(let x=-1;x<=1;x++)for(let z=-1;z<=1;z++)
+      for(const node of resourceCells.get(cell(eye.x+x*4,eye.z+z*4))??[])
+        if(Math.hypot(eye.x-node.x,eye.z-node.z)<=2.7&&isVisibleInScene(node.mesh))result.push(node);
+    for(const tree of state.townTrees??[]){
+      if(state.time-tree.at<treeGrowthSeconds||Math.hypot(eye.x-tree.x,eye.z-tree.z)>2.7)continue;
+      const node=plantedResource(tree);if(node)result.push(node);
+    }
+    return result;
+  }
+
   const seasonal=createSeasonalTreeMaterials();
   const spruceSnow=spruceSnowClock(), snowCaps=[];
   const horizonAssets=Object.fromEntries(['pine','treeSmall','treeLarge'].map(name=>[
@@ -284,6 +326,7 @@ export async function createSettlementView(container, state, village, {extension
     const name=objects[0].name;
     const style=isDeciduous(name)?seasonal.tree(mesh,objects.map(p=>treeSeasonKey(p.x,p.z))):null;
     treeBatches.push({mesh,objects,hidden:new Map(),style});
+    registerResources(mesh,objects,true);
     if(name==='pine'){
       const cap=makeSpruceSnow(mesh,assets[horizon?'pineSnowHorizon':'pineSnow'].scene,objects.map(p=>treeSeasonKey(p.x,p.z)),spruceSnow);
       const peak=makeSpruceSnow(mesh,assets[horizon?'pineSnowPeakHorizon':'pineSnowPeak'].scene,objects.map(p=>treeSeasonKey(p.x,p.z)),spruceSnow,true);
@@ -512,7 +555,7 @@ export async function createSettlementView(container, state, village, {extension
       if(!treeTiles.has(cell))treeTiles.set(cell,{horizon,trees:[]});
       treeTiles.get(cell).trees.push(item);
     }
-    addInstances(group,props,assets);
+    addInstances(group,props,assets,null,registerResources);
     for(const {horizon,trees} of treeTiles.values())
       addInstances(group,trees,horizon?horizonAssets:assets,(mesh,objects)=>recordSceneryTrees(mesh,objects,horizon));
   }
@@ -600,26 +643,82 @@ export async function createSettlementView(container, state, village, {extension
     dirty=true;shadowDirty=true;
   }
   const residentBenchScene=new THREE.Group();scene.add(residentBenchScene);
-  let residentBench,benchStamp='';
+  let residentBench,residentNotebook,benchStamp='';
   function setResidentJobStation(target){
-    const benchAt=target?.tool==='handSaw'?target.focus:null;
-    const key=benchAt?benchAt.x+':'+benchAt.z:'';
+    const report=target?.station==='report';
+    const benchAt=target?.tool==='handSaw'||report?target.focus:null;
+    const key=benchAt?benchAt.x+':'+benchAt.z+':'+report:'';
     if(key===benchStamp)return;
     benchStamp=key;
     if(benchAt){
       residentBench??=object('bench',1.05,residentBenchScene);
-      residentBench.position.set(benchAt.x,walkingHeight(benchAt.x,benchAt.z),benchAt.z);
+      const y=walkingHeight(benchAt.x,benchAt.z);
+      residentBench.position.set(benchAt.x,y,benchAt.z);
+      if(report){
+        residentNotebook??=object('openJournal',.83,residentBenchScene);
+        residentNotebook.position.set(benchAt.x,y+.54,benchAt.z);
+      }
     }
+    if(residentNotebook)residentNotebook.visible=report;
     residentBenchScene.visible=Boolean(benchAt);dirty=true;shadowDirty=true;
   }
-  let treeCoverStamp=-1;
+  let treeCoverStamp=-1,forageStamp='';
+  const forageDrops=new THREE.Group(),lootModels=new Map();scene.add(forageDrops);
+  const resourceMatrix=new THREE.Matrix4(),offsetMatrix=new THREE.Matrix4(),leanMatrix=new THREE.Matrix4(),scaleMatrix=new THREE.Matrix4();
+  function sourceMatrix(original,item,progress){
+    if(progress.scale===0)return zeroTree;
+    if(progress.scale!==1||progress.hits){
+      const y=elevation(item.x,item.z);
+      resourceMatrix.makeTranslation(item.x,y,item.z);
+      if(resourceKindTree(item)&&progress.hits&&progress.scale===1){
+        leanMatrix.makeRotationZ(-.1*progress.hits);
+        resourceMatrix.multiply(leanMatrix);
+      }
+      scaleMatrix.makeScale(progress.scale,progress.scale,progress.scale);
+      return resourceMatrix.multiply(scaleMatrix).multiply(offsetMatrix.makeTranslation(-item.x,-y,-item.z)).multiply(original);
+    }
+    return original;
+  }
+  const resourceKindTree=n=>n.type==='tree';
+  function syncResourceProps(nodes){
+    const seen=new Set();
+    for(const {mesh,entries} of resourceBatches){
+      let changed=false;
+      for(const e of entries){
+        const stage=forageStage(state,e.node);
+        if(!e.original&&!stage.hits)continue;
+        if(!e.original){e.original=new THREE.Matrix4();mesh.getMatrixAt(e.i,e.original);}
+        mesh.setMatrixAt(e.i,sourceMatrix(e.original,e.node,stage));changed=true;
+        if(!stage.hits)e.original=null;
+      }
+      if(changed)mesh.instanceMatrix.needsUpdate=true;
+    }
+    for(const n of nodes){
+      const stage=forageStage(state,n);
+      if(!stage.loot||n.mesh&&!isVisibleInScene(n.mesh))continue;
+      if(state.buildings.some(p=>pointUnderBuilding(p,n,.25))||state.jobs.some(j=>!j.upgrade&&pointUnderBuilding(j.pose,n,.22)))continue;
+      seen.add(n.id);
+      if(!lootModels.has(n.id)){
+        const group=new THREE.Group();forageDrops.add(group);lootModels.set(n.id,group);
+        const log=n.type==='tree',y=walkingHeight(n.x,n.z);
+        object(log?'wood':'flint',log?1.12:.58,group,n.x,n.z,y,.42);
+        if(log)object('stump',.52,group,n.x+.46,n.z-.32,y,0);
+      }
+    }
+    for(const [id,group] of lootModels)if(!seen.has(id)){group.removeFromParent();lootModels.delete(id);}
+  }
+
   const zeroTree=new THREE.Matrix4().makeScale(0,0,0);
   const grownTrees=new Map();
   const plantingSoilMaterial=new THREE.MeshStandardMaterial({color:'#86623e',roughness:1,polygonOffset:true,polygonOffsetFactor:-2});
   const plantingSoil=new THREE.Mesh(new THREE.CircleGeometry(.44,12).rotateX(-Math.PI/2),plantingSoilMaterial);
   plantingSoil.receiveShadow=true;plantingSoil.visible=false;scene.add(plantingSoil);
   function renderTownTrees(dt){
-    if(treeCoverStamp!==incidentLayout){
+    const stamp=residentScenery?forageVisualKey(state):'';
+    if(treeCoverStamp!==incidentLayout||stamp!==forageStamp){
+      forageStamp=stamp;
+      let remapBlossom=treeCoverStamp!==incidentLayout;
+      syncResourceProps([...fieldNodes.values(),...(state.townTrees??[]).map(plantedResource).filter(Boolean)]);
       treeCoverStamp=incidentLayout;
       const physical=[...state.buildings,...state.jobs.filter(j=>!j.upgrade).map(j=>j.pose)];
       const areas=physical.map(p=>footprint(p,.26));
@@ -628,18 +727,20 @@ export async function createSettlementView(container, state, village, {extension
         objects.forEach((item,i)=>{
           const covered=areas.some(box=>Math.abs(box.x-item.x)<8&&Math.abs(box.z-item.z)<8
             && box.axes.every(([x,z],axis)=>Math.abs((item.x-box.x)*x+(item.z-box.z)*z)<=box.half[axis]));
-          if(covered&&!hidden.has(i)){
-            const original=new THREE.Matrix4();mesh.getMatrixAt(i,original);hidden.set(i,original);mesh.setMatrixAt(i,zeroTree);
+          const node=resourceId.get(item),stage=node?forageStage(state,node):null;
+          if(covered||stage?.hits){
+            if(!hidden.has(i)){const original=new THREE.Matrix4();mesh.getMatrixAt(i,original);hidden.set(i,original);remapBlossom=true;}
+            mesh.setMatrixAt(i,covered?zeroTree:sourceMatrix(hidden.get(i),node,stage));
             changed=true;
-          }else if(!covered&&hidden.has(i)){
-            mesh.setMatrixAt(i,hidden.get(i));hidden.delete(i);changed=true;
+          }else if(hidden.has(i)){
+            mesh.setMatrixAt(i,hidden.get(i));hidden.delete(i);changed=true;remapBlossom=true;
           }
         });
         if(changed){mesh.instanceMatrix.needsUpdate=true;shadowDirty=true;}
       }
       // The set of trees hidden under buildings has just changed, so the blossom
       // built from that set has to be rebuilt with it.
-      buildBlossom();
+      if(remapBlossom)buildBlossom();
     }
     const keys=new Set();
     for(const tree of state.townTrees??[]){
@@ -656,7 +757,9 @@ export async function createSettlementView(container, state, village, {extension
         }
       }
       const fraction=reduceMotion.matches?1:clamp((state.time-tree.at)/treeGrowthSeconds,0,1);
-      const scale=item.userData.baseScale*(.29+.71*fraction);
+      const node=plantedResource(tree),mark=node?forageStage(state,node):null;
+      const scale=item.userData.baseScale*(.29+.71*fraction)*(mark?.scale??1);
+      item.rotation.z=mark&&!mark.cleared&&mark.hits?-.1*mark.hits:0;
       if(Math.abs(item.scale.x-scale)>.001){item.scale.setScalar(scale);if(dt)shadowDirty=true;}
     }
     for(const [key,item] of grownTrees)if(!keys.has(key)){releaseTree(item);grownTrees.delete(key);shadowDirty=true;}
@@ -2778,7 +2881,7 @@ export async function createSettlementView(container, state, village, {extension
     if (!dirty) return;
     if(eye){
       const {x,z,yaw,pitch}=eye;
-      const y=(eye.spectating||eye.resting||eye.seated?eye.eyeY:undefined)??((roomView&&!eye.spectating?0:walkingHeight(x,z))+1.62);
+      const y=(eye.spectating||eye.resting||eye.seated?eye.eyeY:undefined)??((roomView&&!eye.spectating?0:(eye.footY??walkingHeight(x,z)))+1.62);
       heroCamera.position.set(x,y,z);
       const flat=Math.cos(pitch);
       heroCamera.lookAt(x+Math.sin(yaw)*flat,y+Math.sin(pitch),z+Math.cos(yaw)*flat);
@@ -3004,7 +3107,7 @@ export async function createSettlementView(container, state, village, {extension
     return (blossomPlanSnapshot||[]).map(entry=>({x:entry.item.x,z:entry.item.z,radius:entry.radius,size:entry.size,points:entry.points.length,near:!!entry.near}))
       .sort((a,b)=>b.radius-a.radius);
   }
-  return { setLandingStory, setChapterDecor, setResidentJobStation, flowerPreview:flowersView.preview, blossomCrowns, loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, projectPOV, setCoopAvatar, coopPoint:()=>coopPoint, blossomAudit:()=>({...blossomAudit}), citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
+  return { setTraversalRoute:route=>{traversalArt(route);dirty=true;shadowDirty=true;}, nearbyForage, setLandingStory, setChapterDecor, setResidentJobStation, flowerPreview:flowersView.preview, blossomCrowns, loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, projectPOV, setCoopAvatar, coopPoint:()=>coopPoint, blossomAudit:()=>({...blossomAudit}), citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
     resetCamera, lookToOwlcrest, setHeroPOV, setResidentFishing, showResident, residentPortrait, residentGesture:(cue,point,viewEye)=>{
       heroHands?.swingWork(cue.tool,cue.motion);
       if(cue.visual==='wood')lastChop=performance.now();

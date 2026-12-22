@@ -112,8 +112,8 @@ export function createHeroHands(assets){
       const rest=side<0 ? .78 : .74;
       const twoHands=['gather','set','fill','hoist'].includes(motion);
       const attack=right?(raid?raidHandPose(raid.strike,raid.weaponClass,reduced):beat):twoHands?beat*.83:0;
-      const wide=motion==='sweep'?.21*Math.sin(beat*Math.PI):0;
-      const raising=motion==='hoist'?.48:motion==='set'?-.20:motion==='gather'||motion==='signal'?.27:.11;
+      const wide=motion==='write'?.13*Math.sin(beat*Math.PI*3):motion==='sweep'?.21*Math.sin(beat*Math.PI):0;
+      const raising=motion==='hoist'?.48:motion==='dig'?-.38:motion==='write'?-.12:motion==='set'?-.20:motion==='gather'||motion==='signal'?.27:.11;
       const wield=right&&raid?.weaponClass;
       pivot.position.set(side*sideOffset+(wield?halfHeight*-.11:0)-side*(carried?halfHeight*.17:0)+attack*halfHeight*.20-wide,
         -halfHeight*(rest-swing*.04)+attack*halfHeight*raising+(carried?halfHeight*.09:0),-.52-swing*.03+attack*.10+(right?saw*.16:0));

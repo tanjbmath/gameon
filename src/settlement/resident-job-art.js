@@ -11,11 +11,13 @@ const recipes=Object.freeze({
   decorate:[['gather','bunting','green'],['hoist','bunting','green'],['signal','post','openJournal']],
   books:[['gather','books','openJournal'],['set','books','openJournal'],['set','books','openJournal']],
   stock:[['gather','crate','crate'],['set','crate','crate'],['signal','post','openJournal']],
+  weeding:[['gather','leaves'],['gather','leaves'],['gather','leaves'],['write','post','openJournal']],
   water:[['fill','water','bucket'],['pour','water','bucket'],['signal','post','openJournal']],
   care:[['gather','supplies','crate'],['set','supplies','crate'],['set','supplies','crate']],
   patrol:[['signal','post'],['signal','bridge'],['signal','post','openJournal']],
 });
 const palettes={
+  chips:['#aba99c','#71776e','#d2c7ac'],
   stone:['#aba99c','#71776e','#d2c7ac'],wood:['#bc8751','#915b37','#e6bb7a'],
   leaves:['#b87829','#dfbb52','#88733b'],barley:['#d2a044','#f6cd6e','#ae7a3a'],
   water:['#58b8d2','#93e2eb','#568fc3'],post:['#f1c773','#f9e5a4','#ef9260'],
@@ -28,6 +30,12 @@ const hardware={mine:'pickaxe',chop:'tool',sweep:'shovel',fill:'bucket',pour:'bu
 export function residentJobCue(id,index){
   const handin=residentJobs[id]?.steps[index];
   if(handin?.handoff)return handoffCue(handin.carry);
+  if(residentJobs[id]?.level&&handin){
+    const tool=handin.tool;
+    const motion=({handSaw:'saw',mallet:'strike',shovel:'dig',bucket:'pour',flagRed:'hoist',flagGreen:'hoist',openJournal:'write',berryBasket:'gather'})[tool]??'set';
+    const visual=({handSaw:'planks',mallet:'wood',shovel:'leaves',bucket:'water',flagRed:'bunting',flagGreen:'bunting',openJournal:'post',berryBasket:'barley'})[tool]??'crate';
+    return {motion,visual,tool,sound:motion==='strike'?'chop':motion==='pour'?'water':'crate',stage:index+1,complete:index===residentJobs[id].steps.length-2};
+  }
   if(!Object.hasOwn(recipes,id))return null;
   const plan=recipes[id],step=plan[index];
   if(!step)return null;
@@ -37,6 +45,12 @@ export function residentJobCue(id,index){
   return {motion,visual,tool,prop,sound,stage:index+1,complete:visual==='stone'?index===2:index===plan.length-1};
 }
 export {residentJobCarry} from './resident-jobs.js';
+export function forageGesture(result){
+  if(result.kind==='collect')return {motion:'gather',visual:result.item==='logs'?'wood':'chips',sound:'crate',stage:1,complete:true};
+  if(result.kind==='pull')return {motion:'gather',visual:'leaves',sound:'till',stage:1,complete:true};
+  return {motion:'strike',visual:result.type==='tree'?'wood':'chips',tool:result.type==='tree'?'tool':'pickaxe',
+    sound:result.type==='tree'?'chop':'mine',stage:result.hit,complete:result.complete};
+}
 export const handoffCue=tool=>({motion:'signal',visual:'post',tool,prop:tool,sound:'gift',stage:1,complete:true});
 export function chippedRockShape(bounds,stage){
   const {min,max}=bounds,wx=max.x-min.x,wy=max.y-min.y,wz=max.z-min.z;
@@ -91,7 +105,7 @@ export function makeResidentJobArt(scene,assets,ground,ore){
       z=(extent.min.z+extent.max.z)*.5;
     }
     const p={x,z,y:ground(x,z)+(({stone:.89,wood:.75,bunting:1.37,planks:.78,water:.72,books:.48,supplies:.43})[visual]??.1)};
-    const color=palettes[visual],scatter=motion==='strike'||motion==='sweep'||motion==='saw';
+    const color=palettes[visual],scatter=motion==='strike'||motion==='sweep'||motion==='saw'||motion==='dig';
     const count=reduced?0:visual==='stone'&&complete?8:scatter?6:motion==='pour'||motion==='fill'?9:motion==='gather'?3:0;
     for(let i=0;i<count;i++){
       const theta=i*2.399+stage,spread=(i%3+1)*.13,big=visual==='stone'&&complete&&i===0;
@@ -114,7 +128,7 @@ export function makeResidentJobArt(scene,assets,ground,ore){
         piece(obj,{x:x+dz*side+dx*.45,y:ground(x,z)+1.75-Math.sin(i*Math.PI/4)*.13,z:z-dx*side+dz*.45},
           {x:0,y:0,z:0},.24,8,0,reduced?'still':'hoist',i*.15);
       }
-    }else if(motion==='signal'){
+    }else if(motion==='signal'||motion==='write'){
       const obj=mesh(ring,color[0]);const pos={x,z,y:ground(x,z)+.045};
       piece(obj,pos,{x:0,y:0,z:0},1,1.6,0,reduced?'still':'signal');
       const marker=mesh(small,color[1]);piece(marker,{x,y:p.y+1.03,z},{x:0,y:0,z:0},.09,2.4,0,reduced?'still':'signal');
