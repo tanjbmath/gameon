@@ -1,3 +1,4 @@
+import {mountMountainTrail} from './scenery-trail-art.js';
 import {makeTraversalScene} from './resident-traversal-scene.js';
 import {fernWeeds,forageStage,forageVisualKey,plantedResource,resourceNode} from './resident-forage.js';
 import {makeLandingArt} from './resident-landing-art.js';
@@ -108,7 +109,7 @@ const tentPalettes = {
   nursery: ['#bfdc99','#b4dca9','#d1e5ad'],
 };
 
-export async function createSettlementView(container, state, village, {extension,showPlayerAvatar=true,residentScenery=false,onWorldSound,onWorldSoundTrack,showReview=false,trafficPreview=null,keepFrame=false,cameraHeadroom=0,dressGround,groundReviewTint,settledSeason=false}={}) {
+export async function createSettlementView(container, state, village, {extension,showPlayerAvatar=true,residentScenery=false,visitScenery=false,onWorldSound,onWorldSoundTrack,showReview=false,trafficPreview=null,keepFrame=false,cameraHeadroom=0,dressGround,groundReviewTint,settledSeason=false}={}) {
   // keepFrame keeps the drawing buffer after a frame composites, which is what lets
   // a preview page read back the pixels it just drew. Off by default: the game
   // never reads its own frames.
@@ -258,6 +259,7 @@ export async function createSettlementView(container, state, village, {extension
   scene.add(sun,sun.target,hemi);
   const water = addLandscape(scene,dressGround);
   const roads=installEraRoads(scene);
+  if(residentScenery||visitScenery)mountMountainTrail(scene);
   const decor = [...landscapeDecor(),...(residentScenery?fernWeeds:[])].filter(item=>!extension?.clear(item));
   const doorstepLanes=installLocalLaneVisual(scene,decor,elevation,roads);
 
@@ -281,7 +283,7 @@ export async function createSettlementView(container, state, village, {extension
   const fieldNodes=new Map(),resourceCells=new Map(),resourceId=new WeakMap();
   const cell=(x,z)=>Math.floor(x/4)+':'+Math.floor(z/4);
   function registerResources(mesh,items,tree=false){
-    if(!residentScenery)return;
+    if(!residentScenery&&!visitScenery)return;
     const entries=[];
     items.forEach((item,i)=>{
       let node=resourceId.get(item);
@@ -714,7 +716,7 @@ export async function createSettlementView(container, state, village, {extension
   const plantingSoil=new THREE.Mesh(new THREE.CircleGeometry(.44,12).rotateX(-Math.PI/2),plantingSoilMaterial);
   plantingSoil.receiveShadow=true;plantingSoil.visible=false;scene.add(plantingSoil);
   function renderTownTrees(dt){
-    const stamp=residentScenery?forageVisualKey(state):'';
+    const stamp=residentScenery||visitScenery?forageVisualKey(state):'';
     if(treeCoverStamp!==incidentLayout||stamp!==forageStamp){
       forageStamp=stamp;
       let remapBlossom=treeCoverStamp!==incidentLayout;
