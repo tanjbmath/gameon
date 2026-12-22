@@ -1,3 +1,7 @@
+# Historical initial interior preview
+
+**Superseded:** see [five-era walkable town interior coverage](TOWN_INTERIORS_COVERAGE.md) for the current implementation. The original preview notes below are historical; the modern resident enters via Walk in first person rather than the old hero menu.
+
 # GameOn walkable interiors preview
 
 This preview adds eight Forest rooms, 30 Medieval district rooms and four possible castle interiors without changing Rowan Cottage. In the default town, recruit a hero, open **Heroes → First-person view**, then face a nearby door and use **Open door** (E or the touch button). Use the same action at the door from the inside to leave.

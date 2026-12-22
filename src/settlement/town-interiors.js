@@ -3,6 +3,7 @@ import {elevation} from './landscape.js';
 import {entrance} from './layout.js';
 import {buildings,sectors,startingBuildings,expansionBuildings,healthClinic} from './definitions.js';
 import {extendedDoor,extraRooms,historicDoorKinds} from './town-door-catalog.js';
+import {modernDiscoveries} from './modern-discoveries.js';
 import {spaceLandmarksByDistrict} from './space-landmarks.js';
 import {medievalDistrictRooms,medievalPurposeGroup,districtRoomFixtures} from './medieval-room-catalog.js';
 import {eraModel} from './building-eras.js';
@@ -83,11 +84,14 @@ const extendedInteriors=Object.fromEntries(Object.entries(medievalDistrictRooms)
   return [id,room(buildings[kind].name,width,group==='mill'?8.5:7.9,districtRoomFixtures(group,furniture))];
 }));
 const eraKinds=Object.fromEntries(Object.entries(sectors).map(([sector,spec])=>[sector,new Set([
-  ...(spec.developments??[]),...(spaceLandmarksByDistrict[sector]??[]),spec.mature,...[...startingBuildings,...expansionBuildings,healthClinic].filter(p=>p?.sector===sector).map(p=>p.kind),
+  ...(spec.developments??[]),...Object.entries(modernDiscoveries).filter(([,q])=>q.sector===sector).map(([k])=>k),...(spaceLandmarksByDistrict[sector]??[]),spec.mature,...[...startingBuildings,...expansionBuildings,healthClinic].filter(p=>p?.sector===sector).map(p=>p.kind),
 ])]));
-const extendedLaterRooms=Object.fromEntries(Object.entries(extraRooms(eraKinds)).map(([id,entry])=>[id,
-  {...townInteriors[entry.base],name:entry.name,dress:entry.base,era:entry.era}]));
-export const allTownInteriors=Object.freeze({...townInteriors,...extendedInteriors,...extendedLaterRooms,
+const kitchenRoom=room('Honeycomb Community Kitchen',6.8,7.2,{counter:furniture(-2.1,-1.5,1.5,2.4),oven:furniture(2.13,-2.22,1.6,1.28),prep:furniture(2.12,.25,1.33,1.75),pantry:furniture(-2.18,1.05,1.1,1.25)});
+const chapelRoom=room('Moonbell Hall',9.2,10.4,{pewA:furniture(-2.65,-.26,2.1,5.3),pewB:furniture(2.65,-.26,2.1,5.3),candlesA:furniture(-2.4,-4.0,1.1,.72),candlesB:furniture(2.4,-4.0,1.1,.72),lectern:furniture(1.65,-3.4,.86,1.0)});
+const roomEntries=extraRooms(eraKinds);
+const extendedLaterRooms=Object.fromEntries(Object.entries(roomEntries).map(([id,entry])=>[id,
+  {...(entry.base==='kitchen'?kitchenRoom:entry.base==='chapel'?chapelRoom:townInteriors[entry.base]),name:entry.name,dress:entry.base==='chapel'?'medCathedral':entry.base,era:entry.era}]));
+export const authoredTownInteriors=Object.freeze({...townInteriors,...extendedInteriors,...extendedLaterRooms,
   medGreatHall:room('Fortified Great Hall',10.4,12.4,{
     feastA:furniture(-2.75,-1.02,2.3,5.7),feastB:furniture(2.75,-1.02,2.3,5.7),
     hearth:furniture(-2.12,-5.55,2.9,1.05),chest:furniture(3.50,-5.41,1.58,1.09),
@@ -128,6 +132,25 @@ export const allTownInteriors=Object.freeze({...townInteriors,...extendedInterio
 
 // Authored against the finished Forest models: these doors are left
 // of the footprint centre, not at the forge mouth or the lodge patio.
+// The exterior catalogue is expressed in stylised world units. Retain
+// human clearance in tiny buildings and the larger civic proportions.
+const publicRoomKinds={...Object.fromEntries(Object.keys(townInteriors).map(k=>[k,k])),
+  ...Object.fromEntries(Object.entries(medievalRooms).map(([k,v])=>[v.id,k])),
+  ...Object.fromEntries(Object.entries(roomEntries).map(([id,e])=>[id,e.kind]))};
+const civicSizes={medGreatHall:[5,5.8,7.2],medManor:[5,5.8,7.2],medCathedral:[5,5.8,9.1],medBelfry:[5,5.8,5.15]};
+export const allTownInteriors=Object.freeze(Object.fromEntries(Object.entries(authoredTownInteriors).map(([id,r])=>{
+  const civic=civicSizes[id],spec=buildings[publicRoomKinds[id]];
+  if(!spec&&!civic)return [id,r];
+  const [w,d]=civic??[spec.width,spec.depth];
+  const min=civic ? .84 : .64;
+  const sx=Math.max(min,Math.min(1.2,w*(civic?1.8:1.25)/r.width)),
+    sz=Math.max(min,Math.min(1.2,d*(civic?1.8:1.25)/r.depth));
+  const height=id==='historicMoonbellHall'?9.1:civic?.[2]??Math.max(id.startsWith('med')?3.85:r.era==='industrial'?3.8:3.4,Math.min(r.era==='industrial'?4.25:4.0,2.65+Math.max(w,d)*.20));
+  const transform=p=>({...p,x:p.x*sx,z:p.z*sz,...(p.w!=null?{w:p.w*sx,d:p.d*sz}:{})});
+  return [id,Object.freeze({...r,width:r.width*sx,depth:r.depth*sz,height,layoutScale:{x:sx,z:sz},
+    fixtures:Object.freeze(Object.fromEntries(Object.entries(r.fixtures).map(([k,v])=>[k,transform(v)]))),
+    spawn:transform(r.spawn),door:transform(r.door)})];
+})));
 const doorSides=new Map([['workshop',-.21],['weighHouse',-1.03],['lodge',-.40]]);
 function medievalRoom(site){
   if(site?.era!=='medieval'||!Object.hasOwn(medievalRooms,site.kind))return null;
@@ -138,9 +161,9 @@ export function townDoorPoint(site,offset,shift=0){
   const elevated=raisedDoor(site);
   if(elevated)return offset?elevated.world(elevated.inverse(elevated.focus).x+shift,elevated.stairs[0][1]+Math.min(.60,offset*.49)):elevated.focus;
   const civic=castleDoors[site.castleRoom],extra=extendedDoor(site);
-  const side=((elevated?.inverse(elevated.focus).x)??civic?.side??medievalRoom(site)?.door??doorSides.get(site.kind)??extra?.side??0)+shift;
+  const side=((elevated?.inverse(elevated.focus).x)??civic?.side??medievalRoom(site)?.door??extra?.side??doorSides.get(site.kind)??0)+shift;
   if(!civic&&(!extra||offset!==0||extra.front==null))return entrance(site,offset,side);
-  const reach=offset===0?(civic?.front??extra.front):site.depth/2+offset;
+  const reach=offset===0?(civic?.front??extra.front):(site.depth??buildings[site.kind]?.depth??0)/2+offset;
   return {x:site.x+Math.sin(site.angle)*reach+Math.cos(site.angle)*side,
     z:site.z+Math.cos(site.angle)*reach-Math.sin(site.angle)*side};
 }
@@ -161,7 +184,7 @@ export function interiorNavigation(room){
 
 export function townRoomKey(site){
   if(!site)return null;
-  if(historicDoorKinds.includes(site.kind))return extendedDoor(site)?.key??null;
+  if(site.kind==='ridgeAnnex'||historicDoorKinds.includes(site.kind))return extendedDoor(site)?.key??null;
   if(site.id?.startsWith('store-'))return null;
   if(site.castleRoom)return Object.hasOwn(castleDoors,site.castleRoom)?castleDoors[site.castleRoom].id:null;
   if(!site.era||site.era==='forest'){

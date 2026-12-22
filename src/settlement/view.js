@@ -2,7 +2,7 @@ import {residentMarkerScreen} from './resident-marker.js';
 import {woolPickups,sheepRecentlyShorn} from './resident-wool.js';
 import {handmadeDecorAssets} from './handmade-decor.js';
 import {createCraftBenchArt} from './resident-craft-art.js';
-import {historicDoorKinds} from './town-door-catalog.js';
+import {historicDoorKinds,rotateIndustrialDoorShell} from './town-door-catalog.js';
 import {raisedDoor,stepFloorOnDoors} from './raised-doors.js';
 import {mountMountainTrail} from './scenery-trail-art.js';
 import {makeTraversalScene} from './resident-traversal-scene.js';
@@ -205,7 +205,7 @@ export async function createSettlementView(container, state, village, {extension
   let personalRoom=null,homeDraw=null;
   let craftBenchArt=null,craftPreview=null;
   function preparePersonalHome(){
-    return personalRoom??=import('./town-interior-scene.js').then(m=>dressResidentRoom(m.makeTownInterior('cabin',assets),state,assets))
+    return personalRoom??=import('./town-interior-scene.js').then(m=>dressResidentRoom(m.makeTownInterior('cabin',assets,true),state,assets))
       .catch(error=>{personalRoom=null;throw error;});
   }
   let decorMarker=null,decorMarkerKey='';
@@ -1583,7 +1583,7 @@ export async function createSettlementView(container, state, village, {extension
         dust:point=>particles.emit(point,'#e8bb76',4),
       });
       setPosition(mesh,pose);
-      return {mesh,...mill,level:pose.level,era:pose.era,windows:[],waiting:[]};
+      return {mesh,...mill,level:pose.level,era:pose.era,windows:[],waiting:[],renderedEraAsset:eraModel(pose)};
     }
     const eraAsset = openIndustrial ? null
       : industryWaiting.length ? eraModel({...pose,era:medievalEra}) : eraModel(pose);
@@ -1602,6 +1602,7 @@ export async function createSettlementView(container, state, village, {extension
       const scale = Math.min(width * .97 / eraStructure.size.x, depth * .97 / eraStructure.size.z);
       const fittedSize = scale * Math.max(eraStructure.size.x,eraStructure.size.y,eraStructure.size.z);
       structure = extraObject(eraAsset,Math.min(size,fittedSize),mesh);
+      if(industrial&&rotateIndustrialDoorShell(eraAsset))structure.rotation.y=Math.PI;
       if (!industrial || industryWaiting.length) windows = styleMedievalModel(structure,medievalDye(pose));
       if (entranceAsset && extras.has(entranceAsset)) {
         const front = eraStructure.size.z * structure.scale.x * (fittedDoor ?? .44);
@@ -1766,7 +1767,9 @@ export async function createSettlementView(container, state, village, {extension
   }
   function hasTownDoor(pose){
     const rendered=houses.get(pose.id);
-    if(historicDoorKinds.includes(pose.kind))return !!rendered?.structure;
+    if(historicDoorKinds.includes(pose.kind)||pose.kind==='ridgeAnnex')return !!rendered?.structure;
+    if(pose.era==='industrial'&&eraModel(pose)?.startsWith('industrial/'))return rendered?.renderedEraAsset===eraModel(pose);
+    if(pose.era==='modern'&&modernSite(pose))return !!rendered&&!rendered.pendingSpace;
     if(pose.era==='space'&&(spaceSite(pose)||spaceLandmark(pose)))return !!rendered&&!rendered.pendingSpace;
     return pose.era!=='medieval'||!Object.hasOwn(medievalRooms,pose.kind)||(Object.hasOwn(medievalRooms,pose.kind)
       &&houses.get(pose.id)?.renderedEraAsset===medievalRooms[pose.kind].model);

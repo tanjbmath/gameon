@@ -53,13 +53,13 @@ test('room art stays bounded and safe to step without optional props',async()=>{
       assert.ok(node.geometry.attributes.position.count>0);
       assert.ok(node.position.toArray().every(Number.isFinite));
     });
-    assert.ok(meshes>=8&&meshes<=(kind.startsWith('med')?27:19),`${kind}: ${meshes} room meshes without shared props`);
+    assert.ok(meshes>=8&&meshes<=(kind.startsWith('med')||kind==='historicMoonbellHall'?27:19),`${kind}: ${meshes} room meshes without shared props`);
   }
 });
 
 test('working-town rooms cover four building uses without opening stalls or scenery',()=>{
-  for(const kind of ['mill','weighHouse','lodge','rangersLodge'])assert.ok(townRoomFor({kind,era:'forest'}),kind);
-  for(const kind of ['field','exchange','tradeStall','festivalTent','orchard','gardenGate','greenWell'])
+  for(const kind of ['mill','weighHouse','lodge','rangersLodge','tradeStall','greenMarket','exchange','puppetTheatre'])assert.ok(townRoomFor({kind,era:'forest'}),kind);
+  for(const kind of ['field','festivalTent','orchard','gardenGate','greenWell'])
     assert.equal(townRoomFor({kind,era:'forest'}),null,kind);
 });
 

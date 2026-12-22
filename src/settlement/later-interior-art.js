@@ -1,10 +1,10 @@
 import * as T from 'three';
 
 export function dressLaterRoom(era,k){
-  const {w,d,h,f,box,mesh,oval}=k,industrial=era==='industrial';
-  const wall=industrial?'#9b6456':'#e8eef0',floor=industrial?'#696769':'#b5bcbc';
+  const {w,d,h,f,box,mesh,oval}=k,industrial=era==='industrial',space=era==='space';
+  const wall=industrial?'#9b6456':space?'#617a90':'#e8eef0',floor=industrial?'#696769':space?'#35495b':'#b5bcbc';
   const dark=industrial?'#4d5352':'#394858',metal=industrial?'#a3a49a':'#dce6eb';
-  const glow=industrial?'#ffe1ac':'#fbffff',accent=industrial?'#b48753':'#397c83';
+  const glow=industrial?'#ffe1ac':'#fbffff',accent=industrial?'#b48753':space?'#64cce4':'#397c83';
   const cyl=(r,h,x,y,z,c,rx=0,rz=0)=>mesh(new T.CylinderGeometry(r,r,h,12),c,x,y,z,rx,0,rz);
   box(w,.15,d,0,-.08,0,floor);
   const count=Math.ceil(w/.8),cols=d/Math.ceil(d/.8);
@@ -87,7 +87,13 @@ export function dressLaterRoom(era,k){
       bench(b,y,dark);box(b.w,.19,b.d,b.x,y+.16,b.z,industrial?'#bc926f':'#7bacb4');
       box(b.w,.38,.12,b.x,y+.29,b.z-b.d*.39,industrial?'#c8ab8c':metal);continue;
     }
-    if(/bookcase|shel|rack|screen/.test(tag)){
+    if(tag==='oven'){
+      box(b.w,.86,b.d,b.x,.43,b.z,metal);box(b.w*.78,.52,.06,b.x,.40,b.z+b.d/2,dark);
+      for(const dx of [-.25,.25])for(const dz of [-.25,.25])cyl(.16,.03,b.x+b.w*dx,.88,b.z+b.d*dz,dark);
+      for(let i=0;i<3;i++)cyl(.045,.06,b.x+(i-1)*.22,.73,b.z+b.d/2+.04,accent,Math.PI/2);continue;
+    }
+    if(tag==='prep'){bench(b);for(let i=0;i<3;i++)cyl(.13,.11,b.x+(i-1)*.26,.89,b.z,accent);continue;}
+    if(/bookcase|shel|rack|screen|pantry/.test(tag)){
       for(const y of [.31,.81,1.31,1.78])box(b.w,.07,b.d,b.x,y,b.z,industrial?accent:metal);
       for(const side of [-1,1])box(.06,1.8,b.d,b.x+side*(b.w/2-.04),.90,b.z,dark);
       for(let i=0;i<5;i++)box(.10,.24,.18,b.x+(i-2)*Math.min(.15,b.w*.14),1.46,b.z,i%2?accent:dark);
@@ -99,6 +105,14 @@ export function dressLaterRoom(era,k){
     }
     if(tag==='plant'){
       cyl(.17,.31,b.x,.16,b.z,metal);oval(.20,b.x,.46,b.z,'#58927a');continue;
+    }
+    if(/^desk[A-D]$/.test(tag)){
+      const top={...b,z:b.z-.19,w:b.w-.09,d:.58};
+      bench(top,.77,industrial?'#9b7854':metal);
+      bench({...b,z:b.z+.36,w:b.w-.19,d:.30},.39,industrial?'#b68e60':accent);
+      if(industrial)box(.29,.012,.34,b.x,.832,b.z-.19,glow);
+      else{box(.39,.277,.044,b.x,1.03,b.z-.32,dark);box(.32,.207,.012,b.x,1.03,b.z-.294,'#73c3c9');}
+      continue;
     }
     bench(b,tag==='stage'?.44:.77,industrial?'#9b7854':metal);
     if(/desk|teacher|register|toolBench|seedBench|counter/.test(tag)){
