@@ -1,3 +1,4 @@
+import {residentStoryRewards} from './resident-story-catalog.js';
 import {landingKeepsake,landingReserve} from './resident-landing.js';
 import {zodiacCatalogue} from './flower-catalog.js';
 import {footprint,footprintsOverlap,makeNavigation,roadDistance,entrance} from './layout.js';
@@ -11,6 +12,7 @@ export const zodiacHomeCatalog=Object.freeze(Object.fromEntries(zodiacCatalogue.
 })));
 export const homeCatalog=Object.freeze({
   ...zodiacHomeCatalog,
+  ...residentStoryRewards,
   [landingKeepsake]:{name:"Riverside sketchbook",side:"interior",slot:"shelf",asset:"openJournal",size:.56,storyReward:true},
   'garden-flowers':{name:'Sunset flowers',side:'garden',slot:'planter',asset:'flowers',price:20,size:1.5},
   'garden-tree':{name:'Little garden tree',side:'garden',slot:'planter',asset:'treeSmall',price:42,requires:7,size:2.1},
@@ -74,6 +76,16 @@ export function restoreLandingKeepsake(state){
   if(home.owned.includes(landingKeepsake))return false;
   home.owned.push(landingKeepsake);
   return true;
+}
+export function restoreChapterKeepsakes(state){
+  const home=personalLand(state)&&state.realm.residentHome;
+  if(!home)return false;
+  if(!Array.isArray(home.owned))home.owned=[];
+  let changed=false;
+  for(const id of Object.keys(residentStoryRewards)){
+    if(state.realm.residentChapters?.[id.slice(8)]?.rewarded&&!home.owned.includes(id)){home.owned.push(id);changed=true;}
+  }
+  return changed;
 }
 export function homeHasSurfaceItems(state,key){
   const home=personalLand(state);

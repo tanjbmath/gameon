@@ -588,6 +588,17 @@ export async function createSettlementView(container, state, village, {extension
     landingArt??=makeLandingArt(scene,object,walkingHeight);
     if(landingArt(state)){dirty=true;shadowDirty=true;}
   }
+  let chapterArt,chapterStamp='';
+  function setChapterDecor(props){
+    const key=JSON.stringify(props);
+    if(key===chapterStamp)return;
+    chapterStamp=key;
+    if(!props.length&&!chapterArt)return;
+    if(!chapterArt){chapterArt=new THREE.Group();chapterArt.name='Town story decorations';scene.add(chapterArt);}
+    chapterArt.clear();
+    for(const {x,z,asset,scale} of props)if(assets[asset])object(asset,scale,chapterArt,x,z,walkingHeight(x,z));
+    dirty=true;shadowDirty=true;
+  }
   let treeCoverStamp=-1;
   const zeroTree=new THREE.Matrix4().makeScale(0,0,0);
   const grownTrees=new Map();
@@ -2980,7 +2991,7 @@ export async function createSettlementView(container, state, village, {extension
     return (blossomPlanSnapshot||[]).map(entry=>({x:entry.item.x,z:entry.item.z,radius:entry.radius,size:entry.size,points:entry.points.length,near:!!entry.near}))
       .sort((a,b)=>b.radius-a.radius);
   }
-  return { setLandingStory, flowerPreview:flowersView.preview, blossomCrowns, loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, projectPOV, setCoopAvatar, coopPoint:()=>coopPoint, blossomAudit:()=>({...blossomAudit}), citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
+  return { setLandingStory, setChapterDecor, flowerPreview:flowersView.preview, blossomCrowns, loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, projectPOV, setCoopAvatar, coopPoint:()=>coopPoint, blossomAudit:()=>({...blossomAudit}), citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
     resetCamera, lookToOwlcrest, setHeroPOV, setResidentFishing, showResident, residentPortrait, residentGesture:(cue,point,viewEye)=>{
       heroHands?.swingWork(cue.tool,cue.motion);
       if(cue.visual==='wood')lastChop=performance.now();

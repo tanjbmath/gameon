@@ -99,11 +99,15 @@ button[data-act="find-home"],button[data-act="character"]{min-width:40px;min-hei
 .riverside-story .riverside-next{margin:5px 6px 7px;font:600 19px/1.15 Fredoka,sans-serif}
 .riverside-story .landing-choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
 .landing-choices button{min-height:44px;padding:4px 5px;line-height:1.1;border:2px solid var(--job-edge);border-radius:15px;color:#153e33;background:var(--job-fill);font-size:15px;font-weight:700}
-.landing-choices [data-id=timber]{--job-edge:#b97315;--job-fill:#ffe6b3}
-.landing-choices [data-id=market]{--job-edge:#3e82a5;--job-fill:#d9effa}
-.landing-choices [data-id=flowers]{--job-edge:#b64b76;--job-fill:#ffe0eb}
+.landing-choices [data-theme=timber]{--job-edge:#b97315;--job-fill:#ffe6b3}
+.landing-choices [data-theme=market]{--job-edge:#3e82a5;--job-fill:#d9effa}
+.landing-choices [data-theme=flowers]{--job-edge:#b64b76;--job-fill:#ffe0eb}
 .landing-choices button:is(:hover,[aria-pressed=true]){box-shadow:inset 0 0 0 1px var(--job-edge)}
 .landing-choices button:focus-visible{outline:2px solid #163b32;outline-offset:2px;z-index:1}
 @media(max-width:410px){
   .landing-choices button{font-size:13px;padding-inline:3px;border-radius:12px}
 }
+
+.resident-story-tabs{display:flex;align-items:center;gap:7px;margin:0 0 7px;color:#234536;font-weight:700}
+.resident-story-tabs select{flex:1;min-width:0;color:#234536;background:#fff9e8;border:1px solid #bd9c61;border-radius:9px;padding:3px 7px;min-height:44px;font:inherit}
+.resident-story-resume{min-height:44px;border:2px solid #3e82a5;border-radius:14px;padding:4px 12px;background:#d9effa;color:#153e33;font-weight:700}

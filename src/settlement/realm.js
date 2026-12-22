@@ -19,6 +19,7 @@ import {sectors, buildingFinishes,goldStore} from './definitions.js';
 import {createCitizens} from './citizens.js';
 import {recruitSite, recruitSpecs} from './recruits.js';
 import {newSettlement, decodeSettlement, stepSettlement, discoverySite, developmentOptions, nextConversion, storageBlockReason} from './simulation.js';
+import {restoreResidentChapters} from './resident-chapters.js';
 import {restoreLanding} from './resident-landing.js';
 import {clearTownTreesAt} from './town-trees.js';
 import {placementProblem} from './layout.js';
@@ -178,6 +179,7 @@ export function decodeRealm(raw) {
   if(!validLandmarkOrder(s))throw Error('Invalid landmark order');
   restoreClock(s);
   restoreLanding(s);
+  restoreResidentChapters(s);
   r.buildQuietUntil??=0;
   if(!validCastle(r.castle)||s.jobs.some(j=>j.castleClearance!==undefined&&
     (!validCastleClearance(j.castleClearance,r.castle)||j.upgrade||!j.castleClearance.every(id=>r.castle?.openings.includes(id)))))
