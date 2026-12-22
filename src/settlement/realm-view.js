@@ -1,3 +1,4 @@
+import {westwatchBuildings} from './westwatch-layout.js';
 import {createLanternFavorView} from './lantern-view.js';
 import {createCastleView} from './medieval-castle-view.js';
 import {rebuildStructure} from './construction-view.js';
@@ -49,12 +50,13 @@ export function frontier(s,onReady) {
       scene.add(obj);
       return obj;
     }
-    place('SmallSquareTower',5,-39,-3.9);
+    const [base,...upgrades]=westwatchBuildings;
+    place(base.name,base.size,base.x,base.z);
     place('trail-marker',2,-34,-1.65);
-    const watch=[place('Stable',4.3,-34.6,-4.4),place('PointyTower',5.8,-43.6,-4.3)];
+    const watch=upgrades.map(b=>place(b.name,b.size,b.x,b.z));
     // The first two fortifications use the actual upcoming building sites.
     const works=watch.map((object,i)=>{
-      const structure=rebuildStructure(i===0?3.6:3.8,i===0?3.15:3.4,'forest');
+      const structure=rebuildStructure(upgrades[i].w,upgrades[i].d,'forest');
       structure.root.position.copy(object.position);
       structure.root.visible=false;
       scene.add(structure.root);

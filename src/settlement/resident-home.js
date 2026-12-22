@@ -43,12 +43,12 @@ export const homeCatalog=Object.freeze({
   'built-bookcase':{name:'Cottage bookcase',side:'interior',slot:'shelfFloor',asset:'craftShelf',size:1.46,w:1.17,d:.47,support:true,floorOnly:true,crafted:true},
   'built-stone-planter':{name:'Stone flower planter',side:'garden',slot:'planter',asset:'craftPlanter',size:1.06,w:1.06,d:1.05,floorOnly:true,crafted:true},
   'built-keepsake-chest':{name:'Keepsake chest',side:'interior',slot:'chest',asset:'craftChest',size:1.15,w:1.15,d:.66,floorOnly:true,crafted:true},
-  'built-garden-bench':{name:'Handmade garden bench',side:'garden',slot:'seat',asset:'bench',size:1.72,crafted:true},
-  'built-cottage-stool':{name:'Handmade sitting bench',side:'interior',slot:'hearth',asset:'bench',size:.84,crafted:true},
+  'built-garden-bench':{name:'Handmade garden bench',side:'garden',slot:'seat',asset:'gardenBench',size:1.72,crafted:true},
+  'built-cottage-stool':{name:'Handmade sitting bench',side:'interior',slot:'hearth',asset:'gardenBench',size:1.45,crafted:true},
   'built-garden-marker':{name:'Carved garden marker',side:'garden',slot:'planter',asset:'waystone',size:.83,crafted:true},
   'garden-flowers':{name:'Sunset flowers',side:'garden',slot:'planter',asset:'flowers',price:20,size:1.5},
   'garden-tree':{name:'Little garden tree',side:'garden',slot:'planter',asset:'treeSmall',price:42,requires:7,size:2.1},
-  'garden-bench':{name:'Garden bench',side:'garden',slot:'seat',asset:'bench',price:30,size:2.0},
+  'garden-bench':{name:'Garden bench',side:'garden',slot:'seat',asset:'gardenBench',price:30,size:2.0},
   'garden-barrel':{name:'Rain barrel',side:'garden',slot:'seat',asset:'barrel',price:25,requires:3,size:1.14},
   'door-blue':{name:'River-blue pennant',side:'garden',slot:'door',asset:'flagBlue',price:28,requires:5,size:1.95},
   'door-yellow':{name:'Harvest pennant',side:'garden',slot:'door',asset:'flagYellow',price:28,requires:5,size:1.95},
@@ -57,8 +57,8 @@ export const homeCatalog=Object.freeze({
   'shelf-mug':{name:'Potter’s mug',side:'interior',slot:'shelf',asset:'mug',price:18,size:.36},
   'shelf-book':{name:'Illustrated storybook',side:'interior',slot:'shelf',asset:'openJournal',price:28,requires:7,size:.63},
   'porch-planter':{name:'Porch flower planter',side:'garden',slot:'planter',asset:'flowers',price:62,requires:5,size:1.6},
-  'garden-seat':{name:'Reading seat',side:'garden',slot:'seat',asset:'bench',price:84,requires:7,size:1.65},
-  'cottage-stool':{name:'Wooden sitting bench',side:'interior',slot:'hearth',asset:'bench',price:68,requires:5,size:.99},
+  'garden-seat':{name:'Reading seat',side:'garden',slot:'seat',asset:'gardenBench',price:84,requires:7,size:1.65},
+  'cottage-stool':{name:'Wooden sitting bench',side:'interior',slot:'hearth',asset:'gardenBench',price:68,requires:5,size:1.45},
   'cottage-flowerpot':{name:'Flowerpot for the shelf',side:'interior',slot:'shelf',asset:'flowers',price:62,requires:7,size:.68},
   'rug-gold':{name:'Harvest gold runner',side:'interior',slot:'rug',paint:'#ab7848',price:95,requires:9},
   'rug-river':{name:'River-blue runner',side:'interior',slot:'rug',paint:'#4f8394',price:38,requires:9},
@@ -207,9 +207,10 @@ const validHomePoint=(home,side,p)=>Number.isFinite(p?.x)&&Number.isFinite(p?.z)
   (side==='garden'?Math.abs(p.x-home.x)<5&&Math.abs(p.z-home.z)<5:Math.abs(p.x)<2.8&&Math.abs(p.z)<3.2);
 export function homeDecorFootprint(item){
   if(item.w&&item.d)return {w:item.w,d:item.d};
+  if(item.asset==='gardenBench')return {w:item.size,d:item.size*.375};
   switch(item.slot){
     case 'rug':return {w:1.37,d:2.06};
-    case 'seat':return item.asset==='bench'?{w:1.80,d:.68}:{w:.79,d:.79};
+    case 'seat':return {w:.79,d:.79};
     case 'planter':return item.asset==='treeSmall'?{w:.83,d:.83}:{w:1.12,d:1.12};
     case 'door':return {w:.59,d:.49};
     default:return item.flower?{w:.82,d:.82}:item.asset==='mug'?{w:.24,d:.24}:item.asset==='openJournal'?{w:.49,d:.36}:{w:item.size??.5,d:item.size??.5};
@@ -218,14 +219,15 @@ export function homeDecorFootprint(item){
 export function homeDecorPosition(state,item){
   if(item.point)return {...item.point,y:item.point.surface?item.point.y+.008:(item.paint ? .035 : 0)};
   if(item.side==='interior'){
+    if(item.asset==='gardenBench')return {x:-1.80,y:0,z:1.76};
     const [x,y,z]=homeRoomSlots[item.slot];return {x,y,z};
   }
   const home=personalLand(state),[x,z]=gardenSlots[item.slot];return {x:home.x+x,z:home.z+z};
 }
 export function homeInteriorFixtures(state,omit=''){
   return Object.fromEntries(homeDecor(state,'interior')
-    .filter(item=>item.point&&!item.point.surface&&!item.paint&&item.id!==omit)
-    .map(item=>['decor-'+item.id,{...item.point,...homeDecorFootprint(item)}]));
+    .filter(item=>(item.point&&!item.point.surface||item.asset==='gardenBench'&&!item.point)&&!item.paint&&item.id!==omit)
+    .map(item=>['decor-'+item.id,{...homeDecorPosition(state,item),...homeDecorFootprint(item)}]));
 }
 export function aimHomeGround(eye,elevation,maxRange=8){
   if(!eye||!Number.isFinite(eye.pitch)||eye.pitch>=-.06)return null;

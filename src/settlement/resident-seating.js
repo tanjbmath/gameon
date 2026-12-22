@@ -1,0 +1,53 @@
+// Seat coordinates match rendered furniture, never worktables or barrels.
+import {homeDecor,homeDecorPosition} from './resident-home.js';
+import {landingPhase,landingPropPositions} from './resident-landing.js';
+const seat=(name,p,yaw,h,w=p.w,d=p.d)=>({name,x:p.x,z:p.z,yaw,h,w,d});
+export function roomSeats(room,key,lesson=false){
+  const f=room?.fixtures??room?.furniture??{},out=[];
+  const add=(name,p,yaw,h,w,d)=>{if(p)out.push(seat(name,p,yaw,h,w,d));};
+  if(key==='rowan')add('Bench',f.bench,-Math.PI/2,.476);
+  else if(room?.era==='industrial'||room?.era==='modern'){
+    add('Sofa',f.sofa,0,.625);add('Seat',f.seat,0,.625);
+  }else {
+    add('Sofa',f.sofa,Math.PI/2,.635);
+    add('Seat',f.seat,Math.PI,.565);
+    if(key==='medManor')add('Settle',f.settle,Math.PI/2,.645);
+    if(key==='medLodge')add('Settle',f.settle,0,.505);
+    if(key==='medClinic')add('Waiting bench',f.bench,0,.455);
+    if(!lesson&&key==='school')for(const k of ['deskA','deskB','deskC','deskD']){
+      const p=f[k];if(p)add('School bench',{...p,z:p.z+.36},Math.PI,.445,p.w,.42);
+    }
+    if(key==='medCathedral')for(const k of ['pewA','pewB']){
+      const p=f[k];if(!p)continue;
+      const side=p.x<0?1:-1;
+      for(let i=0;i<4;i++)add('Cathedral pew',{x:p.x+side*.73,z:p.z+(i-1.5)*1.33},Math.PI,.5275,.74,.54);
+    }
+  }
+  return out;
+}
+export function homeSeats(state,side){
+  const items=homeDecor(state,side);
+  return items.filter(item=>item.asset==='gardenBench'&&!item.point?.surface&&!items.some(other=>other.point?.surface?.endsWith(':'+item.id)))
+    .flatMap(item=>{
+      const p=homeDecorPosition(state,item);
+      if(side==='interior'&&(p.y??0)>.12)return [];
+      return [seat(item.name,p,0,item.size*.25,item.size,item.size*.375)];
+    });
+}
+export function publicSeats(state){
+  return landingPhase(state)>=3?[seat('Riverside bench',landingPropPositions(state.realm.landing.z),-Math.PI/2,.49,.56,1.7)]:[];
+}
+// Require an actual reachable position near this seat. Keep the original
+// standing pose for exit rather than moving the player through furniture.
+export function reachableSeats(seats,eye,nav){
+  if(!eye||!nav||eye.seated)return [];
+  return seats.filter(p=>{
+    const dx=eye.x-p.x,dz=eye.z-p.z,dist=Math.hypot(dx,dz);
+    if(dist<.24||dist>2.35||!nav.clear(eye))return false;
+    const vx=dx/dist,vz=dz/dist;
+    const edge=Math.min(Math.abs(vx)>.001?p.w*.5/Math.abs(vx):Infinity,Math.abs(vz)>.001?p.d*.5/Math.abs(vz):Infinity);
+    // Stop outside the seat's own collision volume; no reaching through walls.
+    const approach={x:p.x+vx*(edge+.39),z:p.z+vz*(edge+.39)};
+    return nav.clear(approach)&&nav.lineClear(eye,approach)&&Math.hypot(eye.x-approach.x,eye.z-approach.z)<1.35;
+  });
+}

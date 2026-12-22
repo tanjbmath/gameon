@@ -192,3 +192,5 @@ button[data-act="find-home"],button[data-act="character"]{min-width:40px;min-hei
 #resident-craft button[data-craft-wear]{min-height:40px;border-radius:8px;border:1px solid #8eab81;background:#e0efdb;color:#244e35;font-weight:800}
 
 .craft-swatch:has(img)::before{display:none}.craft-swatch img{width:48px;height:48px;border-radius:8px;flex:none}
+
+#hero-pov.pov-sitting #pov-stick,#hero-pov.pov-sitting #pov-jump{display:none}

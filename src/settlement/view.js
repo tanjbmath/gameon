@@ -90,7 +90,7 @@ import {createPlayerWalker} from './avatar-walker.js';
 import {makeAvatarVisual, visitorPose} from './avatar-visual.js';
 
 const modelFiles = import.meta.glob(['../assets/forest/*.glb', '../assets/forest/pickaxe.gltf', '../assets/settlement/*.glb',
-  '../assets/upgrades/gardenGazebo.glb', '../assets/upgrades/{openJournal,hayBale,berryBasket,handSaw,woodPlankStack}.gltf'],
+  '../assets/upgrades/gardenGazebo.glb', '../assets/upgrades/{openJournal,hayBale,berryBasket,handSaw,woodPlankStack,gardenBench}.gltf'],
   { eager: true, query: '?url', import: 'default' });
 const URLs = Object.fromEntries(Object.entries(modelFiles).map(([file, url]) => [file.split('/').at(-1).replace(/\.(glb|gltf)$/, ''), url]));
 const compactMedia = matchMedia('(max-width: 740px), (pointer: coarse)');
@@ -283,7 +283,7 @@ export async function createSettlementView(container, state, village, {extension
     ...Object.values(districtDressing).flatMap(({props,upgrade,flag})=>[...props,upgrade,flag]),
     ...decor.map(item => item.name), 'treeSmall','treeLarge','pine','pineSnow','pineSnowPeak','treeSmallHorizon','treeLargeHorizon','pineHorizon','pineSnowHorizon','pineSnowPeakHorizon','hero','keeper','guardian','workAnimations','tool','pickaxe','shovel',
     'mallet','flint','stump','farmSoil','farmCrop','projectBase','projectFrame','projectWall','scaffold',
-    'bucket','mug','flame','rockTall','bridge','tradeWagon','waystone','handSaw','woodPlankStack',
+    'bucket','mug','flame','rockTall','bridge','tradeWagon','waystone','handSaw','woodPlankStack','gardenBench',
   ]);
   const loader = new GLTFLoader();
   const loadUpgradeAsset = createUpgradeAssetLoader(loader);
@@ -639,7 +639,23 @@ export async function createSettlementView(container, state, village, {extension
     mesh.position.set(x,y,z);
     mesh.rotation.y = angle;
     group.add(mesh);
+    if(name==='gardenBench')mesh.userData.publicSeat={size};
     return mesh;
+  }
+  function nearbyPublicSeats(eye){
+    if(!eye)return [];
+    const found=[],p=new THREE.Vector3(),q=new THREE.Quaternion(),dir=new THREE.Vector3();
+    for(const house of houses.values()){
+      const mesh=house.mesh;
+      if(!mesh||Math.hypot(mesh.position.x-eye.x,mesh.position.z-eye.z)>8)continue;
+      mesh.traverse(obj=>{
+        const spec=obj.userData.publicSeat;if(!spec)return;
+        obj.updateWorldMatrix(true,false);obj.getWorldPosition(p);obj.getWorldQuaternion(q);
+        dir.set(0,0,1).applyQuaternion(q);
+        found.push({name:'Town bench',x:p.x,z:p.z,yaw:Math.atan2(dir.x,dir.z),h:spec.size*.25,w:spec.size,d:spec.size*.375});
+      });
+    }
+    return found;
   }
   let landingArt=null;
   function setLandingStory(){
@@ -1693,34 +1709,34 @@ export async function createSettlementView(container, state, village, {extension
     }
     if (pose.kind === 'storyPavilion' && !industrial) {
       object('flowers',.94,mesh,1.8,1.3);
-      object('bench',1.52,mesh,-1.62,1.25);
+      object(residentScenery||visitScenery?'gardenBench':'bench',1.52,mesh,-1.62,1.25);
       object('flagBlue',2.1,mesh,1.8,-1.12);
     }
     if (pose.kind === 'exchange') object('crate',.83,mesh,1.7,1.24);
     if (pose.kind === 'clinic') {
       object('flagBlue',2.2,mesh,2.08,1.55,.02,-.2);
       object('flowers',1.06,mesh,-1.95,1.65);
-      object('bench',1.32,mesh,1.56,1.82);
+      object(residentScenery||visitScenery?'gardenBench':'bench',1.32,mesh,1.56,1.82);
     }
     if (pose.kind === 'apothecary') {
       object('barrel',.62,mesh,1.7,1.18);
       object('flowers',.96,mesh,-1.78,1.43);
     }
     if (pose.kind === 'restGarden') {
-      object('bench',1.3,mesh,-1.48,1.65);
+      object(residentScenery||visitScenery?'gardenBench':'bench',1.3,mesh,-1.48,1.65);
       object('flowers',.92,mesh,1.45,1.63);
       object('flowers',.76,mesh,1.45,-1.6);
     }
     if (isPlotShelter(pose)) {
       tintTent(structure,pose.kind === 'beachPavilion' ? '#72efff' : '#d7e6a9');
       addBunting(mesh);
-      object('bench',1.45,mesh,-1.62,1.55);
+      object(residentScenery||visitScenery?'gardenBench':'bench',1.45,mesh,-1.62,1.55);
       object('barrel',.72,mesh,1.45,1.45);
     }
     if (pose.kind === 'trailStone') {
       tintTent(structure,'#a9d8b9');
       object('waystone',2.48,mesh,-1.3,1.27);
-      object('bench',1.32,mesh,1.18,1.4);
+      object(residentScenery||visitScenery?'gardenBench':'bench',1.32,mesh,1.18,1.4);
     }
     if (pose.kind === 'moonbellHall') {
       object('flowers',.95,mesh,-width*.36,depth*.29);
@@ -3138,7 +3154,7 @@ export async function createSettlementView(container, state, village, {extension
     return (blossomPlanSnapshot||[]).map(entry=>({x:entry.item.x,z:entry.item.z,radius:entry.radius,size:entry.size,points:entry.points.length,near:!!entry.near}))
       .sort((a,b)=>b.radius-a.radius);
   }
-  return { setCraftPreview:preview=>{craftPreview=preview;dirty=true;}, setTraversalRoute:route=>{traversalArt(route);dirty=true;shadowDirty=true;}, nearbyForage, setLandingStory, setChapterDecor, setResidentJobStation, flowerPreview:flowersView.preview, blossomCrowns, loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, projectPOV, setCoopAvatar, coopPoint:()=>coopPoint, blossomAudit:()=>({...blossomAudit}), citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
+  return { setCraftPreview:preview=>{craftPreview=preview;dirty=true;}, setTraversalRoute:route=>{traversalArt(route);dirty=true;shadowDirty=true;}, nearbyForage, nearbyPublicSeats, setLandingStory, setChapterDecor, setResidentJobStation, flowerPreview:flowersView.preview, blossomCrowns, loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, projectPOV, setCoopAvatar, coopPoint:()=>coopPoint, blossomAudit:()=>({...blossomAudit}), citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
     resetCamera, lookToOwlcrest, setHeroPOV, setResidentFishing, showResident, residentPortrait, residentGesture:(cue,point,viewEye)=>{
       heroHands?.swingWork(cue.tool,cue.motion);
       if(cue.visual==='wood')lastChop=performance.now();

@@ -1,3 +1,4 @@
+import {roomSeats,homeSeats,publicSeats,reachableSeats} from './resident-seating.js';
 import {woolTargets,sheepInReach,useWoolTarget,woolCount} from './resident-wool.js';
 import {mountCraftPanel} from './resident-craft-panel.js';
 import {walkingHeight as traversalGround} from './resident-traversal.js';
@@ -317,6 +318,9 @@ function updateLookMode(mode){
   povLookMode=mode;
   povRoot.classList.toggle('pov-mouse',mode!=='touch');
   povRoot.classList.toggle('pov-spectator',!!povStatus);
+  if(povRoot.classList.contains('pov-sitting')){
+    $('#pov-tip').textContent=mode==='touch'?'Seated · Drag to look · Tap Get up':'Seated · Look around · E to get up';return;
+  }
   if(restingAtHome){
     $('#pov-tip').textContent=mode==='touch'?'Resting · Tap Get up':'Resting · E to get up';
     return;
@@ -337,7 +341,7 @@ const obscured=()=>[world,...document.querySelectorAll('body > :is(header,aside,
 const heroPOV=createHeroPOV({surface:$('#pov-surface'),joystick:$('#pov-stick'),state:s,
   canTraverse:()=>!coopHost?.visitActive(),traversalPaused:()=>Boolean(riverLine||homePlacement),
   routeChanged:route=>view.setTraversalRoute(coopHost?.visitActive()?null:route),
-  sensitivity:()=>preferences.sensitivity/100,canControl:()=>!!povHero&&!cottageOpening&&!restingAtHome&&!classSession&&!controlsOpen&&!craftDialog.open&&!homeMenuDialog.open&&!personalStoreDialog.open&&!dialog.open&&!document.hidden&&rotatePanel.hidden,lookMode:updateLookMode,changed:()=>view.invalidate(),leave:()=>riverLine?stopResidentFishing():homePlacement?cancelHomePlacement():cottageInside&&!povStatus?dismissPOVDialogue():exitHeroView(),interact:usePOVInteraction});
+  sensitivity:()=>preferences.sensitivity/100,canControl:()=>!!povHero&&!cottageOpening&&!restingAtHome&&!classSession&&!controlsOpen&&!craftDialog.open&&!homeMenuDialog.open&&!personalStoreDialog.open&&!dialog.open&&!document.hidden&&rotatePanel.hidden,lookMode:updateLookMode,changed:()=>view.invalidate(),leave:()=>heroPOV.seated?standFromSeat():riverLine?stopResidentFishing():homePlacement?cancelHomePlacement():cottageInside&&!povStatus?dismissPOVDialogue():exitHeroView(),interact:usePOVInteraction});
 
 const parcel=createParcelHUD({state:s,village:game.village,hero:heroPOV,view,$,
   take:id=>{const changed=startParcelFavor(s,id);if(changed)void save();return changed;},
@@ -421,7 +425,7 @@ function cancelHomePlacement(){
   if(personalInside)heroPOV.updateSpaceNavigation(personalRoomNavigation());
 }
 function aimHomeDecoration(id,side){
-  if(!povHero||!Object.hasOwn(homeCatalog,id)||restingAtHome)return;
+  if(!povHero||!Object.hasOwn(homeCatalog,id)||restingAtHome||heroPOV.seated)return;
   if(side==='interior'?!personalInside:cottageInside||!atHomeGarden(s,heroPOV.pose))return;
   homePlacement={id,side};
   povRoot.classList.add('home-placing');
@@ -562,6 +566,11 @@ function currentPOVTarget(){
       else add('resident','Talk to '+name,person,1.42,person);
     }
   }
+  if(!coopHost?.visitActive()){
+    const lesson=residentWork(s).job?.id==='classwork';
+    const seats=personalInside?homeSeats(s,'interior'):townInterior?roomSeats(townInterior.room,townInterior.key,lesson):cottageInside?roomSeats(cottageRoom,'rowan'):publicSeats(s).concat(homeSeats(s,'garden'),view.nearbyPublicSeats(eye));
+    for(const p of reachableSeats(seats,eye,nav))add('sit','Sit down · '+p.name,p,p.h,p);
+  }
   return pickPOVTarget(eye,targets,view.projectPOV);
 }
 function updatePOVInteractions(now=performance.now()){
@@ -575,7 +584,7 @@ function updatePOVInteractions(now=performance.now()){
     return;
   }
   povButton.disabled=false;
-  if(restingAtHome){
+  if(restingAtHome||heroPOV.seated){
     targetMarker.hidden=true;povButton.hidden=false;setText(povButton,'Get up');
     return;
   }
@@ -631,6 +640,7 @@ function updateLanternGuide(now){
 }
 // Match building identity and fitted variant, not merely the interior art.
 function coopEye(){
+  if(heroPOV.seated)return null;
   if(!povHero||povStatus||personalInside||!heroPOV.pose)return null;
   const space=townInterior?sharedRoomId(townInterior.site,townInterior.key):cottageInside?'cottage':undefined;
   return cottageInside&&!space?null:{...heroPOV.pose,moving:lastWalking,space,look:residentLook(s)};
@@ -642,6 +652,7 @@ function cottageHeader(){
 }
 function leaveCottage(){
   if(!cottageInside)return;
+  standFromSeat();
   stopResidentFishing();
   cancelHomePlacement();
   if(classSession)classDialog.close();
@@ -667,7 +678,13 @@ document.addEventListener('keydown',event=>{
   if(event.code!=='KeyE'&&event.code!=='Escape')return;
   event.preventDefault();restAtHome(false);
 });
+function standFromSeat(){
+  if(!heroPOV.seated)return;
+  view.setHeroPOV(heroPOV.stand());povRoot.classList.remove('pov-sitting');
+  updateLookMode(povLookMode);updatePOVInteractions();
+}
 function usePOVInteraction(){
+  if(heroPOV.seated){standFromSeat();return;}
   if(homePlacement){confirmHomePlacement();return;}
   if(restingAtHome){restAtHome(false);return;}
   if(riverLine){
@@ -681,6 +698,12 @@ function usePOVInteraction(){
   const target=currentPOVTarget();
   if(!target)return;
   const eye=heroPOV.pose;
+  if(target.kind==='sit'){
+    const p=target.resident,base=cottageInside?0:view.homeTerrainHeight(p.x,p.z);
+    const pose=heroPOV.sit({x:p.x,z:p.z,yaw:p.yaw,eyeY:base+p.h+.68});
+    if(pose){stopResidentFishing();dismissPOVDialogue();view.setHeroPOV(pose);povRoot.classList.add('pov-sitting');updateLookMode(povLookMode);updatePOVInteractions();}
+    return;
+  }
   if(target.kind==='wool'||target.kind==='shear'){
     const result=useWoolTarget(s,target.resident,eye,heroPOV.navigation);
     if(!result)return;
@@ -873,6 +896,7 @@ function enterResidentView(pointer){
 }
 function exitHeroView(){
   if(!povHero)return;
+  standFromSeat();
   craftPanel.close();
   stopResidentFishing();
   cancelHomePlacement();
@@ -1188,7 +1212,7 @@ document.body.addEventListener('click',e=>{
       break;
     }
     case 'decorate-home':
-      if(!restingAtHome&&(personalInside||(!cottageInside&&atHomeGarden(s,heroPOV.pose)))){
+      if(!restingAtHome&&!heroPOV.seated&&(personalInside||(!cottageInside&&atHomeGarden(s,heroPOV.pose)))){
         heroPOV.suspend();homeMenu.open(personalInside?'interior':'garden');
       }
       break;
@@ -1296,10 +1320,11 @@ function frame(now) {
   }else{
     let heroWalk=null;
     if(povHero){
+      if(heroPOV.seated&&coopHost?.visitActive())standFromSeat();
       syncTownInterior();
       heroWalk=heroPOV.tick(elapsed);
       lastWalking=(heroWalk?.distance??0)>.002;
-      const eye=heroPOV.pose,trail=heroPOV.route,canJump=!cottageInside&&!povStatus&&!riverLine&&!homePlacement&&!controlsOpen&&rotatePanel.hidden&&!dialog.open&&!craftDialog.open&&!personalStoreDialog.open&&!homeMenuDialog.open&&!coopHost?.visitActive();
+      const eye=heroPOV.pose,trail=heroPOV.route,canJump=!heroPOV.seated&&!cottageInside&&!povStatus&&!riverLine&&!homePlacement&&!controlsOpen&&rotatePanel.hidden&&!dialog.open&&!craftDialog.open&&!personalStoreDialog.open&&!homeMenuDialog.open&&!coopHost?.visitActive();
       $('#pov-jump').hidden=!(canJump&&touchPOV);
       const ladder=trail?.ladder;
       const climbTip=$('#pov-climb-tip'),byLadder=ladder&&eye&&Math.hypot(eye.x-ladder.x,eye.z-ladder.z)<2;
@@ -1315,9 +1340,9 @@ function frame(now) {
     const storyCarry=chapterId==='landing'?
       r.landing?.carrying&&landingPaths[r.landing.path]?.carry:
       chapter?.carrying&&chapterCatalog[chapterId]?.choices[chapter.choice]?.carry;
-    view.setResidentCarry(povHero&&!cottageInside&&!riverLine?(storyCarry||residentJobCarry(work)):null);
+    view.setResidentCarry(povHero&&!heroPOV.seated&&!cottageInside&&!riverLine?(storyCarry||residentJobCarry(work)):null);
     view.render(delta,!!povHero||input.active(),Math.min(.25,delta),heroWalk);
-    if(povHero){if(!cottageInside&&!povStatus)parcel.sync(now);updateLanternGuide(now);updateJobGuide();updateLandingGuide(now);updatePOVInteractions(now);$('#resident-home-decor').hidden=Boolean(homePlacement)||restingAtHome||!(personalInside||(!cottageInside&&atHomeGarden(s,heroPOV.pose)));}
+    if(povHero){if(!cottageInside&&!povStatus)parcel.sync(now);updateLanternGuide(now);updateJobGuide();updateLandingGuide(now);updatePOVInteractions(now);$('#resident-home-decor').hidden=Boolean(homePlacement)||restingAtHome||heroPOV.seated||!(personalInside||(!cottageInside&&atHomeGarden(s,heroPOV.pose)));}
     coopHost?.draw(coopEye());
     const pin=$('#portal'),g=campaignExpeditions&&gates[r.gate?.index];
     const spot=!povHero&&g&&view.project(g.x,g.z,4);
