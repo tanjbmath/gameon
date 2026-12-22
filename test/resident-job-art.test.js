@@ -1,3 +1,4 @@
+import {heroGround} from '../src/settlement/hero-pov.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
@@ -6,7 +7,7 @@ import {nextHardArithmetic} from '../src/settlement/resident-hard-arithmetic.js'
 import {classroomDesk,classroomSeat,correctClassAnswer} from '../src/settlement/resident-class.js';
 import {interiorNavigation,townInteriors} from '../src/settlement/town-interiors.js';
 import {newRealm,townLife} from '../src/settlement/realm.js';
-import {finishResidentClass,residentJobs,residentLead,residentWork,startResidentJob} from '../src/settlement/resident-jobs.js';
+import {finishResidentClass,finishResidentStep,residentJobTarget,residentJobs,residentLead,residentWork,startResidentJob} from '../src/settlement/resident-jobs.js';
 
 test('each field step has its own visual and world response, with bounded cleanup',()=>{
   const scene=new THREE.Scene(),rock=new THREE.Mesh(new THREE.BoxGeometry(2,2,2));
@@ -53,7 +54,15 @@ test('classwork uses only MiniSTEP Hard rules and awards Knowledge once',()=>{
   assert.equal(finishResidentClass(s,{type:'complete',tier:'medium',score:100}),null);
   assert.equal(finishResidentClass(s,{type:'complete',tier:'hard',score:0}),null);
   const completed={type:'complete',tier:'hard',answered:10,score:100};
-  assert.equal(finishResidentClass(s,completed).wage,12);
+  assert.equal(finishResidentClass(s,completed).wage,0);
   assert.equal(finishResidentClass(s,completed),null);
+  assert.equal(residentWork(s).gold,0);
+  assert.equal(residentWork(s).skills.education,undefined);
+  const workNav=heroGround(s),recipient={...workNav.project({x:12,z:-33.5}),name:'Clover',id:residentLead(s,'education')};
+  const handoff=residentJobTarget(s,workNav,recipient);
+  assert.ok(handoff.handoff);
+  assert.equal(finishResidentStep(s,handoff,handoff.stand,workNav,recipient)?.wage,12);
+  assert.equal(finishResidentStep(s,handoff,handoff.stand,workNav,recipient),null);
+
   assert.equal(residentWork(s).gold,12);assert.equal(residentWork(s).skills.education,1);
 });

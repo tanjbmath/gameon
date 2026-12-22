@@ -1,18 +1,19 @@
 import * as THREE from 'three';
 import {ConvexGeometry} from 'three/addons/geometries/ConvexGeometry.js';
+import {residentJobs} from './resident-jobs.js';
 import {assetObject} from '../view/models.js';
 
 const recipes=Object.freeze({
-  mine:[['strike','stone'],['strike','stone'],['strike','stone']],
-  chop:[['strike','wood'],['strike','wood'],['strike','wood']],
-  sweep:[['sweep','leaves'],['sweep','leaves']],
-  harvest:[['gather','barley','sack'],['set','barley','sack']],
-  decorate:[['gather','bunting','green'],['hoist','bunting','green']],
-  books:[['gather','books','openJournal'],['set','books','openJournal']],
-  stock:[['gather','crate','crate'],['set','crate','crate']],
-  water:[['fill','water','bucket'],['pour','water','bucket']],
-  care:[['gather','supplies','crate'],['set','supplies','crate']],
-  patrol:[['signal','post'],['signal','bridge']],
+  mine:[['strike','stone'],['strike','stone'],['strike','stone'],['set','crate','crate']],
+  chop:[['strike','wood'],['strike','wood'],['strike','wood'],['saw','planks','woodPlankStack']],
+  sweep:[['sweep','leaves'],['sweep','leaves'],['gather','leaves','berryBasket']],
+  harvest:[['gather','barley','sack'],['set','barley','sack'],['signal','post','openJournal']],
+  decorate:[['gather','bunting','green'],['hoist','bunting','green'],['signal','post','openJournal']],
+  books:[['gather','books','openJournal'],['set','books','openJournal'],['set','books','openJournal']],
+  stock:[['gather','crate','crate'],['set','crate','crate'],['signal','post','openJournal']],
+  water:[['fill','water','bucket'],['pour','water','bucket'],['signal','post','openJournal']],
+  care:[['gather','supplies','crate'],['set','supplies','crate'],['set','supplies','crate']],
+  patrol:[['signal','post'],['signal','bridge'],['signal','post','openJournal']],
 });
 const palettes={
   stone:['#aba99c','#71776e','#d2c7ac'],wood:['#bc8751','#915b37','#e6bb7a'],
@@ -20,19 +21,23 @@ const palettes={
   water:['#58b8d2','#93e2eb','#568fc3'],post:['#f1c773','#f9e5a4','#ef9260'],
   bridge:['#f1c773','#f9e5a4','#ef9260'],bunting:['#dc5e5e','#78ba78','#edbb64'],
   books:['#8f5c67','#477a72','#d9bc78'],crate:['#995f35','#c79258','#e7bc74'],
+  planks:['#bc8751','#915b37','#e6bb7a'],
   supplies:['#eee5d4','#94ba9a','#94b5c8']
 };
 const hardware={mine:'pickaxe',chop:'tool',sweep:'shovel',fill:'bucket',pour:'bucket'};
 export function residentJobCue(id,index){
+  const handin=residentJobs[id]?.steps[index];
+  if(handin?.handoff)return handoffCue(handin.carry);
   if(!Object.hasOwn(recipes,id))return null;
   const plan=recipes[id],step=plan[index];
   if(!step)return null;
   const [motion,visual,prop]=step;
-  const tool=hardware[id]??hardware[motion]??prop??null;
-  const sound=({stone:'mine',wood:'chop',water:'water',leaves:'till',post:'gift',bridge:'gift',bunting:'kite'})[visual]??'crate';
-  return {motion,visual,tool,prop,sound,stage:index+1,complete:index===plan.length-1};
+  const tool=motion==='saw'?'handSaw':(motion==='strike'||motion==='sweep'?hardware[id]:null)??hardware[motion]??prop??null;
+  const sound=({stone:'mine',wood:'chop',planks:'chop',water:'water',leaves:'till',post:'gift',bridge:'gift',bunting:'kite'})[visual]??'crate';
+  return {motion,visual,tool,prop,sound,stage:index+1,complete:visual==='stone'?index===2:index===plan.length-1};
 }
-export const residentJobCarry=job=>job?.index===1&&residentJobCue(job.id,0)?.prop||null;
+export {residentJobCarry} from './resident-jobs.js';
+export const handoffCue=tool=>({motion:'signal',visual:'post',tool,prop:tool,sound:'gift',stage:1,complete:true});
 export function chippedRockShape(bounds,stage){
   const {min,max}=bounds,wx=max.x-min.x,wy=max.y-min.y,wz=max.z-min.z;
   const a=[[-.02,0,.22],[.23,0,.04],[.62,0,0],[.93,0,.24],[.96,0,.71],[.62,0,.99],[.2,0,.94],[0,0,.71],
@@ -85,8 +90,8 @@ export function makeResidentJobArt(scene,assets,ground,ore){
       x=extent.min.x+(extent.max.x-extent.min.x)*[0,.84,.69,.49][stage]+.14;
       z=(extent.min.z+extent.max.z)*.5;
     }
-    const p={x,z,y:ground(x,z)+(({stone:.89,wood:.75,bunting:1.37,water:.72,books:.48,supplies:.43})[visual]??.1)};
-    const color=palettes[visual],scatter=motion==='strike'||motion==='sweep';
+    const p={x,z,y:ground(x,z)+(({stone:.89,wood:.75,bunting:1.37,planks:.78,water:.72,books:.48,supplies:.43})[visual]??.1)};
+    const color=palettes[visual],scatter=motion==='strike'||motion==='sweep'||motion==='saw';
     const count=reduced?0:visual==='stone'&&complete?8:scatter?6:motion==='pour'||motion==='fill'?9:motion==='gather'?3:0;
     for(let i=0;i<count;i++){
       const theta=i*2.399+stage,spread=(i%3+1)*.13,big=visual==='stone'&&complete&&i===0;
@@ -98,6 +103,10 @@ export function makeResidentJobArt(scene,assets,ground,ore){
       const lift=water?(motion==='fill'?.55:.18):scatter?.55+i*.055:.52;
       piece(obj,start,{x:dx*drift+Math.cos(theta)*spread,y:lift,z:dz*drift+Math.sin(theta)*spread},
         big?.24:water?.048:visual==='leaves'?.081:.058+(i%3)*.023,big?4.2:water?.92:1.75,0,'scatter',theta);
+    }
+    if(motion==='saw'){
+      const pile=assets.woodPlankStack?assetObject(assets.woodPlankStack,.65):mesh(block,palettes.planks[0]);
+      piece(pile,{x,z,y:ground(x,z)+.61},{x:0,y:0,z:0},1,3.5,0,'still');
     }
     if(motion==='hoist'){
       for(let i=0;i<5;i++){

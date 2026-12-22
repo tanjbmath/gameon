@@ -7,7 +7,7 @@ import {claimVisitWork,visitWorkKey} from './resident-visit-work.js';
 import {classroomSeat} from './resident-class.js';
 import {makeClassPanel} from './resident-class-panel.js';
 import {mountResidentPersonalUI} from './resident-personal-store.js';
-import {residentJobCarry,residentJobCue} from './resident-job-art.js';
+import {handoffCue,residentJobCarry,residentJobCue} from './resident-job-art.js';
 import {aimHomeGround,atHomeGarden,canPlaceHomeDecoration,homeCatalog,homeDecorFootprint,homeInteriorFixtures,homeBedInReach,homeBedView,homeDoor,personalLand,relocateHomeDecoration,restoreChapterKeepsakes,restoreLandingKeepsake,setUpHome} from './resident-home.js';
 import {mountResidentHomeMenu} from './resident-home-menu.js';
 import {castleObstacles} from './medieval-castle.js';
@@ -15,7 +15,7 @@ import {interiorNavigation as personalNavigation,townInteriors as privateRoomLay
 import {residentId,residentLook,residentName,rememberResidentAppearance} from './resident-profile.js';
 import {mountResidentCreator} from './resident-creator.js';
 import {setupResidentTown} from './resident-town.js';
-import {jobsInDistrict,residentJobs,residentLead,residentWork,startResidentJob,residentJobTarget,finishResidentStep,abandonResidentJob,finishResidentClass,residentSkill,residentWage,residentDistrictName} from './resident-jobs.js';
+import {canUseJobTarget,jobRecipient,jobsInDistrict,residentJobs,residentLead,residentWork,startResidentJob,residentJobTarget,finishResidentStep,abandonResidentJob,finishResidentClass,residentSkill,residentWage,residentDistrictName} from './resident-jobs.js';
 import './resident.css';
 import {sharedRoomId} from './realm-coop-rooms.js';
 import {campaignExpeditions} from './campaign-features.js';
@@ -347,12 +347,23 @@ function offerJobs(person,name,district){
   }
   jobOptions.hidden=false;
 }
+function activeJobRecipient(){
+  const job=residentWork(s).job,definition=residentJobs[job?.id];
+  if(!definition?.steps[job.index]?.handoff)return null;
+  return jobRecipient(s,definition.district,game.village.people,townFrontier.watchResidents(),p=>{
+    if(definition.district==='watch')return !p.away;
+    const appearance=game.village.visual(p);
+    return !appearance.hidden&&!appearance.sleeping;
+  });
+}
 let jobRouteKey='',jobRouteNext=0,jobRoute=null;
 function updateJobGuide(){
   const eye=heroPOV.pose,nav=heroPOV.navigation;
-  const target=!cottageInside&&!riverLine&&eye&&residentJobTarget(s,nav);
-  jobGuide.hidden=!target;
-  if(!target)return;
+  const job=residentWork(s).job;
+  const target=!cottageInside&&!riverLine&&eye&&residentJobTarget(s,nav,activeJobRecipient());
+  const indoorDelivery=cottageInside&&residentJobs[job?.id]?.steps[job.index]?.handoff;
+  jobGuide.hidden=!target&&!indoorDelivery;view.setResidentJobStation(target||null);
+  if(!target){if(indoorDelivery)setText(jobGuide,'Step outside to hand in your work');return;}
   const dx=target.stand.x-eye.x,dz=target.stand.z-eye.z,dist=Math.hypot(dx,dz);
   const key=target.id+':'+target.index;
   if(key!==jobRouteKey||performance.now()>=jobRouteNext){
@@ -362,7 +373,7 @@ function updateJobGuide(){
   const next=jobRoute?.find(p=>Math.hypot(p.x-eye.x,p.z-eye.z)>1.2)??target.stand;
   const direction=Math.atan2(next.x-eye.x,next.z-eye.z)-eye.yaw;
   const arrow=['↑','↗','→','↘','↓','↙','←','↖'][((Math.round(direction/(Math.PI/4))%8)+8)%8];
-  setText(jobGuide,dist>2.2?arrow+' '+target.spot+' · '+Math.ceil(dist)+' m':target.id==='classwork'?'Go inside and sit at a desk':target.label+' · '+(target.index+1)+'/'+target.total);
+  setText(jobGuide,dist>2.2?arrow+' '+target.spot+' · '+Math.ceil(dist)+' m':target.classSeat?'Go inside and sit at a desk':target.handoff&&!target.recipient?'Wait for a lead to come outside':target.label+' · '+(target.index+1)+'/'+target.total);
 }
 function sayInPOV(name,line,ms=6500){
   povSpeaker.textContent=name;povLine.textContent=line;
@@ -467,7 +478,7 @@ function currentPOVTarget(){
       if(nearInteriorExit(eye,privateRoomLayouts.cabin))add('exit','Open door',privateRoomLayouts.cabin.door,1.45);
       if(homeBedInReach(eye,nav,privateBed))add('rest','Lie down',privateBed,.80);
     }else if(townInterior){
-      const seat=residentWork(s).job?.id==='classwork'&&classroomSeat(townInterior.site,townInterior.room,eye,nav);
+      const seat=residentWork(s).job?.id==='classwork'&&residentWork(s).job.index===0&&classroomSeat(townInterior.site,townInterior.room,eye,nav);
       if(seat)add('class-seat','Sit for arithmetic',seat.focus,.82,seat);
       if(nearInteriorExit(eye,townInterior.room))add('exit','Open door',townInterior.room.door,1.57);
     }else{
@@ -482,7 +493,7 @@ function currentPOVTarget(){
     for(const candidate of adjacentTownRooms(s,eye,nav,view.hasTownDoor)){
       add('town-interior','Open door',candidate.focus,candidate.site.era==='medieval'?1.45:1.28,candidate);
     }
-    const storyId=activeResidentStory(s),story=currentStoryGoal(storyId,nav);
+    const storyId=visibleStoryId(),story=currentStoryGoal(storyId,nav);
     if(story&&story.type!=='visit'&&Math.hypot(eye.x-story.point.x,eye.z-story.point.z)<1.55&&nav.lineClear(eye,story.point)){
       const here=Math.hypot(story.point.x-eye.x,story.point.z-eye.z)<.65;
       let focus=here?{x:eye.x+Math.sin(eye.yaw),z:eye.z+Math.cos(eye.yaw)}:story.point;
@@ -492,11 +503,11 @@ function currentPOVTarget(){
       }
       add('landing-step',story.label,focus,.95,{...story,chapter:storyId});
     }
-    const work=residentJobTarget(s,nav);
-    if(work&&work.id!=='classwork'&&Math.hypot(eye.x-work.stand.x,eye.z-work.stand.z)<1.75&&nav.lineClear(eye,work.stand)){
+    const work=residentJobTarget(s,nav,activeJobRecipient());
+    if(canUseJobTarget(work,eye,nav)){
       const near=Math.hypot(eye.x-work.focus.x,eye.z-work.focus.z)<.45;
       const focus=near?{x:eye.x+Math.sin(eye.yaw),z:eye.z+Math.cos(eye.yaw)}:work.focus;
-      add('job-step',work.label,focus,1.05,work);
+      add('job-step',work.label,focus,work.handoff?1.42:1.05,work);
     }
     const water=riverCastTarget(eye,nav);
     if(water)add('fish','Cast line',water,waterHeight-view.homeTerrainHeight(water.x,water.z)+.12);
@@ -509,6 +520,7 @@ function currentPOVTarget(){
       add('lantern-take','Pick up lantern',anchor??lanternPickup,anchor?.lift??1.38);
     }
     for(const person of townResidentsInReach({state:s,village:game.village,eye,nav,watch})){
+      if(work?.handoff&&work.recipient===person.id&&canUseJobTarget(work,eye,nav))continue;
       const name=r.people[person.id]?.name??person.name;
       const district=r.people[person.id]?.sector;
       if(person.id===keeper?.id)add('lantern-deliver','Give lantern to '+name,person,1.42,person);
@@ -671,10 +683,10 @@ function usePOVInteraction(){
   }else if(target.kind==='job-step'){
     const now=performance.now();
     if(now-lastJobStep<380)return;
-    const result=finishResidentStep(s,target.resident,eye,heroPOV.navigation);
+    const result=finishResidentStep(s,target.resident,eye,heroPOV.navigation,activeJobRecipient());
     if(result){
       lastJobStep=now;
-      const cue=residentJobCue(target.resident.id,target.resident.index);
+      const cue=target.resident.handoff?handoffCue(target.resident.carry):residentJobCue(target.resident.id,target.resident.index);
       if(cue)view.residentGesture(cue,target.resident.focus,eye);
       if(result.wage)sayInPOV('Job finished',result.title+' · You earned '+result.wage+' gold.'+(result.levelUp?' '+result.levelUp.name+' reached level '+result.levelUp.level+'.':''));
       updatePocket();void save();
@@ -939,6 +951,9 @@ function offerTownStory(person){
   story.type='button';story.dataset.act='story-open';story.dataset.id=id;story.textContent='See ways to help';
   jobOptions.prepend(story);jobOptions.hidden=false;return true;
 }
+function visibleStoryId(){
+  return residentWork(s).job&&r.preferDistrictWork===true?null:activeResidentStory(s);
+}
 function currentStoryGoal(id,nav){
   return id==='landing'?landingGoal(s,nav):id?chapterGoal(s,id,nav):null;
 }
@@ -970,7 +985,7 @@ function refreshChapterScenes(){
 }
 let landingRoute=null,landingRouteKey='',landingRouteUntil=0;
 function updateLandingGuide(now=performance.now()){
-  const guide=$('#resident-landing-guide'),eye=heroPOV.pose,nav=heroPOV.navigation,id=activeResidentStory(s);
+  const guide=$('#resident-landing-guide'),eye=heroPOV.pose,nav=heroPOV.navigation,id=visibleStoryId();
   const active=id&&povHero&&eye&&nav&&!riverLine&&!cottageInside&&!controlsOpen&&
     !dialog.open&&!homePlacement&&rotatePanel.hidden&&!povStatus;
   guide.hidden=!active;
@@ -998,7 +1013,7 @@ function landingJournal(){
   const landing=id==='landing', c=chapterCatalog[id],d=landing?r.landing:r.residentChapters[id];
   const title=landing?landingName:c.title;
   const menu=ids.length<2?'':'<label class="resident-story-tabs">Town story <select id="journal-chapter">'+ids.map(k=>{
-    const name=k==='landing'?'Forest · '+landingName:chapterCatalog[k].era+' · '+chapterCatalog[k].title;
+    const name=k==='landing'?'Forest · '+landingName:chapterCatalog[k].era+' · '+chapterCatalog[k].title.replace(/^(Forest|Medieval) /,'');
     return '<option value="'+k+'"'+(id===k?' selected':'')+'>'+esc(name)+'</option>';
   }).join('')+'</select></label>';
   const phase=landingPhase(s),isOpen=landing?phase===3:chapterOpen(s,id),choices=landing?landingPaths:c.choices;
@@ -1091,7 +1106,7 @@ document.body.addEventListener('click',e=>{
         activateResidentChapter(s,chapter,path);
       if(selected){
         if(chapter==='landing'){r.residentStory='landing';r.landing.pinned=true;}
-        journalStory=chapter;
+        journalStory=chapter;delete r.preferDistrictWork;
         dialog.close();
         if(!povHero)enterResidentView(e.pointerType);
         updateLandingGuide();void save();
@@ -1102,12 +1117,16 @@ document.body.addEventListener('click',e=>{
     case 'resident-walk':enterResidentView(e.pointerType);break;
     case 'player':personalUI.openPlayer();break;
     case 'personal-store':personalUI.openStore();break;
+    case 'leave-job':
+      if(abandonResidentJob(s)){delete r.preferDistrictWork;dialog.close();void save();}
+      break;
     case 'accept-job':{
       const offer=jobLeadOffer,lead=offer&&r.people[offer.id];
       if(offer&&lead&&residentJobs[id]?.district===offer.district&&townResidentsInReach({state:s,village:game.village,eye:heroPOV.pose,nav:heroPOV.navigation,watch:townFrontier.watchResidents()}).some(p=>p.id===offer.id)
          &&startResidentJob(s,id,offer.id)){
+        r.preferDistrictWork=true;
         if(id==='mine')view.resetMiningVisual();
-        clearJobOffer();sayInPOV(lead.name,id==='classwork'?'Take a seat in the schoolhouse when you’re ready.':'Thanks for helping! Follow the job marker.');void save();
+        clearJobOffer();sayInPOV(lead.name,id==='classwork'?'Pass the class, then bring back your sheet.':'Follow the job marker. Bring back your finished work to get paid.');void save();
       }else{clearJobOffer();sayInPOV('Jobs','Talk to the district lead again to start work.');}
       break;
     }
@@ -1228,10 +1247,10 @@ function frame(now) {
       syncTownInterior();
       heroWalk=heroPOV.tick(elapsed);
       lastWalking=(heroWalk?.distance??0)>.002;
-    }else input.flush();
+    }else{input.flush();view.setResidentJobStation(null);}
     if(now<lanternThanksUntil)view.invalidate();
     if(povHero)updateResidentFishing(elapsed,now);
-    const work=residentWork(s).job,chapterId=activeResidentStory(s),chapter=r.residentChapters?.[chapterId];
+    const work=residentWork(s).job,chapterId=visibleStoryId(),chapter=r.residentChapters?.[chapterId];
     const storyCarry=chapterId==='landing'?
       r.landing?.carrying&&landingPaths[r.landing.path]?.carry:
       chapter?.carrying&&chapterCatalog[chapterId]?.choices[chapter.choice]?.carry;
@@ -1267,7 +1286,7 @@ const classPanel=makeClassPanel({
 });
 const classDialog=classPanel.dialog;
 function openArithmeticClass(seat){
-  if(!seat||classSession||residentWork(s).job?.id!=='classwork'||!townInterior)return;
+  if(!seat||classSession||residentWork(s).job?.id!=='classwork'||residentWork(s).job.index!==0||!townInterior)return;
   classSession={site:townInterior.site.id};
   const {spot,focus}=seat;
   heroPOV.suspend();

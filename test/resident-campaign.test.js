@@ -9,6 +9,10 @@ import {residentJobs,residentJobTarget,residentLead,residentWork,residentSkill,r
 import {heroGround} from '../src/settlement/hero-pov.js';
 import {receive,goods} from '../src/settlement/budget.js';
 
+function handoffAt(state,nav,id){
+  const district=residentJobs[id].district,b=sectors[district]?.badge??[-38,0];
+  return {id:residentLead(state,district),name:'Lead',...nav.project({x:b[0],z:b[1]})};
+}
 const seeded=()=>.4;
 test('creator saves an individual look and rejects invalid names or out-of-scope perks',()=>{
   const s=newRealm(seeded);
@@ -32,11 +36,12 @@ test('every district has optional work; only the personal purse is paid, once pe
     assert.ok(startResidentJob(s,id,residentLead(s,job.district)),id);
     assert.equal(startResidentJob(s,id,residentLead(s,job.district)),false);
     for(const [index] of job.steps.entries()){
-      const target=residentJobTarget(s,nav);
+      const lead=handoffAt(s,nav,id),target=residentJobTarget(s,nav,lead);
       assert.equal(target.index,index);
-      assert.equal(finishResidentStep(s,target,{x:80,z:50},nav),null);
-      const got=finishResidentStep(s,target,target.stand,nav);assert.ok(got,id);
-      assert.equal(finishResidentStep(s,target,target.stand,nav),null);
+      assert.equal(finishResidentStep(s,target,{x:80,z:50},nav,lead),null);
+      if(target.handoff)assert.equal(finishResidentStep(s,target,target.stand,nav),null);
+      const got=finishResidentStep(s,target,target.stand,nav,lead);assert.ok(got,id);
+      assert.equal(finishResidentStep(s,target,target.stand,nav,lead),null);
       if(index===job.steps.length-1)assert.equal(got.wage,job.wage);
       else assert.equal(got.wage,0);
     }
@@ -94,10 +99,10 @@ test('one district skill levels from jobs and raises only its future wages',()=>
     assert.equal(residentSkill(s,'education').level,1);
     assert.equal(residentSkill(s,'education').toNext,10-i);
     assert.ok(startResidentJob(s,'books',lead));
-    for(let j=0;j<2;j++){
-      const target=residentJobTarget(s,nav);
-      const v=finishResidentStep(s,target,target.stand,nav);
-      if(i===9&&j===1){assert.equal(v.wage,9);assert.equal(v.levelUp.name,'Knowledge');}
+    for(let j=0;j<residentJobs.books.steps.length;j++){
+      const recipient=handoffAt(s,nav,'books'),target=residentJobTarget(s,nav,recipient);
+      const v=finishResidentStep(s,target,target.stand,nav,recipient);
+      if(i===9&&target.handoff){assert.equal(v.wage,9);assert.equal(v.levelUp.name,'Knowledge');}
       else assert.ok(!v.levelUp);
     }
   }
@@ -105,4 +110,35 @@ test('one district skill levels from jobs and raises only its future wages',()=>
   assert.ok(residentWage(s,'books')>9);
   assert.equal(residentSkill(s,'industry').level,1);
   assert.equal(residentWage(s,'mine'),10);
+});
+
+test('a returning woodcutter still has the raw logs and earns only at the lead, never at the saw',()=>{
+  let s=newRealm(seeded);townLife(s,seeded);
+  // This format predates processing and must not reset earlier earnings.
+  s.realm.residentWork={gold:47,skills:{industry:4},job:{id:'chop',index:2}};
+  s=decodeRealm(JSON.stringify(s));
+  let nav=heroGround(s);
+  let target=residentJobTarget(s,nav);
+  assert.equal(target.label,'Chop wood');
+  assert.equal(finishResidentStep(s,target,target.stand,nav).wage,0);
+  target=residentJobTarget(s,nav);
+  assert.equal(target.label,'Saw logs into planks');
+  assert.equal(target.carry,'wood');
+  assert.equal(finishResidentStep(s,target,target.stand,nav).wage,0);
+  s=decodeRealm(JSON.stringify(s));nav=heroGround(s);
+  const actor=handoffAt(s,nav,'chop');
+  target=residentJobTarget(s,nav,actor);
+  assert.ok(target.handoff);
+  assert.equal(target.carry,'woodPlankStack');
+  assert.equal(residentWork(s).gold,47);
+  assert.equal(residentWork(s).skills.industry,4);
+  assert.equal(finishResidentStep(s,target,target.stand,nav,{...actor,id:'another-resident'}),null);
+  assert.equal(finishResidentStep(s,target,target.stand,nav,actor).wage,8);
+  assert.equal(residentWork(s).gold,55);
+  assert.equal(residentWork(s).skills.industry,5);
+  assert.equal(finishResidentStep(s,target,target.stand,nav,actor),null);
+  residentWork(s).job={id:'chop',index:999};
+  assert.equal(residentWork(s).gold,55);
+  assert.equal(residentWork(s).skills.industry,5);
+  assert.equal(residentWork(s).job,null);
 });

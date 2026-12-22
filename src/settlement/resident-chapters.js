@@ -23,10 +23,18 @@ export function restoreResidentChapters(s){
     delete r.residentStory;
 }
 function unlocked(s,id){
-  if(id==='fair')return s.realm.clock.active>=480||s.buildings.some(p=>eraPastForest.has(p.era));
-  if(id==='market')return s.buildings.some(p=>eraPastForest.has(p.era));
-  const castle=s.realm.castle;
-  return !!castle&&castle.cursor===castleLayout(castle).length;
+  const c=catalog[id],u=c.unlock,active=s.realm.clock.active,builds=s.buildings;
+  if(c.era==='Forest'){
+    return builds.some(p=>eraPastForest.has(p.era))||active>=u.at||(u.sites&&builds.length>=u.sites&&active>=120);
+  }
+  if(!builds.some(p=>eraPastForest.has(p.era)))return false;
+  if(u.castle){
+    const castle=s.realm.castle;
+    if(!castle||castle.cursor!==castleLayout(castle).length)return false;
+  }
+  if(id==='market'||id==='castle')return true;
+  return builds.some(p=>['industrial','modern','space'].includes(p.era))||
+    active>=u.at||builds.filter(p=>p.era==='medieval').length>=u.med;
 }
 export function discoverResidentChapters(s){
   if(!s.realm.residentCreated)return false;
@@ -71,8 +79,14 @@ export function chapterSite(s,id,nav){
   let sites=points.get(nav);
   if(!sites){sites=new Map();points.set(nav,sites);}
   if(sites.has(id))return sites.get(id);
-  const gate=id==='castle'?castleLayout(s.realm.castle).find(p=>p.type==='gatehouse'):null;
-  const p=gate?castleApproach(nav,gate,nav.project(centre)):catalog[id].site?nearest(nav,catalog[id].site):null;
+  const gate=catalog[id].unlock.castle?castleLayout(s.realm.castle).find(p=>p.type==='gatehouse'):null;
+  const gateSite=gate?castleApproach(nav,gate,nav.project(centre)):null;
+  let p=catalog[id].site?nearest(nav,catalog[id].site):gateSite;
+  if(id==='courtyard'&&gateSite){
+    const side=[-1,1].map(sign=>nearest(nav,{x:gateSite.x+sign*1.8*Math.cos(gate.angle),z:gateSite.z-sign*1.8*Math.sin(gate.angle)}))
+      .find(q=>q&&Math.hypot(q.x-gateSite.x,q.z-gateSite.z)<2.8&&nav.lineClear(gateSite,q));
+    p=side??gateSite;
+  }
   sites.set(id,p);return p;
 }
 export function chapterGoal(s,id,nav){
@@ -82,8 +96,8 @@ export function chapterGoal(s,id,nav){
   if(d.helped)return site&&chapterOpen(s,id)?{id,type:'reward',label:'Collect keepsake',hint:c.place,point:site}:null;
   if(path.source&&!d.carrying){
     const p=nearest(nav,path.source);
-    return p?{id,type:'pickup',label:path.carry==='sack'?'Pick up barley':path.carry==='crate'?'Pick up the crate':'Pick up supplies',
-      hint:id==='fair'?'Sunmeadow farm':id==='market'?'Delivery crates':'Town road supplies',point:p}:null;
+    return p?{id,type:'pickup',label:({sack:'Pick up barley',crate:'Pick up the crate',wood:'Pick up the wood',bucket:'Fill the bucket',berryBasket:'Pick up the basket',mug:'Pick up the lantern'})[path.carry]??'Pick up supplies',
+      hint:id==='fair'?'Sunmeadow farm':id==='market'?'Delivery crates':path.name,point:p}:null;
   }
   return site?{id,type:'help',label:path.act,hint:c.place,point:site}:null;
 }
@@ -105,7 +119,7 @@ export function residentChapterDecor(s,nav){
     if(!d)continue;
     const p=chapterSite(s,id,nav);
     if(!p)continue;
-    if(chapterOpen(s,id)){
+    if(catalog[id].prop&&chapterOpen(s,id)){
       const a=nearest(nav,{x:p.x+1.28,z:p.z+.7});
       if(a)props.push({...a,asset:catalog[id].prop,scale:1.32});
     }

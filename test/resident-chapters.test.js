@@ -14,14 +14,17 @@ function create(s=newRealm(()=>.4)){
 }
 test('Forest and Medieval stories unlock from autonomous town milestones without doing earlier jobs',()=>{
   const s=create();
-  s.realm.clock.active=479;assert.equal(discoverResidentChapters(s),false);
+  s.realm.clock.active=179;assert.equal(discoverResidentChapters(s),false);
+  s.realm.clock.active=180;assert.equal(discoverResidentChapters(s),true);
+  assert.deepEqual(Object.keys(s.realm.residentChapters),['firstHearth']);
   s.realm.clock.active=480;assert.equal(discoverResidentChapters(s),true);
-  assert.deepEqual(Object.keys(s.realm.residentChapters),['fair']);
+  assert.deepEqual(Object.keys(s.realm.residentChapters),['firstHearth','fair']);
   s.realm.clock.active=589;assert.equal(chapterOpen(s,'fair'),false);
   s.realm.clock.active=590;assert.equal(chapterOpen(s,'fair'),true);
   assert.equal(s.realm.residentChapters.fair.helped,false);
   s.buildings[0].era='medieval';assert.equal(discoverResidentChapters(s),true);
-  assert.deepEqual(Object.keys(s.realm.residentChapters),['fair','market']);
+  assert.ok(s.realm.residentChapters.market);
+  assert.equal(s.realm.residentChapters.castle,undefined);
   assert.equal(activateResidentChapter(s,'castle','crate'),false);
   assert.equal(discoverResidentChapters(s),false);
 });
@@ -45,9 +48,12 @@ test('castle story waits for opening, then the main gate route is reachable and 
   assert.equal(activeResidentStory(reload),'castle');
   assert.equal(chapterGoal(reload,'castle',heroGround(reload)).label,'Raise the castle banner');
 });
-test('all three stories have working alternative actions; keepsakes unlock once and are never for sale',()=>{
-  const base=medieval();base.realm.castle.cursor++;
+test('exactly ten stories per era, with all new choices working and keepsakes awarded once',()=>{
+  const base=medieval();base.realm.castle.cursor++;base.realm.clock.active=64800;
   discoverResidentChapters(base);
+  assert.equal(Object.values(catalog).filter(c=>c.era==='Forest').length+1,10);
+  assert.equal(Object.values(catalog).filter(c=>c.era==='Medieval').length,10);
+  assert.equal(Object.keys(base.realm.residentChapters).length,19);
   for(const [id,c] of Object.entries(catalog)){
     for(const choice of Object.keys(c.choices)){
       const s=decodeRealm(JSON.stringify(base)),nav=heroGround(s);

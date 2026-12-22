@@ -16,7 +16,7 @@ export function makeClassPanel({ended,completed}){
   function draw(){
     paintCount();equation.textContent=round.questions[round.index].text;
     input.value='';input.disabled=false;submit.hidden=false;next.hidden=true;
-    status.textContent='MiniSTEP · Hard · '+classPassMark+'/100 to earn wages';
+    status.textContent='MiniSTEP · Hard · '+classPassMark+'/100 to pass';
   }
   form.onsubmit=e=>{
     e.preventDefault();
@@ -37,7 +37,7 @@ export function makeClassPanel({ended,completed}){
     next.disabled=false;
     if(!dialog.open||!round?.done)return;
     count.textContent='Class finished';equation.textContent=result.score+'/100';
-    status.textContent=payout?.error??(payout?'You earned '+payout.wage+' gold.'+(payout.levelUp?' Knowledge reached level '+payout.levelUp.level+'.':''):'No wages this round. Score '+classPassMark+' or higher to get paid.');
+    status.textContent=payout?.error??(payout?.ready?'You passed! Take your class sheet to the district lead.':payout?'You earned '+payout.wage+' gold.'+(payout.levelUp?' Knowledge reached level '+payout.levelUp.level+'.':''):'No wages this round. Score '+classPassMark+' or higher to get paid.');
     next.textContent='Stand up';next.onclick=()=>dialog.close();next.focus();
   };
   const advance=next.onclick;

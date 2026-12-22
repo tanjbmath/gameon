@@ -277,3 +277,14 @@ Riverside Landing starts the Forest template. More chapter cards use the same st
 - **Castle Welcome:** Appears after the castle finishes, not when construction starts. Take supplies to the castle gate, raise a banner, or set out flowers. The keepsake is a Castle Welcome Book.
 
 The town gets each event ready on its own. Helping leaves a small visible contribution and earns one placeable keepsake once the event opens. Use existing assets and job gestures; no added runtime dependency or paid rewards. Once available, a story stays in the Journal, so a player does not have to complete it before an era ends. Industrial, Modern, and Space are future chapters for this system. Town advancement must never depend on completing a story.
+
+### Forest and Medieval story portfolios
+
+Each of these two eras has ten optional story quests, three alternative ways to help per quest. Offers are staggered by existing town maturity and completed buildings, not by the player clearing another quest. Earlier offers stay available after an era change. Castle Welcome and the Castle Courtyard Fair still require a real finished castle. The short Journal card and one-tap first-person route apply to all 20; only one route is active and switching keeps the work already done.
+
+- **Forest:** Riverside Landing, First Hearth, Forest Harvest Fair, Fernbank Seedlings, First Sack of Flour, Books for Owlcrest, Willowrest Care Basket, A Light for the Bridge, Timberworks Rest Bench, Village Send-off.
+- **Medieval:** Medieval Market Day, The Mason’s Mark, Light at Owlcrest, Lantern Green Guests, A Fair Measure, Clean Supplies, Hearthside Weavers, Castle Welcome, Gatekeeper’s Round, Castle Courtyard Fair.
+
+### Repeatable paid work: gather, process, hand in
+
+All 11 paid jobs include a clear final handoff. Examples: chop the logs, carry them to the Woodcutters’ Shop, saw the planks, then deliver the plank stack to the Timberworks lead. Mine and sort stone into a crate; gather and stack barley and check the tally; hang bunting and inspect it; sort and pack supplies; or finish a patrol and hand in its report. Hard arithmetic still uses a full ten-question round and a 70/100 pass, but a pass prepares the class sheet and does not pay until it is handed in. Work is saved between steps. The original partway indices, existing gold and district skill credit survive migration. Award the existing wage and one skill credit only once on handoff. Guests use the same processing steps and hand in to the visible district lead or the district's visitor desk if older or filtered snapshots omit that lead; the host save remains read-only. Quest keepsakes and fishing remain separate from wages.

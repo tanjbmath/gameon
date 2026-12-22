@@ -82,7 +82,7 @@ import {createPlayerWalker} from './avatar-walker.js';
 import {makeAvatarVisual, visitorPose} from './avatar-visual.js';
 
 const modelFiles = import.meta.glob(['../assets/forest/*.glb', '../assets/forest/pickaxe.gltf', '../assets/settlement/*.glb',
-  '../assets/upgrades/gardenGazebo.glb', '../assets/upgrades/{openJournal,hayBale,berryBasket}.gltf'],
+  '../assets/upgrades/gardenGazebo.glb', '../assets/upgrades/{openJournal,hayBale,berryBasket,handSaw,woodPlankStack}.gltf'],
   { eager: true, query: '?url', import: 'default' });
 const URLs = Object.fromEntries(Object.entries(modelFiles).map(([file, url]) => [file.split('/').at(-1).replace(/\.(glb|gltf)$/, ''), url]));
 const compactMedia = matchMedia('(max-width: 740px), (pointer: coarse)');
@@ -266,7 +266,7 @@ export async function createSettlementView(container, state, village, {extension
     ...Object.values(districtDressing).flatMap(({props,upgrade,flag})=>[...props,upgrade,flag]),
     ...decor.map(item => item.name), 'treeSmall','treeLarge','pine','pineSnow','pineSnowPeak','treeSmallHorizon','treeLargeHorizon','pineHorizon','pineSnowHorizon','pineSnowPeakHorizon','hero','keeper','guardian','workAnimations','tool','pickaxe','shovel',
     'mallet','flint','stump','farmSoil','farmCrop','projectBase','projectFrame','projectWall','scaffold',
-    'bucket','mug','flame','rockTall','bridge','tradeWagon','waystone',
+    'bucket','mug','flame','rockTall','bridge','tradeWagon','waystone','handSaw','woodPlankStack',
   ]);
   const loader = new GLTFLoader();
   const loadUpgradeAsset = createUpgradeAssetLoader(loader);
@@ -598,6 +598,19 @@ export async function createSettlementView(container, state, village, {extension
     chapterArt.clear();
     for(const {x,z,asset,scale} of props)if(assets[asset])object(asset,scale,chapterArt,x,z,walkingHeight(x,z));
     dirty=true;shadowDirty=true;
+  }
+  const residentBenchScene=new THREE.Group();scene.add(residentBenchScene);
+  let residentBench,benchStamp='';
+  function setResidentJobStation(target){
+    const benchAt=target?.tool==='handSaw'?target.focus:null;
+    const key=benchAt?benchAt.x+':'+benchAt.z:'';
+    if(key===benchStamp)return;
+    benchStamp=key;
+    if(benchAt){
+      residentBench??=object('bench',1.05,residentBenchScene);
+      residentBench.position.set(benchAt.x,walkingHeight(benchAt.x,benchAt.z),benchAt.z);
+    }
+    residentBenchScene.visible=Boolean(benchAt);dirty=true;shadowDirty=true;
   }
   let treeCoverStamp=-1;
   const zeroTree=new THREE.Matrix4().makeScale(0,0,0);
@@ -2991,7 +3004,7 @@ export async function createSettlementView(container, state, village, {extension
     return (blossomPlanSnapshot||[]).map(entry=>({x:entry.item.x,z:entry.item.z,radius:entry.radius,size:entry.size,points:entry.points.length,near:!!entry.near}))
       .sort((a,b)=>b.radius-a.radius);
   }
-  return { setLandingStory, setChapterDecor, flowerPreview:flowersView.preview, blossomCrowns, loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, projectPOV, setCoopAvatar, coopPoint:()=>coopPoint, blossomAudit:()=>({...blossomAudit}), citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
+  return { setLandingStory, setChapterDecor, setResidentJobStation, flowerPreview:flowersView.preview, blossomCrowns, loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, projectPOV, setCoopAvatar, coopPoint:()=>coopPoint, blossomAudit:()=>({...blossomAudit}), citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
     resetCamera, lookToOwlcrest, setHeroPOV, setResidentFishing, showResident, residentPortrait, residentGesture:(cue,point,viewEye)=>{
       heroHands?.swingWork(cue.tool,cue.motion);
       if(cue.visual==='wood')lastChop=performance.now();

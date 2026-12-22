@@ -1,3 +1,4 @@
+import {heroGround} from '../src/settlement/hero-pov.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {decodeRealm,newRealm,townLife} from '../src/settlement/realm.js';
@@ -5,7 +6,7 @@ import {avatarGoods} from '../src/settlement/avatar-profile.js';
 import {createResident,residentLookDefaults} from '../src/settlement/resident-profile.js';
 import {homeCatalog,homeDecor,placeHomeDecoration,purchaseHomeDecoration,setUpHome} from '../src/settlement/resident-home.js';
 import {buyResidentGear,equipResidentGear,residentGearCatalog} from '../src/settlement/resident-personal-store.js';
-import {finishResidentClass,residentLead,residentShopRank,residentSkills,residentWork,startResidentJob} from '../src/settlement/resident-jobs.js';
+import {finishResidentClass,finishResidentStep,residentJobTarget,residentLead,residentShopRank,residentSkills,residentWork,startResidentJob} from '../src/settlement/resident-jobs.js';
 import {advanceClassRound,answerClassRound,classRoundLength,newClassRound} from '../src/settlement/resident-class.js';
 import {nextHardArithmetic} from '../src/settlement/resident-hard-arithmetic.js';
 import {claimVisitWork,recordVisitJob} from '../src/settlement/resident-visit-work.js';
@@ -25,8 +26,16 @@ test('a full Hard round uses 10/5/0 scoring; incomplete and under 70 rounds do n
     result=advanceClassRound(round);
   }
   assert.deepEqual(result,{type:'complete',tier:'hard',answered:10,score:80});
-  assert.equal(finishResidentClass(s,result)?.wage,12);
+  assert.equal(finishResidentClass(s,result)?.wage,0);
   assert.equal(finishResidentClass(s,result),null);
+  assert.equal(residentWork(s).gold,0);
+  assert.equal(residentWork(s).skills.education,undefined);
+  const workNav=heroGround(s),recipient={...workNav.project({x:12,z:-33.5}),name:'Clover',id:residentLead(s,'education')};
+  const handoff=residentJobTarget(s,workNav,recipient);
+  assert.ok(handoff.handoff);
+  assert.equal(finishResidentStep(s,handoff,handoff.stand,workNav,recipient)?.wage,12);
+  assert.equal(finishResidentStep(s,handoff,handoff.stand,workNav,recipient),null);
+
   assert.equal(residentWork(s).skills.education,1);
 });
 
