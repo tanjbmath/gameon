@@ -8,7 +8,7 @@ const pass=(label,spot,anchor)=>({...step(label,spot,anchor),classSeat:true});
 const job=(district,title,wage,deliverable,proof,steps)=>({district,title,wage,
   steps:[...steps,{handoff:true,deliverable,carry:proof}]});
 const preferred=['moss','briar','poppy','pip','clover','saffron','fern','sage'];
-export const residentJobs=Object.freeze({
+const starterJobs=Object.freeze({
   chop:job('industry','Chop wood',8,'planks','woodPlankStack',[
     ...Array.from({length:3},()=>step('Chop wood','the timber tree',[workSites.chop.x+1.65,workSites.chop.z],'tool')),
     step('Saw logs into planks','the Woodcutters’ Shop','shop','handSaw','wood'),
@@ -59,6 +59,57 @@ export const residentJobs=Object.freeze({
     step('Log the bridge check','the bridge approach',[-31,-.55],'openJournal'),
   ]),
 });
+// Mastery commissions supplement starter jobs; old job IDs/indices stay fixed.
+const commission=(level,district,title,wage,deliverable,proof,steps)=>({...job(district,title,wage,deliverable,proof,steps),level});
+export const masteryJobs=Object.freeze({
+  joineryOrder:commission(3,'industry','Fit a timber frame',24,'fitted frame','woodPlankStack',[
+    step('Collect seasoned timber','the workshop','shop','wood','wood'),
+    step('Saw the frame pieces','the workshop',[-11,-4.15],'handSaw','wood'),
+    step('Fit the joints','the workbench',[-11,-4.15],'mallet','woodPlankStack'),
+  ]),
+  porchRepair:commission(3,'residential','Repair a porch',21,'repair checklist','openJournal',[
+    step('Collect spare boards','Rowan Cottage','home-west','woodPlankStack','woodPlankStack'),
+    step('Tap the boards into place','Greenroof Cottage','home-east','mallet','woodPlankStack'),
+    step('Check the step','Greenroof Cottage','home-east','openJournal'),
+  ]),
+  seedReserve:commission(3,'agriculture','Save next season’s seed',23,'seed sacks','sack',[
+    step('Choose ripe heads','the barley field','barley','sack','sack'),
+    step('Sift the seed','the farm drop-off',[-7.8,5.9],'berryBasket','sack'),
+    step('Tie the sacks','the farm drop-off',[-7.8,5.9],'sack','sack'),
+  ]),
+  stageShow:commission(3,'entertainment','Set a stage for the show',22,'stage checklist','openJournal',[
+    step('Bring the stage props','the fair supplies',[13.3,4],'crate','crate'),
+    step('Set the stage props','the pavilion','green','crate'),
+    step('Raise the show flag','the pavilion','green','flagRed'),
+  ]),
+  readingKit:commission(3,'education','Build a reading kit',24,'reading kit','crate',[
+    step('Collect books and labels','the schoolhouse','owlcrest-school','openJournal','crate'),
+    step('Group the books by topic','the reading drop-off',[15.8,-29.8],'openJournal','crate'),
+    step('Stamp the kit list','the reading drop-off',[15.8,-29.8],'openJournal','crate'),
+  ]),
+  tradeParcel:commission(3,'commerce','Prepare a trade shipment',25,'trade parcel','crate',[
+    step('Collect the market order','Coppercross Market','coppercross-market','openJournal'),
+    step('Pack the ordered goods','the delivery crates',[workSites.tradeCrates.x,workSites.tradeCrates.z+1.25],'crate','crate'),
+    step('Seal the parcel','Coppercross Market','coppercross-market','mallet','crate'),
+  ]),
+  nurseryBeds:commission(3,'environment','Prepare a nursery bed',22,'seedling report','openJournal',[
+    step('Bring the seedling tray','the nursery','fernbank-nursery','berryBasket','berryBasket'),
+    step('Dig planting pockets','the young trees',[workSites.saplings.x+1.7,workSites.saplings.z],'shovel'),
+    step('Water the planted bed','the young trees',[workSites.saplings.x+1.7,workSites.saplings.z],'bucket'),
+  ]),
+  clinicKits:commission(3,'healthcare','Assemble clinic kits',23,'clinic kits','crate',[
+    step('Read the clinic list','Willowrest Clinic','willowrest-clinic','openJournal'),
+    step('Pair up the clean supplies','the care drop-off',[15.8,32.8],'crate','crate'),
+    step('Label the finished kits','the care drop-off',[15.8,32.8],'openJournal','crate'),
+  ]),
+  trailCheck:commission(3,'watch','Mark the safe trail',24,'trail chart','openJournal',[
+    step('Collect trail flags','the Westwatch trail marker',[-35.3,-.9],'flagRed','flagRed'),
+    step('Set the bridge flag','the bridge approach',[-31,-.55],'flagRed'),
+    step('Record the clear route','the Westwatch trail marker',[-35.3,-.9],'openJournal'),
+  ]),
+});
+export const residentJobs=Object.freeze({...starterJobs,...masteryJobs});
+export const residentJobUnlocked=(state,id)=>Object.hasOwn(residentJobs,id)&&residentSkill(state,residentJobs[id].district).level>=(residentJobs[id].level??1);
 export const jobsInDistrict=district=>Object.keys(residentJobs).filter(id=>residentJobs[id].district===district);
 export function residentLead(state,district){
   // Keep named starter leads while they still work there; if they change jobs,
@@ -101,7 +152,7 @@ export function residentWage(state,id){
 }
 export function startResidentJob(state,id,lead){
   const job=residentJobs[id];
-  if(!Object.hasOwn(residentJobs,id)||lead!==residentLead(state,job.district)||!lead)return false;
+  if(!residentJobUnlocked(state,id)||lead!==residentLead(state,job.district)||!lead)return false;
   const work=residentWork(state);
   if(work.job)return false;
   work.job={id,index:0};return true;

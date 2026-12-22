@@ -1,8 +1,10 @@
+import {fitDirectionGuide} from './direction-guide.js';
+import {castleStoryAtWestwatch,storyPlace} from './resident-chapters.js';
 import {districtMeetingName} from './resident-posts.js';
 import {activeResidentStory,guidedResidentStory,activateResidentChapter,chapterGoal,chapterOpen,discoverResidentChapters,finishChapterStep,residentChapterDecor,residentChapterIds} from './resident-chapters.js';
 import {residentStoryCatalog as chapterCatalog} from './resident-story-catalog.js';
 import {applyLandingAction,chooseLandingPath,landingGoal,landingName,landingPaths,landingPhase,landingPropPositions,startLanding} from './resident-landing.js';
-import {advanceRiverLine,castRiverLine,countRiverCatch,reelRiverFish,riverCastTarget,riverFishName} from './resident-fishing.js';
+import {advanceRiverLine,castRiverLine,landRiverCatch,reelRiverFish,riverCastTarget} from './resident-fishing.js';
 import {waterHeight} from './fishing.js';
 import {claimVisitWork,visitWorkKey} from './resident-visit-work.js';
 import {classroomSeat} from './resident-class.js';
@@ -16,7 +18,7 @@ import {interiorNavigation as personalNavigation,townInteriors as privateRoomLay
 import {residentId,residentLook,residentName,rememberResidentAppearance} from './resident-profile.js';
 import {mountResidentCreator} from './resident-creator.js';
 import {setupResidentTown} from './resident-town.js';
-import {canUseJobTarget,jobRecipient,jobsInDistrict,residentJobs,residentLead,residentWork,startResidentJob,residentJobTarget,finishResidentStep,abandonResidentJob,finishResidentClass,residentSkill,residentWage,residentDistrictName} from './resident-jobs.js';
+import {canUseJobTarget,jobRecipient,jobsInDistrict,residentJobUnlocked,residentJobs,residentLead,residentWork,startResidentJob,residentJobTarget,finishResidentStep,abandonResidentJob,finishResidentClass,residentSkill,residentWage,residentDistrictName} from './resident-jobs.js';
 import './resident.css';
 import {sharedRoomId} from './realm-coop-rooms.js';
 import {campaignExpeditions} from './campaign-features.js';
@@ -189,7 +191,7 @@ document.body.insertAdjacentHTML('beforeend',`<dialog id="resident-home-menu" ar
 document.body.insertAdjacentHTML('beforeend',`<dialog id="personal-store" aria-labelledby="personal-store-title">
   <div class="home-heading"><h2 id="personal-store-title">Personal Store</h2><button type="button" data-close aria-label="Close Store">×</button></div>
   <div class="home-menu-content"><p class="personal-wallet"></p><nav aria-label="Store categories">
-  <button data-store-section="equipment">Equipment</button><button data-store-section="garden">Garden & exterior</button><button data-store-section="interior">Interior</button><button data-store-section="zodiac">Zodiac Flowers</button></nav>
+  <button data-store-section="equipment">Equipment</button><button data-store-section="garden">Garden & exterior</button><button data-store-section="interior">Interior</button><button data-store-section="fishing">Fishing</button><button data-store-section="upgrades">Home upgrades</button><button data-store-section="zodiac">Zodiac Flowers</button></nav>
   <p role="status"></p><div class="personal-catalog"></div></div>
 </dialog>
 <dialog id="resident-player" aria-labelledby="resident-player-title">
@@ -327,6 +329,7 @@ const townTalk=createTownTalk();
 let parcelOffer=null,jobLeadOffer=null,lastJobStep=-Infinity;
 const povButton=$('#pov-interact'),povDialogue=$('#pov-dialogue');
 const povSpeaker=povDialogue.querySelector('strong'),povLine=povDialogue.querySelector('span');
+fitDirectionGuide(document.querySelector('#hero-pov'));
 const jobOptions=povDialogue.querySelector('.resident-job-options'),jobGuide=$('#resident-job-guide');
 function clearJobOffer(){jobLeadOffer=null;jobOptions.hidden=true;jobOptions.replaceChildren();}
 function dismissPOVDialogue(){talkUntil=0;parcelOffer=null;clearJobOffer();povDialogue.hidden=true;}
@@ -343,7 +346,8 @@ function offerJobs(person,name,district){
   for(const id of jobsInDistrict(district)){
     const job=residentJobs[id],button=document.createElement('button');
     button.type='button';button.dataset.act='accept-job';button.dataset.id=id;
-    button.textContent=job.title+' · '+residentWage(s,id)+' gold';
+    button.disabled=!residentJobUnlocked(s,id);
+    button.textContent=job.title+' · '+(button.disabled?'Lv '+job.level:residentWage(s,id)+' gold');
     jobOptions.append(button);
   }
   jobOptions.hidden=false;
@@ -641,9 +645,9 @@ function usePOVInteraction(){
   if(restingAtHome){restAtHome(false);return;}
   if(riverLine){
     if(!canFishHere()||!reelRiverFish(riverLine))return;
-    const count=countRiverCatch(s);
+    const catchResult=landRiverCatch(s,riverLine);
     riverGuide.classList.remove('bite');
-    fishMessage('Caught a '+riverFishName.toLowerCase()+'! · '+count+' caught');
+    if(catchResult)fishMessage('Caught a '+catchResult.name.toLowerCase()+'! · '+catchResult.count+' caught');
     view.setResidentFishing(riverLine);
     void save();return;
   }
@@ -653,7 +657,7 @@ function usePOVInteraction(){
   if(target.kind==='fish'){
     if(!canFishHere())return;
     dismissPOVDialogue();
-    riverLine=castRiverLine(eye,target.point);
+    riverLine=castRiverLine(eye,target.point,Math.random,s);
     riverNoticeUntil=0;
     fishMessage('Casting…');
     view.setResidentFishing(riverLine);
@@ -965,7 +969,7 @@ function takeChapterStep(state,goal,eye){
   const c=chapterCatalog[goal.chapter],{type,path}=result;
   if(type==='pickup'){
     view.residentGesture({...residentJobCue('stock',0),prop:path.carry,tool:path.carry},goal.point,eye);
-    sayInPOV(c.title,'Take it to '+c.place+'.');
+    sayInPOV(c.title,'Take it to '+storyPlace(s,goal.chapter)+'.');
   }else if(type==='help'){
     const cue=residentJobCue(path.job,1);
     if(cue)view.residentGesture(cue,goal.point,eye);
@@ -1019,10 +1023,10 @@ function landingJournal(){
   }).join('')+'</select></label>';
   const phase=landingPhase(s),isOpen=landing?phase===3:chapterOpen(s,id),choices=landing?landingPaths:c.choices;
   const status=landing?(isOpen?'The landing is open.':phase===2?'The town is laying the river path.':'Moss is building by the river.'):
-    isOpen?c.open:c.setup;
+    castleStoryAtWestwatch(s,id)?(isOpen?'Westwatch is ready to welcome visitors.':'The town is preparing a welcome at Westwatch.'):(isOpen?c.open:c.setup);
   const instruction=d.rewarded?(landing?'Your sketchbook is in Decorate.':c.reward+' is in Decorate.'):
-    d.helped?(isOpen?'Visit '+(landing?'the landing':c.place)+' for your keepsake.':'Come back when it opens.'):
-    d.carrying?'Take your supplies to '+(landing?'the landing':c.place)+'.':'Pick one job, or skip.';
+    d.helped?(isOpen?'Visit '+(landing?'the landing':storyPlace(s,id))+' for your keepsake.':'Come back when it opens.'):
+    d.carrying?'Take your supplies to '+(landing?'the landing':storyPlace(s,id))+'.':'Pick one job, or skip.';
   const working=!!residentWork(s).job;
   const keys=['timber','market','flowers'];
   return menu+'<article class="riverside-story" aria-labelledby="riverside-title">'+
@@ -1044,7 +1048,7 @@ function jobBoard(){
   return '<p>'+esc(intro)+'</p>'+(work.job?'<button class="link" data-act="leave-job">Leave current job</button>':'')+Object.entries(districts).map(([district,info])=>{
     const lead=r.people[residentLead(s,district)],skill=residentSkill(s,district);
     return '<article><h2>'+icon(info.icon)+esc(info.name)+'</h2><p>'+esc(lead?'Lead: '+lead.name+' · Usually by '+districtMeetingName(district):'No lead on duty yet')+
-      '</p><p><strong>'+esc(skill.name)+' · Lv '+skill.level+'</strong>'+(skill.toNext?' · '+skill.toNext+' job'+(skill.toNext===1?'':'s')+' to next level':'')+'</p><small>'+esc(jobsInDistrict(district).map(id=>residentJobs[id].title+' ('+residentWage(s,id)+' gold)').join(' · '))+
+      '</p><p><strong>'+esc(skill.name)+' · Lv '+skill.level+'</strong>'+(skill.toNext?' · '+skill.toNext+' job'+(skill.toNext===1?'':'s')+' to next level':'')+'</p><small>'+esc(jobsInDistrict(district).map(id=>residentJobs[id].title+' ('+(residentJobUnlocked(s,id)?residentWage(s,id)+' gold':'Lv '+residentJobs[id].level)+')').join(' · '))+
       '</small> <button class="link" data-act="visit" data-id="'+district+'">Find district ›</button></article>';
   }).join('');
 }

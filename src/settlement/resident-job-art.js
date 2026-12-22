@@ -28,6 +28,12 @@ const hardware={mine:'pickaxe',chop:'tool',sweep:'shovel',fill:'bucket',pour:'bu
 export function residentJobCue(id,index){
   const handin=residentJobs[id]?.steps[index];
   if(handin?.handoff)return handoffCue(handin.carry);
+  if(residentJobs[id]?.level&&handin){
+    const tool=handin.tool;
+    const motion=({handSaw:'saw',mallet:'strike',shovel:'dig',bucket:'pour',flagRed:'hoist',openJournal:'write',berryBasket:'gather'})[tool]??'set';
+    const visual=({handSaw:'planks',mallet:'wood',shovel:'leaves',bucket:'water',flagRed:'bunting',openJournal:'post',berryBasket:'barley'})[tool]??'crate';
+    return {motion,visual,tool,sound:motion==='strike'?'chop':motion==='pour'?'water':'crate',stage:index+1,complete:index===residentJobs[id].steps.length-2};
+  }
   if(!Object.hasOwn(recipes,id))return null;
   const plan=recipes[id],step=plan[index];
   if(!step)return null;
@@ -91,7 +97,7 @@ export function makeResidentJobArt(scene,assets,ground,ore){
       z=(extent.min.z+extent.max.z)*.5;
     }
     const p={x,z,y:ground(x,z)+(({stone:.89,wood:.75,bunting:1.37,planks:.78,water:.72,books:.48,supplies:.43})[visual]??.1)};
-    const color=palettes[visual],scatter=motion==='strike'||motion==='sweep'||motion==='saw';
+    const color=palettes[visual],scatter=motion==='strike'||motion==='sweep'||motion==='saw'||motion==='dig';
     const count=reduced?0:visual==='stone'&&complete?8:scatter?6:motion==='pour'||motion==='fill'?9:motion==='gather'?3:0;
     for(let i=0;i<count;i++){
       const theta=i*2.399+stage,spread=(i%3+1)*.13,big=visual==='stone'&&complete&&i===0;
@@ -114,7 +120,7 @@ export function makeResidentJobArt(scene,assets,ground,ore){
         piece(obj,{x:x+dz*side+dx*.45,y:ground(x,z)+1.75-Math.sin(i*Math.PI/4)*.13,z:z-dx*side+dz*.45},
           {x:0,y:0,z:0},.24,8,0,reduced?'still':'hoist',i*.15);
       }
-    }else if(motion==='signal'){
+    }else if(motion==='signal'||motion==='write'){
       const obj=mesh(ring,color[0]);const pos={x,z,y:ground(x,z)+.045};
       piece(obj,pos,{x:0,y:0,z:0},1,1.6,0,reduced?'still':'signal');
       const marker=mesh(small,color[1]);piece(marker,{x,y:p.y+1.03,z},{x:0,y:0,z:0},.09,2.4,0,reduced?'still':'signal');

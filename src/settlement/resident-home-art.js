@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {assetObject,prepareAsset} from '../view/models.js';
-import {homeCottage,homeDecor,homeDecorPosition,personalLand} from './resident-home.js';
+import {homeCottage,homeImprovementLevel,homeDecor,homeDecorPosition,personalLand} from './resident-home.js';
 
 export function createResidentHomeArt(scene,state,assets,ground,loadFlower,invalidate){
   let plot=null,decor=null,taken='',looks='';
@@ -35,18 +35,23 @@ export function createResidentHomeArt(scene,state,assets,ground,loadFlower,inval
   function sync(){
     const home=personalLand(state);
     if(!home){plot?.removeFromParent();plot=null;taken=looks='';return;}
-    const key=home.x+','+home.z,{x,z}=home;
+    const cottage=homeImprovementLevel(state,'cottage'),garden=homeImprovementLevel(state,'garden');
+    const key=[home.x,home.z,cottage,garden].join(','),{x,z}=home;
     if(key!==taken){
       plot?.removeFromParent();plot=new THREE.Group();scene.add(plot);
       taken=key;looks='';
       const house=homeCottage(state);
-      addArt(plot,'cottageBlue',4.65,house.x,house.z,ground(house.x,house.z));
+      addArt(plot,cottage%2?'cottageRed':'cottageBlue',4.65,house.x,house.z,ground(house.x,house.z));
+      if(cottage>=2)addArt(plot,cottage===3?'flagYellow':'flagRed',1.6,x-2.5,z-.6,ground(x-2.5,z-.6));
+      if(cottage===3)addArt(plot,'barrel',.69,x+2.4,z-.75,ground(x+2.4,z-.75));
+      fenceMat.color.set(garden>=2?'#b99c72':'#886143');
       fence(plot,x-5,z-5,x+5,z-5);fence(plot,x-5,z-5,x-5,z+5);fence(plot,x+5,z-5,x+5,z+5);
       fence(plot,x-5,z+5,x-1.28,z+5);fence(plot,x+1.28,z+5,x+5,z+5);
       for(let i=0;i<8;i++){
         const p=z+1.25+i*.56;
-        addArt(plot,'flint',.39,x+(i%2?.11:-.10),p,ground(x,p)+.025,1.2*i);
+        addArt(plot,'flint',garden?.65:.39,x+(i%2?.11:-.10),p,ground(x,p)+.025,1.2*i);
       }
+      if(garden===3)for(const a of [-2.25,2.25])addArt(plot,'flagBlue',1.65,x+a,z+4.50,ground(x+a,z+4.50));
       decorativeGroup();
     }
     const now=homeDecor(state,'garden'),ids=JSON.stringify(now.map(p=>[p.id,p.slot,p.point]));

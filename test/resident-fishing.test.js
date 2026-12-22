@@ -47,3 +47,24 @@ test('only the personal perch count is saved; older saves begin at zero',()=>{
   delete state.realm.riverPerch;
   assert.equal(JSON.stringify(state),old);
 });
+
+test('seasonal catches and rod upgrades respect the personal purse and save',async()=>{
+ const {buyRiverRod,landRiverCatch,riverFishBook,riverRod}=await import('../src/settlement/resident-fishing.js');
+ const {residentWork}=await import('../src/settlement/resident-jobs.js');
+ const s=newRealm();s.season='winter';countRiverCatch(s);
+ const eye=bank(12),wet=riverCastTarget(eye,nav);
+ assert.equal(castRiverLine(eye,wet,()=>.99,s).fish,'minnow');
+ assert.equal(buyRiverRod(s),null);
+ residentWork(s).gold=300;
+ assert.equal(buyRiverRod(s).name,'Reed rod');
+ assert.equal(buyRiverRod(s).name,'Copper reel');
+ assert.equal(residentWork(s).gold,30);
+ const line=castRiverLine(eye,wet,()=>.99,s);
+ assert.equal(line.fish,'char');
+ line.phase='reel';
+ assert.equal(landRiverCatch(s,line).name,'Frost char');
+ assert.equal(landRiverCatch(s,line),null);
+ const loaded=decodeRealm(JSON.stringify(s));
+ assert.equal(riverRod(loaded),2);
+ assert.deepEqual(riverFishBook(loaded).filter(f=>f.count).map(f=>f.id),['perch','char']);
+});

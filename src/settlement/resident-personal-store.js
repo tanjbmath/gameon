@@ -1,10 +1,11 @@
-import {riverCatchCount,riverFishName} from './resident-fishing.js';
+import {buyRiverRod,riverFishBook,riverRod,riverRods} from './resident-fishing.js';
 import {avatarDefaults,avatarGoods,restoreAvatar} from './avatar-profile.js';
-import {homeCatalog,personalLand,purchaseHomeDecoration} from './resident-home.js';
+import {buyHomeImprovement,homeCatalog,homeImprovementLevel,homeImprovements,personalLand,purchaseHomeDecoration} from './resident-home.js';
 import {jobsInDistrict,residentDistrictName,residentSkill,residentSkills,residentShopRank,residentWork} from './resident-jobs.js';
 import {residentLook,residentName} from './resident-profile.js';
 
 const gearPrices=Object.freeze({
+  'orchard-hat':[85,5], 'mushroom-bonnet':[125,7], 'duck-cap':[140,9], 'field-apron':[100,5], 'lodge-pack':[125,7],
   'moonpoint-hat': [56,3], 'glacier-cap':[40,1], 'teacup-topper':[75,5], 'storm-tunic':[54,5],
   'parcel-post-jacket':[74,5], 'moonwatch-poncho':[90,9], 'parade-waistcoat':[110,9],
   'heather-trousers':[40,1], 'puddle-waders':[46,3], 'patch-pocket-shorts':[58,3], 'trail-guard-trousers':[74,9],
@@ -58,7 +59,9 @@ export function mountResidentPersonalUI({store,player,state,preview,changed,cust
       skills.append(item);
     }
     const catches=element('li');
-    catches.append(element('strong','Fishing · '+riverCatchCount(state)+' caught'),element('small',riverFishName));
+    const book=riverFishBook(state);
+    catches.append(element('strong','Fish collection · '+book.filter(f=>f.count).length+' / '+book.length),element('small','Using '+riverRods[riverRod(state)].name));
+    for(const fish of book)catches.append(element('small',fish.name+' · '+(fish.count?fish.count+' caught':(fish.season??'Any season')+' · '+riverRods[fish.rod].name)));
     skills.append(catches);
     preview(portrait,residentLook(state));
   }
@@ -73,6 +76,26 @@ export function mountResidentPersonalUI({store,player,state,preview,changed,cust
     const rankHint=element('p','Lowest district skill: Level '+rank+'. Unlock tiers require every skill at Lv 3, 5, 7, or 9.');
     rankHint.className='personal-rank';catalog.append(rankHint);
     if(!gear&&!home)catalog.append(element('p','Your cottage needs an available plot before you can buy decorations.'));
+    if(category==='fishing'){
+      const level=riverRod(state),rod=riverRods[level+1],row=element('article');
+      row.append(element('strong','Current: '+riverRods[level].name));
+      if(rod){
+        const action=element('button','Upgrade rod');action.disabled=purse<rod.price;
+        action.onclick=()=>{const bought=buyRiverRod(state);if(bought){notice.textContent=bought.name+' equipped. Check Player for your fish collection.';changed(false);drawStore();}};
+        row.append(element('small',rod.name+' · '+rod.price+' gold · Faster bites and more catches'),action);
+      }else row.append(element('small','Top rod equipped'));
+      catalog.append(row);
+    }
+    if(category==='upgrades'){
+      for(const [track,offers] of Object.entries(homeImprovements)){
+        const level=homeImprovementLevel(state,track),item=offers[level],row=element('article');
+        const name=element('strong',item?.name??(track==='cottage'?'Cottage complete':'Garden complete'));
+        const details=element('small',item?'Level '+(level+1)+' of '+offers.length+' · '+item.price+' gold · All skills Lv '+item.requires:'All upgrades owned');
+        const buy=element('button','Upgrade');buy.disabled=!item||!home||purse<item.price||rank<item.requires;
+        buy.onclick=()=>{const result=buyHomeImprovement(state,track);if(result){notice.textContent=result.name+' is ready at home.';changed(false);drawStore();}};
+        row.append(name,details,buy);catalog.append(row);
+      }
+    }
     for(const [id,item] of entries){
       const row=element('article'),name=element('strong',item.name);
       const owned=(gear?avatar.owned:home?.owned??[]).includes(id);
@@ -101,7 +124,7 @@ export function mountResidentPersonalUI({store,player,state,preview,changed,cust
     if(restoreKey)tabs.forEach(tab=>{if(tab.dataset.storeSection===category)tab.focus({preventScroll:true});});
   }
   function openStore(section='equipment'){
-    category=['equipment','garden','interior','zodiac'].includes(section)?section:'equipment';
+    category=['equipment','garden','interior','zodiac','upgrades','fishing'].includes(section)?section:'equipment';
     notice.textContent='';drawStore();if(!store.open)store.showModal();
   }
   for(const tab of tabs)tab.onclick=()=>openStore(tab.dataset.storeSection);

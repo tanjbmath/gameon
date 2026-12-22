@@ -54,3 +54,19 @@ test('getting to bed requires the clear aisle, and only the viewing pose moves o
   assert.ok(view.eyeY<1.62);
   assert.deepEqual(before,original);
 });
+
+test('home improvements are sequential, saved and paid from personal wages',async()=>{
+ const {homeImprovementLevel,buyHomeImprovement}=await import('../src/settlement/resident-home.js');
+ const {residentSkills,residentWork}=await import('../src/settlement/resident-jobs.js');
+ const s=newRealm();assert.ok(setUpHome(s));
+ const wallet=residentWork(s);wallet.gold=1000;
+ assert.equal(buyHomeImprovement(s,'cottage'),null);
+ for(const district of Object.keys(residentSkills))wallet.skills[district]=20;
+ assert.equal(buyHomeImprovement(s,'cottage').paid,120);
+ assert.equal(buyHomeImprovement(s,'cottage'),null);
+ assert.equal(buyHomeImprovement(s,'garden').paid,110);
+ assert.equal(wallet.gold,770);
+ const loaded=decodeRealm(JSON.stringify(s));
+ assert.equal(homeImprovementLevel(loaded,'cottage'),1);
+ assert.equal(homeImprovementLevel(loaded,'garden'),1);
+});

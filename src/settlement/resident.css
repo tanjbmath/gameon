@@ -113,3 +113,45 @@ button[data-act="find-home"],button[data-act="character"]{min-width:40px;min-hei
 .resident-story-resume{min-height:44px;border:2px solid #3e82a5;border-radius:14px;padding:4px 12px;background:#d9effa;color:#153e33;font-weight:700}
 
 #hero-pov:has(#resident-job-guide:not([hidden])) :is(#parcel-guide,#parcel-pin){visibility:hidden}
+
+/* Keep long upgrade requirements readable beside the purchase button on phones. */
+@media(max-width:480px){
+  #personal-store .personal-catalog article{grid-template-columns:minmax(0,1fr) auto;gap:.25rem .45rem}
+  #personal-store .personal-catalog article>small{grid-column:1;grid-row:2;min-width:0;overflow-wrap:anywhere}
+  #personal-store .personal-catalog article>button{grid-column:2;grid-row:1 / span 2}
+  #personal-store nav,#personal-store .personal-rank{min-width:0;max-width:100%;overflow-wrap:anywhere}
+}
+@media(max-width:480px){
+  #personal-store .home-menu-content{grid-template-columns:minmax(0,1fr)}
+}
+
+/* Navigation stays at the screen edge rather than across the aiming area. */
+#hero-pov :is(#resident-job-guide,#resident-landing-guide){
+  top:max(calc(env(safe-area-inset-top) + 50px),calc(var(--pov-header-end,55px) + 6px));
+  left:auto;right:max(10px,env(safe-area-inset-right));transform:none;translate:none;
+  box-sizing:border-box;width:max-content;max-width:min(365px,calc(100% - max(10px,env(safe-area-inset-right)) - max(105px,env(safe-area-inset-left))));
+  margin:0;padding:5px 8px;min-height:26px;border-radius:8px;
+  background:#193831d9;color:#fff4ce;text-align:left;font-size:12px;
+  line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+#hero-pov #resident-job-guide{border-inline-start:3px solid #edbc68}
+#hero-pov #resident-landing-guide{border-inline-start:3px solid #93d4c4;pointer-events:none}
+#hero-pov #resident-job-guide::before{content:'Job · ';color:#ffcd82;font-weight:700}
+#hero-pov #resident-landing-guide::before{content:'Story · ';color:#b9ead7;font-weight:700}
+#hero-pov.pov-settings-open :is(#resident-job-guide,#resident-landing-guide),
+#hero-pov.home-placing :is(#resident-job-guide,#resident-landing-guide),
+#hero-pov:has(#pov-raid-cue:not([hidden])) :is(#resident-job-guide,#resident-landing-guide),
+#hero-pov:has(#pov-screen-note:not([hidden])) :is(#resident-job-guide,#resident-landing-guide),
+#hero-pov:has(#pov-rotate:not([hidden])) :is(#resident-job-guide,#resident-landing-guide){visibility:hidden}
+@media(max-width:480px){
+  #hero-pov :is(#resident-job-guide,#resident-landing-guide){font-size:11px;min-height:23px}
+}
+#hero-pov:has(:is(#resident-job-guide,#resident-landing-guide):not([hidden])) #pov-dialogue{
+  top:max(calc(env(safe-area-inset-top) + 82px),calc(var(--pov-header-end,55px) + 38px));
+}
+@media(max-width:480px){
+  #hero-pov:has(#resident-home-decor:not([hidden])) :is(#resident-job-guide,#resident-landing-guide){
+    right:max(88px,calc(env(safe-area-inset-right) + 80px));
+    max-width:calc(100% - max(88px,calc(env(safe-area-inset-right) + 80px)) - max(105px,env(safe-area-inset-left)));
+  }
+}

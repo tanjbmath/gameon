@@ -1,3 +1,4 @@
+import {laterStories} from './resident-later-stories.js';
 const spot=(x,z)=>({x,z});
 const choice=(name,act,asset,job,source=null,carry=null)=>({name,act,asset,job,source,carry});
 const delivery=(name,act,asset,job,x,z,carry='crate')=>choice(name,act,asset,job,spot(x,z),carry);
@@ -101,6 +102,7 @@ export const residentStoryCatalog=Object.freeze({
     delivery('Bring a basket','Set out the market basket','berryBasket','stock',5.9,2,'berryBasket'),
     choice('Raise bunting','Raise the fair bunting','flagYellow','decorate'),
     choice('Arrange flowers','Arrange the flowers','flowers','water')),'mug'),
+  ...laterStories,
 });
 export const residentStoryRewards=Object.freeze(Object.fromEntries(Object.entries(residentStoryCatalog).map(([id,c])=>{
   const gift=c.gift??'openJournal';

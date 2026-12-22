@@ -1,3 +1,4 @@
+import {fitDirectionGuide} from './direction-guide.js';
 import {handoffCue,residentJobCue,residentJobCarry} from './resident-job-art.js';
 import {abandonResidentJob,canUseJobTarget,finishResidentClass,finishResidentStep,residentDistrictName,residentJobs,residentJobTarget} from './resident-jobs.js';
 import {classroomSeat} from './resident-class.js';
@@ -112,6 +113,7 @@ workDialog.id='guest-work-board';
 workDialog.setAttribute('aria-labelledby','guest-work-title');
 workDialog.innerHTML='<div class="home-heading"><h2 id="guest-work-title">Visitor jobs</h2><button data-close aria-label="Close jobs">×</button></div><div class="home-menu-content"><p></p><div class="personal-catalog"></div></div>';
 document.body.append(workDialog);
+fitDirectionGuide(document.querySelector('#hero-pov'));
 const board=workDialog.querySelector('.personal-catalog'),counter=workDialog.querySelector('p');
 workDialog.querySelector('[data-close]').onclick=()=>workDialog.close();
 function showWork(){
@@ -121,7 +123,7 @@ function showWork(){
   if(visitPurse.job){
     const cancel=document.createElement('button');cancel.textContent='Leave current job';
     cancel.onclick=()=>{abandonResidentJob(localWorkState());workDialog.close();};board.append(cancel);
-  }else for(const [id,job] of Object.entries(residentJobs)){
+  }else for(const [id,job] of Object.entries(residentJobs).filter(([,job])=>!job.level)){
     const row=document.createElement('article'),text=document.createElement('strong'),cost=document.createElement('small'),action=document.createElement('button');
     text.textContent=job.title+' · '+residentDistrictName(job.district);cost.textContent=job.wage+' gold';action.textContent='Start';
     action.setAttribute('aria-label','Start '+job.title);

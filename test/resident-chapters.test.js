@@ -56,7 +56,7 @@ test('exactly ten stories per era, with all new choices working and keepsakes aw
   assert.equal(Object.values(catalog).filter(c=>c.era==='Forest').length+1,10);
   assert.equal(Object.values(catalog).filter(c=>c.era==='Medieval').length,10);
   assert.equal(Object.keys(base.realm.residentChapters).length,19);
-  for(const [id,c] of Object.entries(catalog)){
+  for(const [id,c] of Object.entries(catalog).filter(([,c])=>['Forest','Medieval'].includes(c.era))){
     for(const choice of Object.keys(c.choices)){
       const s=decodeRealm(JSON.stringify(base)),nav=heroGround(s);
       const money=[s.gold,s.lumber,s.stone,s.realm.residentWork];
@@ -120,4 +120,33 @@ test('a paid job pauses the saved story and preserves its exact next step',()=>{
   assert.ok(abandonResidentJob(loaded));
   assert.equal(guidedResidentStory(loaded),'fair');
   assert.deepEqual(chapterGoal(loaded,'fair',nav),next);
+});
+
+test('later eras have 10 distinct stories each; old castle-less saves get a Westwatch alternative',()=>{
+ const s=create(),nav=heroGround(s),base=nav.project({x:0,z:0});
+ for(const era of ['Industrial','Modern','Space'])assert.equal(Object.values(catalog).filter(c=>c.era===era).length,10);
+ s.buildings[0].era='industrial';discoverResidentChapters(s);
+ assert.ok(s.realm.residentChapters.castle);
+ assert.ok(s.realm.residentChapters.courtyard);
+ assert.ok(chapterSite(s,'castle',nav).x < -30);
+ assert.ok(s.realm.residentChapters.boilerBell);
+ assert.equal(s.realm.residentChapters.foundryOpen,undefined);
+ assert.equal(s.realm.residentChapters.parkOpening,undefined);
+ s.buildings[0].era='space';s.realm.clock.active=56*3600;discoverResidentChapters(s);
+ assert.ok(s.realm.residentChapters.foundryOpen);
+ assert.ok(s.realm.residentChapters.skySignal);
+ assert.equal(s.realm.residentChapters.starArchive,undefined);
+ s.realm.clock.active=65*3600;discoverResidentChapters(s);
+ assert.ok(s.realm.residentChapters.starArchive);
+ // Reach all 30 routes on the starter layout, the hardest case for fallback spots.
+ for(const [id,c] of Object.entries(catalog).filter(([,c])=>Number.isInteger(c.unlock.later))){
+  s.realm.residentChapters[id]={start:0,choice:null,helped:false,carrying:false,rewarded:false};
+  assert.ok(activateResidentChapter(s,id,'wood'),id);
+  let g=chapterGoal(s,id,nav);
+  assert.ok(nav.route(base,g.point),id+' pickup reachable');
+  assert.equal(finishChapterStep(s,id,g,g.point,nav).type,'pickup');
+  g=chapterGoal(s,id,nav);
+  assert.ok(nav.route(base,g.point),id+' hand-in reachable');
+  assert.equal(finishChapterStep(s,id,g,g.point,nav).type,'help');
+ }
 });
