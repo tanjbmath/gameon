@@ -1,3 +1,4 @@
+import {createCraftBenchArt} from './resident-craft-art.js';
 import {makeTraversalScene} from './resident-traversal-scene.js';
 import {fernWeeds,forageStage,forageVisualKey,plantedResource,resourceNode} from './resident-forage.js';
 import {makeLandingArt} from './resident-landing-art.js';
@@ -188,6 +189,7 @@ export async function createSettlementView(container, state, village, {extension
     return entry.promise;
   }
   let personalRoom=null,homeDraw=null;
+  let craftBenchArt=null,craftPreview=null;
   function preparePersonalHome(){
     return personalRoom??=import('./town-interior-scene.js').then(m=>dressResidentRoom(m.makeTownInterior('cabin',assets),state,assets))
       .catch(error=>{personalRoom=null;throw error;});
@@ -2610,6 +2612,8 @@ export async function createSettlementView(container, state, village, {extension
     tree.rotation.z=!reduceMotion.matches&&chopAge<.65?.052*Math.sin(chopAge*28)*Math.exp(-4*chopAge):0;
     baseTime = state.time;
     homeDraw??=createResidentHomeArt(scene,state,assets,walkingHeight,flowersView.model,()=>{dirty=true;shadowDirty=true;});homeDraw.sync();
+    craftBenchArt??=createCraftBenchArt(scene,state,assets,walkingHeight);
+    craftBenchArt.set(craftPreview);craftBenchArt.sync(workNow,reduceMotion.matches);
     syncBuildings();
     renderTownTrees(dt);
     flowersView.sync(dt,reduceMotion.matches);
@@ -3107,7 +3111,7 @@ export async function createSettlementView(container, state, village, {extension
     return (blossomPlanSnapshot||[]).map(entry=>({x:entry.item.x,z:entry.item.z,radius:entry.radius,size:entry.size,points:entry.points.length,near:!!entry.near}))
       .sort((a,b)=>b.radius-a.radius);
   }
-  return { setTraversalRoute:route=>{traversalArt(route);dirty=true;shadowDirty=true;}, nearbyForage, setLandingStory, setChapterDecor, setResidentJobStation, flowerPreview:flowersView.preview, blossomCrowns, loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, projectPOV, setCoopAvatar, coopPoint:()=>coopPoint, blossomAudit:()=>({...blossomAudit}), citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
+  return { setCraftPreview:preview=>{craftPreview=preview;dirty=true;}, setTraversalRoute:route=>{traversalArt(route);dirty=true;shadowDirty=true;}, nearbyForage, setLandingStory, setChapterDecor, setResidentJobStation, flowerPreview:flowersView.preview, blossomCrowns, loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, projectPOV, setCoopAvatar, coopPoint:()=>coopPoint, blossomAudit:()=>({...blossomAudit}), citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
     resetCamera, lookToOwlcrest, setHeroPOV, setResidentFishing, showResident, residentPortrait, residentGesture:(cue,point,viewEye)=>{
       heroHands?.swingWork(cue.tool,cue.motion);
       if(cue.visual==='wood')lastChop=performance.now();
