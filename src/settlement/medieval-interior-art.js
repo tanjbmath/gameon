@@ -25,7 +25,7 @@ export function medievalInteriorPalette(id){
   return kit&&[kit[0],kit[1],dye[id]??kit[2]];
 }
 const isCivic=id=>Object.hasOwn(landmarks,id);
-export const medievalRoomHeight=id=>id==='medCathedral'?6.50:isCivic(id)?5.15:3.85;
+export const medievalRoomHeight=id=>id==='medCathedral'?9.1:id==='medGreatHall'||id==='medManor'?7.2:isCivic(id)?5.15:3.85;
 
 export function dressMedievalRoom(id,k){
   const {box,oval,mesh,prop,table,shelf,rug,arch,banner,fire,mattress,f,w,d,accent,cream,oak,brass,iron,rear}=k;
@@ -64,6 +64,32 @@ export function dressMedievalRoom(id,k){
     box(.092,.32,.09,b.x+.092,1.085,b.z,oak).rotation.z=-.53;
   }
   if(isCivic(id)){
+    if(id!=='medBelfry'){
+      const cathedral=id==='medCathedral',spring=cathedral?5.40:4.82;
+      const span=w*.485,rise=cathedral?3.27:2.02;
+      for(const zz of [-d*.36,-d*.12,d*.12,d*.36]){
+        for(const side of [-1,1]){
+          const x=side*(span-.22);
+          box(.44,spring,.42,x,spring/2,zz,stone);
+          box(.64,.21,.57,x,spring-.12,zz,grey);
+          for(let i=0;i<7;i++){
+            const a=i*Math.PI/14,b=(i+1)*Math.PI/14;
+            const x1=side*span*Math.cos(a),x2=side*span*Math.cos(b);
+            const y1=spring+rise*Math.sin(a),y2=spring+rise*Math.sin(b);
+            box(Math.hypot(x2-x1,y2-y1)+.10,.22,.29,(x1+x2)/2,(y1+y2)/2,zz,cathedral?stone:oak).rotation.z=Math.atan2(y2-y1,x2-x1);
+          }
+          if(cathedral){
+            for(let j=0;j<3;j++)box(.045,.63,.25,side*(w/2-.06),5.8+j*.30,zz+.83+j*.24,[accent,'#b678a1',gold][j]);
+          }
+        }
+      }
+      for(const z of [-d*.26,d*.18]){
+        const y=cathedral?4.1:3.75;
+        cylinder(.042,.92,w*.01,y+.68,z,iron);
+        mesh(new T.TorusGeometry(cathedral?.65:.80,.045,6,12),iron,0,y,z,Math.PI/2);
+        for(let j=0;j<6;j++)candle(.63*Math.cos(j*Math.PI/3),y,.63*Math.sin(j*Math.PI/3)+z,j);
+      }
+    }
     for(const side of [-1,1]){
       for(const z of [-d*.30,0,d*.30]){
         box(.30,4.95,.36,side*(w/2-.32),2.46,z,grey);
@@ -99,11 +125,11 @@ export function dressMedievalRoom(id,k){
       arch(-1.44,3.46,rear,'#b0c4cc'); arch(0,3.46,rear,'#b0c4cc');arch(1.44,3.46,rear,'#b0c4cc');
       rug(1.71,4.44,0,.15,accent);
     }else if(id==='medCathedral'){
-      const cy=4.05,glass=['#6a8cb8','#b678a1','#67a9ad','#dab373'];
-      disk(1.42,0,cy,rear+.10,grey);disk(1.23,0,cy,rear+.154,iron);
+      const cy=5.68,glass=['#6a8cb8','#b678a1','#67a9ad','#dab373'];
+      disk(1.69,0,cy,rear+.10,grey);disk(1.49,0,cy,rear+.154,iron);
       for(let j=0;j<12;j++){
         const a=j*Math.PI/6;
-        disk(.215,.83*Math.cos(a),cy+.83*Math.sin(a),rear+.204,glass[j%4]);
+        disk(.215,1.04*Math.cos(a),cy+1.04*Math.sin(a),rear+.204,glass[j%4]);
       }
       disk(.44,0,cy,rear+.205,accent);disk(.28,0,cy,rear+.249,glass[3]);
       for(const x of [-2.65,2.65])arch(x,3.42,rear,x>0?glass[1]:glass[2]);

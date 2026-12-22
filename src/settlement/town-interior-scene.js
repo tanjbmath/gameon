@@ -1,3 +1,4 @@
+import {dressLaterRoom} from './later-interior-art.js';
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {assetObject} from '../view/models.js';
@@ -20,7 +21,7 @@ const palettes={
 
 };
 export function makeTownInterior(kind,assets){
-  const {width:w,depth:d,fixtures:f,dress,era}=allTownInteriors[kind],medieval=kind.startsWith('med'),h=medieval?medievalRoomHeight(kind):3.25;
+  const {width:w,depth:d,fixtures:f,dress,era}=allTownInteriors[kind],medieval=kind.startsWith('med'),h=medieval?medievalRoomHeight(kind):era==='industrial'?4.2:era==='modern'?3.45:3.25;
   const eraPalettes={industrial:['#e4d2b5','#9d7856','#637c78'],modern:['#ecedd8','#b99872','#529090'],space:['#e1eee5','#b7b9a1','#518887']};
   const [wall,timber,accent]=eraPalettes[era]??palettes[dress??kind]??medievalInteriorPalette(kind);
   if(dress)kind=dress;
@@ -45,6 +46,7 @@ export function makeTownInterior(kind,assets){
     const o=assetObject(assets[key],size);o.position.set(x,y,z);o.rotation.y=ry;shared.add(o);scene.add(o);
   }
   const oak='#765035',cream='#fff0c9',iron='#485154',brass='#d5ae58';
+  if(era==='industrial'||era==='modern'){dressLaterRoom(era,{w,d,h,f,box,mesh,oval});return finish();}
   box(w,.14,d,0,-.08,0,oak);
   for(let i=0;i<Math.ceil(w/.28);i++){
     const count=Math.ceil(w/.28),lane=w/count,x=-w/2+(i+.5)*lane;
