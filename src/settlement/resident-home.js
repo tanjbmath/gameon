@@ -170,7 +170,7 @@ export function homeCraftBench(state){
   if(!home||!house)return null;
   const items=homeDecor(state,'garden').filter(d=>!d.point?.surface).map(d=>[homeDecorPosition(state,d),homeDecorFootprint(d)]);
   const cottage=footprint(house,.24);
-  for(const [dx,dz] of [[3.55,3.78],[-3.55,3.78],[3.72,1.18],[-3.72,1.18],[2.68,4.0],[-2.68,4.0],[3.66,2.21],[-3.66,2.21]]){
+  for(const [dx,dz] of [[3.87,3.78],[-3.87,3.78],[3.72,1.18],[-3.72,1.18],[2.68,4.0],[-2.68,4.0],[3.66,2.21],[-3.66,2.21]]){
     const x=home.x+dx,z=home.z+dz,solid=box(x,z,.66,.31),stand={x,z:z-.94};
     if(footprintsOverlap(cottage,box(x,z-.42,.73,.77)))continue;
     if(items.some(([p,f])=>Math.abs(p.x-x)<f.w/2+.72&&Math.abs(p.z-(z-.40))<f.d/2+.78))continue;
