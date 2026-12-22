@@ -1,4 +1,4 @@
-import {applyLandingAction,chooseLandingPath,landingGoal,landingName,landingPaths,landingPhase,landingPoint,landingPropPositions,startLanding} from './resident-landing.js';
+import {applyLandingAction,chooseLandingPath,landingGoal,landingName,landingPaths,landingPhase,landingPropPositions,startLanding} from './resident-landing.js';
 import {advanceRiverLine,castRiverLine,countRiverCatch,reelRiverFish,riverCastTarget,riverFishName} from './resident-fishing.js';
 import {waterHeight} from './fishing.js';
 import {claimVisitWork,visitWorkKey} from './resident-visit-work.js';
@@ -486,7 +486,7 @@ function currentPOVTarget(){
       const focus=near?{x:eye.x+Math.sin(eye.yaw),z:eye.z+Math.cos(eye.yaw)}:work.focus;
       add('job-step',work.label,focus,1.05,work);
     }
-    const story=!work&&r.landing?.pinned&&landingGoal(s,nav);
+    const story=r.landing?.path&&r.landing.pinned&&landingGoal(s,nav);
     if(story&&story.type!=='visit'&&Math.hypot(eye.x-story.point.x,eye.z-story.point.z)<1.55&&nav.lineClear(eye,story.point)){
       const here=Math.hypot(story.point.x-eye.x,story.point.z-eye.z)<.65;
       const props=landingPropPositions(r.landing.z);
@@ -916,7 +916,7 @@ function people(select) {
 }
 function offerLandingStory(person){
   const d=r.landing;
-  if(!d||d.pinned||d.helped||d.path)return false;
+  if(!d||d.helped||d.path)return false;
   const info=r.people.moss;
   if(!residentWork(s).job&&info&&residentLead(s,info.sector)==='moss')offerJobs(person,info.name,info.sector);
   else clearJobOffer();
@@ -924,20 +924,22 @@ function offerLandingStory(person){
   sayInPOV('Moss',landingPhase(s)===3?'The riverside landing is open! Want to see it?':
     'We’re building a landing by the river. Want to help?',17000);
   const story=document.createElement('button');
-  story.type='button';story.dataset.act='landing-pin';story.textContent='Follow Riverside Landing';
+  story.type='button';story.dataset.act='journal';story.textContent='See ways to help';
   jobOptions.prepend(story);
   jobOptions.hidden=false;return true;
 }
 let landingRoute=null,landingRouteKey='',landingRouteUntil=0;
 function updateLandingGuide(now=performance.now()){
   const guide=$('#resident-landing-guide'),eye=heroPOV.pose,nav=heroPOV.navigation,d=r.landing;
-  const onJob=residentWork(s).job||r.parcelFavor?.stage==='carrying'||lanternPhase(s)==='carrying';
-  const active=d?.pinned&&povHero&&eye&&nav&&!onJob&&!riverLine&&!cottageInside&&!controlsOpen&&
+  const active=d?.path&&d.pinned&&povHero&&eye&&nav&&!riverLine&&!cottageInside&&!controlsOpen&&
     !dialog.open&&!homePlacement&&rotatePanel.hidden&&!povStatus;
   guide.hidden=!active;
   if(!active)return;
   const goal=landingGoal(s,nav);
-  if(!goal){setText(guide,landingPhase(s)===3?'Riverside Landing':'Riverside · Come back when it opens');return;}
+  if(!goal){
+    guide.hidden=!!residentWork(s).job||r.parcelFavor?.stage==='carrying'||lanternPhase(s)==='carrying';
+    setText(guide,'Riverside · Come back when it opens');return;
+  }
   const dist=Math.hypot(goal.point.x-eye.x,goal.point.z-eye.z);
   const key=goal.type+':'+goal.point.x+':'+goal.point.z;
   if(key!==landingRouteKey||now>=landingRouteUntil){
@@ -953,18 +955,16 @@ function landingJournal(){
   const d=r.landing;
   if(!d)return '';
   const phase=landingPhase(s),path=d.path?landingPaths[d.path]:null;
-  const stage=phase===3?'Open to everyone':phase===2?'The town is laying the river path':'The town has started work';
-  const note=d.rewarded?'You helped build the landing. Your sketchbook is in Decorate.':
-    d.helped?(phase===3?'Visit the landing to pick up your keepsake.':'You helped! Come back when the landing opens.'):
-    d.carrying?'Take your supplies to Riverside Landing.':path?
-      (path.point?'Pick up supplies at '+path.source+'.':'Head to the landing to plant flowers.'):
-      'Moss and the neighbours are making a quiet spot by the river. Help if you like, or leave them to it.';
-  const button=(act,name,id='story-land')=>'<button class="link" data-act="'+act+'" data-id="'+id+'">'+esc(name)+'</button>';
-  return '<article class="riverside-story"><h2>Riverside Landing</h2><small>'+esc(stage)+'</small><p>'+esc(note)+'</p>'+
+  const status=phase===3?'The landing is open.':phase===2?'The town is laying the river path.':'Moss is building by the river.';
+  const instruction=d.rewarded?'Your sketchbook is in Decorate.':
+    d.helped?(phase===3?'Visit the landing for your keepsake.':'Come back when the landing opens.'):
+    d.carrying?'Take your supplies to the landing.':'Pick one job, or skip.';
+  return '<article class="riverside-story" aria-labelledby="riverside-title">'+
+    '<div class="riverside-status"><h2 id="riverside-title">Riverside Landing</h2><p>'+esc(status)+'</p></div>'+
+    '<p class="riverside-next">'+esc(instruction)+'</p>'+
     (!d.helped&&!d.carrying?'<div class="landing-choices">'+Object.entries(landingPaths).map(([id,p])=>
-      button('landing-choice',d.path===id?'Tracking: '+p.name:p.name,id)).join('')+'</div>':'')+
-    (!d.rewarded?button('landing-pin',d.pinned?'Unpin guide':'Pin guide'):'')+
-    button('landing-map','Find landing on map')+'</article>';
+      '<button type="button" data-act="landing-choice" data-id="'+id+'" aria-pressed="'+(path===p)+'">'+esc(p.name)+'</button>').join('')+'</div>':'')+
+    '</article>';
 }
 function residentJournalText(value){
   if(/^\d+ min away\./.test(value))return 'Welcome home! See what’s happening in town.';
@@ -1029,24 +1029,13 @@ document.body.addEventListener('click',e=>{
   if(tabs[act])return open(act);
   switch(act) {
     case 'close':dialog.close();break;
-    case 'landing-pin':
-      if(r.landing&&!r.landing.rewarded){
-        r.landing.pinned=!r.landing.pinned;
-        if(povHero)dismissPOVDialogue();
-        renderPanel();updateLandingGuide();void save();
-      }
-      break;
     case 'landing-choice':
       if(chooseLandingPath(s,id)){
-        if(povHero)dialog.close();
-        renderPanel();updateLandingGuide();void save();
+        dialog.close();
+        if(!povHero)enterResidentView(e.pointerType);
+        updateLandingGuide();void save();
       }
       break;
-    case 'landing-map':{
-      const p=landingPoint(s);
-      if(p){dialog.close();if(povHero)exitHeroView();centre(p.x,p.z,12);}
-      break;
-    }
     case 'watch':watch(id,e.pointerType);break;
     case 'resident-walk':enterResidentView(e.pointerType);break;
     case 'player':personalUI.openPlayer();break;

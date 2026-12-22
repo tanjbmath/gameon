@@ -7,9 +7,9 @@ const sites=[11,15,19,22,8,27];
 const bank=(z,offset)=>({x:riverAt(z)+riverHalfWidth(z)+offset,z});
 const corners=(z)=>[bank(z,1.47),bank(z,2.55),bank(z-1.9,1.8),bank(z+1.9,1.8)];
 export const landingPaths=Object.freeze({
-  timber:{name:'Bring timber',pickup:'Pick up timber',drop:'Set down timber',source:'Timberworks chopping tree',
+  timber:{name:'Bring wood',pickup:'Pick up timber',drop:'Set down timber',source:'Timberworks chopping tree',
     point:{x:workSites.chop.x+1.65,z:workSites.chop.z-.6},carry:'wood',cue:'chop'},
-  market:{name:'Bring a market crate',pickup:'Pick up the crate',drop:'Set down the crate',source:'Coppercross delivery crates',
+  market:{name:'Carry a crate',pickup:'Pick up the crate',drop:'Set down the crate',source:'Coppercross delivery crates',
     point:{x:workSites.tradeCrates.x,z:workSites.tradeCrates.z+1.25},carry:'crate',cue:'stock'},
   flowers:{name:'Plant flowers',drop:'Plant flowers',cue:'water'},
 });
