@@ -18,7 +18,7 @@ import {createFlowerWorld} from './flower-world.js';
 import { lookForSeason } from './seasons.js';
 import { canopyAt, canopyDuration, isDeciduous, seasonVisual, treeSeasonKey } from './seasonal-canopy.js';
 import { createSeasonalTreeMaterials } from './seasonal-tree-material.js';
-import { blossomShades, clustersFor, clusterSizeFor, orphanClusters, planBlossom, shadeFor } from './blossom.js';
+import { blossomShades, clustersFor, clusterSizeFor, orphanClusters, planBlossom, groupBlossomTiles, shadeFor } from './blossom.js';
 import {activeTownIncident} from './town-incidents.js';
 import {droughtCropHealth} from './incident-recovery.js';
 import {createPassingTraffic,trafficPose} from './passing-traffic.js';
@@ -166,12 +166,14 @@ export async function createSettlementView(container, state, village, {extension
     return Math.max(walkingHeight(x,z),stepFloorOnDoors(viewSills,{x,z}));
   }
   function setHeroPOV(pose,trackRaid=null){
+    const modeChanged=Boolean(eye)!==Boolean(pose);
     if(pose&&!heroCamera)heroCamera=new THREE.PerspectiveCamera(55,width/height,.10,88);
     eye=pose;followRaid=trackRaid;
     if(pose)heroHands??=createHeroHands(assets);
     heroHands?.select(pose?.id,pose?.look??(pose?.id===residentId?residentLook(state):undefined));
     scene.fog.near=pose?19:53+cameraHeadroom;
     scene.fog.far=pose?72:155+cameraHeadroom;
+    if(modeChanged){resize();shadowDirty=true;}
     projectViewport();
   }
   function prepareCottage(){
@@ -244,7 +246,9 @@ export async function createSettlementView(container, state, village, {extension
   }
   function resize() {
     const nextWidth = container.clientWidth, nextHeight = container.clientHeight;
-    const nextRatio = Math.min(devicePixelRatio,compact() ? 1.12 : 1.5);
+    // Overhead mobile sees much more geometry than the close perspective
+    // camera. Lower only that backbuffer; DOM HUD remains native resolution.
+    const nextRatio = Math.min(devicePixelRatio,compact() ? (residentScenery&&!eye ? .90 : 1.12) : 1.5);
     if (!nextWidth || !nextHeight || (nextWidth === width && nextHeight === height && pixelRatio === nextRatio)) return;
     width = nextWidth;
     height = nextHeight;
@@ -386,7 +390,7 @@ export async function createSettlementView(container, state, village, {extension
     return geometry;
   }
   const flowerMeshGeometry=flowerGeometry();
-  let blossomFlowers=null;
+  const blossomMeshes=[];
   // A crown gets the flower model only where a petal is genuinely resolvable, and keeps
   // the dot everywhere else. The cut is the flower's own width on screen, in pixels,
   // rather than a distance, so it follows the zoom instead of the camera's position.
@@ -400,7 +404,7 @@ export async function createSettlementView(container, state, village, {extension
     const height=Math.abs(camera.top-camera.bottom)||1;
     return (renderer.domElement.clientHeight||844)/height;
   }
-  let blossomMesh=null;
+
   function crownOf(name){
     const asset=assets[name];
     if(!asset)return null;
@@ -489,11 +493,15 @@ export async function createSettlementView(container, state, village, {extension
       radiusFor:item=>{const c=crownOf(item.name);return c.r*(item.size/c.largest);},
       hidden:hiddenTrees, drawn,
     });
-    for(const mesh of [blossomMesh,blossomFlowers])if(mesh){
-      scene.remove(mesh);mesh.material.dispose();mesh.dispose();
-      // Keep the vertex/index buffers belonging to the shared base geometry.
+    for(const mesh of blossomMeshes){
+      scene.remove(mesh);mesh.material.dispose();
+      // The seasonal wrapper owns the per-tile key, but shares dot/petal
+      // position/UV/index buffers. Dispose the tile without losing shared
+      // buffers or accumulating a new key on each zoom/harvest rebuild.
+      for(const name of Object.keys(mesh.geometry.attributes))if(name!=='seasonKey')mesh.geometry.deleteAttribute(name);
+      mesh.geometry.setIndex(null);mesh.geometry.dispose();mesh.dispose();
     }
-    blossomMesh=blossomFlowers=null;
+    blossomMeshes.length=0;
     blossomAudit={clusters:0,orphans:orphanClusters(plan,drawn),trees:plan.length,
       undrawn:candidates.filter(item=>!drawn.has(item)).length};
     blossomPlanSnapshot=plan;
@@ -501,60 +509,46 @@ export async function createSettlementView(container, state, village, {extension
     const scale=pixelsPerUnit();
     blossomCutScale=scale;
     const near=entry=>entry.size*1.5*scale>=flowerPixels;
-    for(const entry of plan)entry.near=near(entry);
-    const flowerCount=plan.filter(near).reduce((sum,entry)=>sum+entry.points.length,0);
-    const dotCount=plan.filter(entry=>!near(entry)).reduce((sum,entry)=>sum+entry.points.length,0);
-    if(flowerCount){
-      blossomFlowers=new THREE.InstancedMesh(flowerMeshGeometry,blossomMaterial,flowerCount);
-      blossomFlowers.frustumCulled=false;
-      blossomFlowers.visible=false;
-      scene.add(blossomFlowers);
-    }
-    const capacity=Math.max(1,dotCount);
-    blossomMesh=new THREE.InstancedMesh(blossomGeometry,blossomMaterial,Math.max(1,capacity));
-    blossomMesh.frustumCulled=false;
-    const dummy=new THREE.Object3D(), tint=new THREE.Color();
-    const dotKeys=[], flowerKeys=[];
-    let i=0, f=0;
-    for(const entry of plan){
-      const item=entry.item, asset=assets[item.name], crown=crownOf(item.name);
-      const scale=item.size/crown.largest;
-      const shade=entry.shade, seed=entry.seed;
-      const ground=elevation(item.x,item.z);
-      const sine=Math.sin(item.rotation), cosine=Math.cos(item.rotation);
-      const phaseKey=treeSeasonKey(item.x,item.z);
-      for(const point of entry.points){
-        const u=(point.x-asset.center.x)*scale,v=(point.z-asset.center.z)*scale;
-        dummy.position.set(item.x+u*cosine+v*sine,
-          ground+(point.y-asset.bounds.min.y)*scale,item.z-u*sine+v*cosine);
-        dummy.rotation.set(0,seed%628/100,0);
-        if(entry.near){
-          dummy.scale.setScalar(entry.size*1.5);
+    // The previous single global instance mesh submitted the entire map's
+    // blossoms even when the camera saw only one small patch of forest.
+    // Group the unchanged clusters into the same 24-unit spatial tiles as
+    // their trees, and let Three.js cull whole tiles with their real bounds.
+    const tiles=groupBlossomTiles(plan,near);
+    const dummy=new THREE.Object3D(),tint=new THREE.Color();
+    let i=0,f=0;
+    for(const entries of tiles){
+      const petals=entries[0].near;
+      const count=entries.reduce((sum,entry)=>sum+entry.points.length,0);
+      if(!count)continue;
+      const mesh=new THREE.InstancedMesh(petals?flowerMeshGeometry:blossomGeometry,blossomMaterial,count);
+      const keys=[];let n=0;
+      for(const entry of entries){
+        const item=entry.item,asset=assets[item.name],crown=crownOf(item.name);
+        const scale=item.size/crown.largest,shade=entry.shade,seed=entry.seed,ground=elevation(item.x,item.z);
+        const sine=Math.sin(item.rotation),cosine=Math.cos(item.rotation),phaseKey=treeSeasonKey(item.x,item.z);
+        for(const point of entry.points){
+          const u=(point.x-asset.center.x)*scale,v=(point.z-asset.center.z)*scale;
+          dummy.position.set(item.x+u*cosine+v*sine,ground+(point.y-asset.bounds.min.y)*scale,item.z-u*sine+v*cosine);
+          dummy.rotation.set(0,seed%628/100,0);
+          dummy.scale.setScalar(entry.size*(petals?1.5:1));
           dummy.updateMatrix();
-          blossomFlowers.setMatrixAt(f,dummy.matrix);
-          blossomFlowers.setColorAt(f,tint.set(shade));
-          flowerKeys.push(phaseKey);
-          f++;
-        }else{
-          dummy.scale.setScalar(entry.size);
-          dummy.updateMatrix();
-          blossomMesh.setMatrixAt(i,dummy.matrix);
-          blossomMesh.setColorAt(i,tint.set(shade));
-          dotKeys.push(phaseKey);
-          i++;
+          mesh.setMatrixAt(n,dummy.matrix);mesh.setColorAt(n,tint.set(shade));
+          keys.push(phaseKey);n++;
         }
       }
+      mesh.count=n;seasonal.flowers(mesh,keys);
+      mesh.computeBoundingSphere();
+      mesh.visible=false;
+      blossomMeshes.push(mesh);scene.add(mesh);
+      if(petals)f+=n;else i+=n;
     }
-    blossomMesh.count=i; seasonal.flowers(blossomMesh,dotKeys);
-    if(blossomFlowers){blossomFlowers.count=f;seasonal.flowers(blossomFlowers,flowerKeys);}
     blossomAudit.clusters=i+f;
     blossomAudit.flowers=f;
     blossomAudit.dots=i;
     blossomAudit.nearCrowns=plan.filter(entry=>entry.near).length;
     blossomAudit.pxPerUnit=Math.round(scale*10)/10;
     blossomAudit.flowerWidthPx=Math.round((plan.find(entry=>entry.near)?.size??0)*scale*1.5);
-    blossomMesh.visible=false;
-    scene.add(blossomMesh);
+    blossomAudit.tiles=blossomMeshes.length;
   }
   // One mesh keeps the original branch silhouette through leaf fall and regrowth.
   function addSeasonalScenery(group,items){
@@ -604,8 +598,8 @@ export async function createSettlementView(container, state, village, {extension
     for(const item of grownTrees.values())if(item.userData.seasonName)dressGrowingTree(item,profile);
   }
   function showSeasonBlossom(profile){
-    if(blossomMesh)blossomMesh.visible=profile.blossoms>0&&profile.age>=18&&profile.storm<1;
-    if(blossomFlowers)blossomFlowers.visible=Boolean(blossomMesh?.visible);
+    const visible=profile.blossoms>0&&profile.age>=18&&profile.storm<1;
+    for(const mesh of blossomMeshes)mesh.visible=visible;
   }
   function dressGrowingTree(item,profile,shown=true){
     const {seasonName,seasonKey}=item.userData;
@@ -2488,7 +2482,7 @@ export async function createSettlementView(container, state, village, {extension
   const cursor = new THREE.Vector2();
   const raycast = new THREE.Raycaster();
   let lastEffect = new Set();
-  let baseTime = 0, shadowsAt = -1;
+  let baseTime = 0, shadowsAt = -1, shadowWallAt=-Infinity;
 
   const wiltTint = new THREE.Color('#d09a44');
   function wiltCrop(model, health, scaleY, direction) {
@@ -2891,10 +2885,14 @@ export async function createSettlementView(container, state, village, {extension
       hidden: typeof document!=='undefined'&&document.hidden,
     });
     particles.update(dt);
-    if (shadowDirty || ((!compact() || !interacting) && baseTime - shadowsAt > (compact() ? .28 : .15))) {
-      renderer.shadowMap.needsUpdate = true;
-      shadowDirty = false;
-      shadowsAt = baseTime;
+    const lowPowerOverview=residentScenery&&compact()&&!eye;
+    // The old dirty bit could request a whole-map shadow pass every frame
+    // during growth/construction. Preserve actual shadows, but amortize
+    // these expensive updates in mobile town view only.
+    const shadowDue=shadowDirty||((!compact()||!interacting)&&baseTime-shadowsAt>(compact()?.28:.15));
+    if(shadowDue&&(!lowPowerOverview||workNow-shadowWallAt>=550)){
+      renderer.shadowMap.needsUpdate=true;
+      shadowDirty=false;shadowsAt=baseTime;shadowWallAt=workNow;
     }
     renderExtension?.(dt);
     const raid=eye?.spectating?extension?.battleFocus(eye.id):null;
@@ -2917,7 +2915,7 @@ export async function createSettlementView(container, state, village, {extension
 
     // The flower cut is a distance from the camera, so it follows the camera. Rebuilding
     // only when the view has moved a few units keeps it off the per-frame path.
-    if(seasonalView.season==='spring'&&blossomMesh?.visible
+    if(seasonalView.season==='spring'&&blossomMeshes.some(mesh=>mesh.visible)
       &&(Math.hypot(camera.position.x-blossomCutAt.x,camera.position.z-blossomCutAt.z)>4
         ||Math.abs(pixelsPerUnit()-blossomCutScale)>blossomCutScale*.15)){
       blossomCutAt.set(camera.position.x,0,camera.position.z);

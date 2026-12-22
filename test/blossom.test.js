@@ -101,3 +101,21 @@ test('a cluster is never drawn without its tree', () => {
   const bad = [...plan, {item: items[2], points: [1, 2, 3]}];
   assert.equal(orphanClusters(bad, drawn), 3);
 });
+
+test('spatial blossom partition retains every exact cluster and separates dot/petal tiles',async()=>{
+  const {groupBlossomTiles}=await import('../src/settlement/blossom.js');
+  const points=[{x:1,y:2,z:3},{x:2,y:3,z:4}];
+  const plan=[
+    {item:{x:-1,z:0},size:1,points,shade:'pink'},
+    {item:{x:0,z:0},size:2,points,shade:'white'},
+    {item:{x:23,z:23},size:2,points,shade:'coral'},
+    {item:{x:23,z:23},size:1,points,shade:'pink'},
+    {item:{x:24,z:0},size:2,points,shade:'pink'},
+  ];
+  const tiles=groupBlossomTiles(plan,entry=>entry.size===2);
+  assert.equal(tiles.length,4);
+  assert.equal(tiles.flat().length,plan.length);
+  assert.equal(tiles.flat().reduce((n,e)=>n+e.points.length,0),10);
+  for(const entry of plan)assert.equal(entry.points,points);
+  for(const tile of tiles)assert.ok(tile.every(entry=>entry.near===tile[0].near));
+});

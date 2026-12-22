@@ -48,6 +48,8 @@ import {raidStyles} from './raid-catalog.js';
 import './realm.css';
 import './realm-coop.css';
 import './hero-gear.css';
+import './resident-hud.css';
+import {bindPOVTouchAction} from './pov-touch-action.js';
 import {createSettlementView} from './view.js';
 import {frontier} from './realm-view.js';
 import {bindWorldInput} from './input.js';
@@ -100,8 +102,9 @@ document.body.classList.add("resident-campaign");
 document.body.insertAdjacentHTML('beforeend',`
 <div id="pins"><button id="portal" data-act="party" hidden>${icon('spark')} Explore</button></div>
 <header>
-  <button id="brand" class="plate" data-act="home" title="Return to town centre"><img src="./icons/epochs-emblem-v1.svg" alt=""><span>Alderbrook<small id="season"></small></span></button>
-  <div class="top-actions"><span id="resident-purse" class="plate"></span><button id="gameon-coop" class="plate" aria-label="Co-op" title="Co-op">${icon('people')}</button><button class="plate" data-act="player" aria-label="Player" title="Skills and equipment">${icon('crown')}<span>Player</span></button><button class="plate" data-act="personal-store" aria-label="Store" title="Personal store">${icon('shop')}<span>Store</span></button><button class="plate" data-act="find-home" aria-label="Find my home" title="Find my home">${icon('home')}</button><button class="plate" id="resident-walk" data-act="resident-walk">Walk in first person</button></div>
+  <button id="brand" class="plate" data-act="home" title="Return to town centre"><img src="./icons/epochs-emblem-v1.svg" alt=""><span class="town-brand-copy"><span class="town-brand-name">Alderbrook</span><small id="season"></small></span></button>
+  <span id="resident-purse" class="plate"></span>
+  <div class="top-actions"><button id="gameon-coop" class="plate" aria-label="Co-op" title="Co-op">${icon('people')}</button><button class="plate" data-act="player" aria-label="Player" title="Skills and equipment">${icon('crown')}<span>Player</span></button><button class="plate" data-act="personal-store" aria-label="Store" title="Personal store">${icon('shop')}<span>Store</span></button><button class="plate" data-act="find-home" aria-label="Find my home" title="Find my home">${icon('home')}</button><button class="plate" id="resident-walk" data-act="resident-walk" aria-label="Walk in first person"><span class="hud-wide">Walk in first person</span><span class="hud-short" aria-hidden="true">First person</span></button></div>
 </header>
 <div id="warning" role="alert"></div>
 <aside><button data-act="in" aria-label="Zoom in">+</button><button data-act="home" aria-label="Town centre">${icon('home')}</button><button data-act="out" aria-label="Zoom out">−</button></aside>
@@ -115,12 +118,12 @@ document.body.insertAdjacentHTML('beforeend',`
 </div>
 <section id="hero-pov" aria-label="First-person resident controls" hidden>
   <div id="pov-surface" aria-hidden="true"></div>
-  <div class="pov-head"><span class="plate" id="pov-name" tabindex="-1"></span><div class="pov-actions">
+  <div class="pov-head"><div class="pov-identity"><span class="plate" id="pov-name" tabindex="-1"></span><span class="plate" id="pov-personal-gold"></span><span class="plate" id="coop-visit-note" role="status" hidden></span></div><div class="pov-actions">
     <button class="plate" id="pov-fullscreen" data-act="pov-fullscreen" aria-label="Full screen" title="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg></button>
-    <button class="plate" id="resident-home-decor" data-act="decorate-home" hidden>Decorate</button>
+    <button class="plate" id="resident-home-decor" data-act="decorate-home" aria-label="Decorate home" hidden><span class="hud-wide">Decorate</span><span class="hud-short" aria-hidden="true">Decor</span></button>
     <button class="plate" id="pov-story-journal" data-act="journal" aria-label="Journal" title="Journal">${icon('envelope')}</button>
-    <button class="plate" data-act="pov-settings" aria-controls="pov-settings" aria-expanded="false">Look settings</button>
-    <button class="plate" data-act="pov-exit">Town view</button></div></div>
+    <button class="plate" data-act="pov-settings" aria-controls="pov-settings" aria-expanded="false" aria-label="Look settings"><span class="hud-wide">Look settings</span><span class="hud-short" aria-hidden="true">Look</span></button>
+    <button class="plate" data-act="pov-exit" aria-label="Town view"><span class="hud-wide">Town view</span><span class="hud-short" aria-hidden="true">Town</span></button></div></div>
   <div class="plate" id="pov-settings" hidden>
     <label for="pov-sensitivity">Look speed <output for="pov-sensitivity" id="pov-speed-value"></output></label>
     <input id="pov-sensitivity" type="range" min="55" max="160" step="5" value="100">
@@ -129,8 +132,6 @@ document.body.insertAdjacentHTML('beforeend',`
   </div>
   <p class="plate" id="pov-screen-note" role="status" hidden></p>
   <span class="plate coop-remote-tag" id="coop-guest-tag" aria-hidden="true" hidden>Guest</span>
-  <span class="plate" id="coop-visit-note" role="status" hidden></span>
-  <span class="plate" id="pov-personal-gold"></span>
   <div class="plate" id="resident-job-guide" role="status" hidden></div>
   <button class="plate" id="resident-landing-guide" data-act="journal" hidden></button>
   <p class="plate" id="resident-fishing-guide" role="status" hidden></p>
@@ -341,7 +342,7 @@ function updateLookMode(mode){
     return;
   }
   $('#pov-tip').textContent={
-    touch:'Left joystick to move · Drag right side to look',
+    touch:'Left: move · Right: look',
     ready:'Click to look · WASD move · Space jump',
     locked:'WASD move · Space jump · E interact',
     drag:'WASD move · Drag to look · Space jump',
@@ -362,6 +363,13 @@ const parcel=createParcelHUD({state:s,village:game.village,hero:heroPOV,view,$,
 const townTalk=createTownTalk();
 let parcelOffer=null,jobLeadOffer=null,lastJobStep=-Infinity;
 const povButton=$('#pov-interact'),povDialogue=$('#pov-dialogue');
+// A second finger may not emit a compatibility click. Act on its own
+// pointerdown; never suspend/release the independent joystick capture.
+bindPOVTouchAction($('#pov-jump'),()=>heroPOV.jump());
+bindPOVTouchAction(povButton,usePOVInteraction);
+$('#pov-surface').addEventListener('pointerdown',event=>{
+  if(event.pointerType==='touch')povRoot.classList.add('pov-active-touch');
+},{passive:true});
 const povSpeaker=povDialogue.querySelector('strong'),povLine=povDialogue.querySelector('span');
 fitDirectionGuide(document.querySelector('#hero-pov'));
 const jobOptions=povDialogue.querySelector('.resident-job-options'),jobGuide=$('#resident-job-guide');
@@ -659,6 +667,7 @@ function coopEye(){
 function cottageHeader(){
   const name=residentName(s);
   $('#pov-name').textContent=povStatus?name+' · '+povStatus:cottageInside?(personalInside?'My home':townInterior?.room.name??'Rowan Cottage'):name+' · First person';
+  $('#pov-name').title=$('#pov-name').textContent;
   $('[data-act="pov-exit"]').hidden=false;
 }
 function leaveCottage(){
@@ -894,6 +903,7 @@ function enterResidentView(pointer){
   povHero=residentId;
   cottageHeader();
   document.body.classList.add('hero-pov-active');
+  povRoot.classList.remove('pov-active-touch');
   for(const el of obscured())el.inert=true;
   $('#hero-pov').hidden=false;
   touchPOV=usesTouchPOV({pointer,coarse:coarsePointer.matches,touchPoints:navigator.maxTouchPoints,
@@ -1340,8 +1350,8 @@ function frame(now) {
       $('#pov-jump').hidden=!(canJump&&touchPOV);
       const ladder=nearestTraversalLadder(trail,eye);
       const climbTip=$('#pov-climb-tip'),byLadder=ladder&&eye&&Math.hypot(eye.x-ladder.x,eye.z-ladder.z)<2;
-      climbTip.hidden=!(canJump&&eye&&trail&&(ladder||Math.hypot(eye.x-trail.x,eye.z-trail.z)<7)&&!eye.climbing);
-      if(!climbTip.hidden)setText(climbTip,ladder?.tower?(byLadder?'Move forward to climb · Back to descend':ladder.name+' · Climb the ladder'):byLadder?'Move into the ladder to climb':'Timber Lookout · Try the stairs or jump up');
+      climbTip.hidden=!(canJump&&eye&&trail&&(ladder||Number.isFinite(trail.x)&&Math.hypot(eye.x-trail.x,eye.z-trail.z)<7)&&!eye.climbing);
+      if(!climbTip.hidden)setText(climbTip,ladder?.tower?(byLadder&&eye.footY>=ladder.top-.08?'Move to the ladder to climb down':byLadder?'Move forward to climb':ladder.name+' · Climb the ladder'):byLadder?'Move into the ladder to climb':'Timber Lookout · Try the stairs or jump up');
       if(lastTraversalVisit!==Boolean(coopHost?.visitActive())){
         lastTraversalVisit=Boolean(coopHost?.visitActive());view.setTraversalRoute(lastTraversalVisit?null:trail);
       }

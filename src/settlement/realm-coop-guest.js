@@ -9,6 +9,7 @@ import './resident.css';
 import {readResidentAppearance} from './resident-profile.js';
 import './realm.css';
 import './realm-coop.css';
+import './resident-hud.css';
 import {nickname,readVisitName,saveVisitName} from './realm-coop-name.js';
 import {prepareSharedRoom,resolveSharedRoom,visitDoorTarget} from './realm-coop-rooms.js';
 import {createCitizens} from './citizens.js';
@@ -51,7 +52,7 @@ document.body.insertAdjacentHTML('beforeend',`
   </main>
   <section id="hero-pov" aria-label="Guest first-person controls" hidden>
     <div id="pov-surface" aria-hidden="true"></div>
-    <div class="pov-head"><span id="guest-location" class="plate">Guest · First person</span>
+    <div class="pov-head"><div class="pov-identity"><span id="guest-location" class="plate">Guest · First person</span><span class="plate" id="coop-visit-note" role="status" hidden></span></div>
       <div class="pov-actions"><button class="plate" id="guest-work">Work</button><button class="plate" id="guest-settings" aria-controls="pov-settings" aria-expanded="false">Look settings</button>
       <button class="plate" id="guest-exit">Leave visit</button></div></div>
     <div class="plate" id="pov-settings" hidden>
@@ -60,7 +61,7 @@ document.body.insertAdjacentHTML('beforeend',`
       <label class="pov-check"><input type="checkbox" id="guest-no-rotate"> Skip the rotate reminder</label>
       <button id="guest-settings-done">Done</button>
     </div>
-    <p class="plate" id="resident-job-guide" hidden></p><span class="plate" id="coop-visit-note" role="status" hidden></span>
+    <p class="plate" id="resident-job-guide" hidden></p>
     <p class="plate" id="guest-door-note" role="status" hidden></p>
     <span id="guest-door-focus" aria-hidden="true" hidden></span>
     <button id="pov-interact" class="plate" type="button" hidden>Open door</button>
