@@ -20,9 +20,9 @@ export function createCraftBenchArt(scene,state,assets,ground){
   box(root,pin,0,.69,.345,.31,.098,.025);
   for(const x of [-.56,.56])box(root,pin,x,.827,.20,.052,.012,.043);
   function model(name,qty,side=0,color='#b7a182'){
-    if(name==='cloth'){
+    if(name==='cloth'||name==='wool'){
       fabric.color.set(color);
-      for(let i=0;i<Math.min(qty,3);i++)box(preview,fabric,side-.032*i,.859+i*.062,.018*i,.38,.06,.28);
+      for(let i=0;i<Math.min(qty,3);i++)box(preview,fabric,side-.032*i,.859+i*.062,.018*i,.38,name==='wool'?.11:.06,.28);
       return;
     }
     if(name==='bricks'){
@@ -33,7 +33,7 @@ export function createCraftBenchArt(scene,state,assets,ground){
     const obj=assetObject(assets[name],name==='bench'?.49:name==='waystone'?.32:name==='wood'?.43:.30);
     obj.position.set(side,.826,.02);obj.rotation.y=.24;preview.add(obj);
   }
-  const samples={logs:'wood',stone:'flint',planks:'woodPlankStack',bricks:'bricks',cloth:'cloth'};
+  const samples={logs:'wood',stone:'flint',planks:'woodPlankStack',bricks:'bricks',cloth:'cloth',wool:'wool'};
   let style='',work=null;
   return {set(next){work=next;},
     sync(now,reduced){

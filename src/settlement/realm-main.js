@@ -1,3 +1,4 @@
+import {woolTargets,sheepInReach,useWoolTarget,woolCount} from './resident-wool.js';
 import {mountCraftPanel} from './resident-craft-panel.js';
 import {walkingHeight as traversalGround} from './resident-traversal.js';
 import {forageInReach,foragePrompt,takeForageAction} from './resident-forage.js';
@@ -539,6 +540,7 @@ function currentPOVTarget(){
       const label=foragePrompt(s,node);
       if(label)add('forage',label,node,label.startsWith('Collect')?.38:node.type==='tree'?1.05:node.type==='rock'?.4:.27,node);
     }
+    for(const p of woolTargets(s))if(sheepInReach(p,eye,nav))add(p.kind,p.kind==='shear'?'Trim fleece':'Collect wool',p,p.kind==='shear'?.62:.21,p);
     const water=riverCastTarget(eye,nav);
     if(water)add('fish','Cast line',water,waterHeight-view.homeTerrainHeight(water.x,water.z)+.12);
     if(market)add('market','Deliver parcel',market,1.35);
@@ -679,7 +681,13 @@ function usePOVInteraction(){
   const target=currentPOVTarget();
   if(!target)return;
   const eye=heroPOV.pose;
-  if(target.kind==='forage'){
+  if(target.kind==='wool'||target.kind==='shear'){
+    const result=useWoolTarget(s,target.resident,eye,heroPOV.navigation);
+    if(!result)return;
+    view.residentGesture({prop:'',tool:'',motion:'stitch'},target.point,eye);
+    sayInPOV(result==='shear'?'Sunmeadow sheep':'Gathered',result==='shear'?'Soft wool is on the ground. The fleece will grow back.':woolCount(s)+' wool in your bag.',1600);
+    view.invalidate();void save();
+  }else if(target.kind==='forage'){
     const now=performance.now();
     if(now-lastJobStep<380)return;
     const result=takeForageAction(s,target.resident,eye,heroPOV.navigation);

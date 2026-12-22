@@ -1,3 +1,4 @@
+import {sheepMilestone,woolUnlocked} from './resident-wool.js';
 import {riverFishPicture} from './river-fish-icons.js';
 import {buyCloth,clothPrice,craftingBag} from './resident-crafting.js';
 import {buyRiverRod,riverFishBook,riverRod,riverRods} from './resident-fishing.js';
@@ -62,7 +63,7 @@ export function mountResidentPersonalUI({store,player,state,preview,changed,cust
       row.append(sel);fields.append(row);
     }
     const bag=craftingBag(state);
-    player.querySelector('.personal-wallet').textContent+=' · '+bag.logs+' logs · '+bag.stone+' stone · '+bag.planks+' planks · '+bag.bricks+' bricks · '+bag.cloth+' cloth';
+    player.querySelector('.personal-wallet').textContent+=' · '+bag.logs+' logs · '+bag.stone+' stone · '+bag.planks+' planks · '+bag.bricks+' bricks · '+bag.cloth+' cloth · '+bag.wool+' wool';
     skills.replaceChildren();
     for(const district of Object.keys(residentSkills)){
       if(!jobsInDistrict(district).length)continue;
@@ -88,10 +89,10 @@ export function mountResidentPersonalUI({store,player,state,preview,changed,cust
     wallet.textContent=purse.toLocaleString()+' personal gold';
     catalog.replaceChildren();
     if(category==='materials'){
-      const row=element('article'),name=element('strong','Sewing cloth'),info=element('small',clothPrice+' gold each · You have '+craftingBag(state).cloth);
+      const row=element('article'),name=element('strong','Sewing cloth'),info=element('small',!woolUnlocked(state)?sheepMilestone:clothPrice+' gold each · You have '+craftingBag(state).cloth);
       row.append(name,info);
       for(const [qty,label] of [[1,'Buy 1 · 2 gold'],[5,'Buy 5 · 10 gold']]){
-        const action=element('button',label);action.type='button';action.disabled=purse<qty*clothPrice;
+        const action=element('button',label);action.type='button';action.disabled=!woolUnlocked(state)||purse<qty*clothPrice;
         action.onclick=()=>{
           const result=buyCloth(state,qty);
           if(result){notice.textContent='Added '+qty+' cloth. Take it to your crafting bench.';changed(false);drawStore();}

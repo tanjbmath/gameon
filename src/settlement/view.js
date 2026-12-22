@@ -1,3 +1,4 @@
+import {woolPickups,sheepRecentlyShorn} from './resident-wool.js';
 import {handmadeDecorAssets} from './handmade-decor.js';
 import {createCraftBenchArt} from './resident-craft-art.js';
 import {historicDoorKinds} from './town-door-catalog.js';
@@ -1227,9 +1228,19 @@ export async function createSettlementView(container, state, village, {extension
     const entry=houses.get(pasture.id);
     if(entry && !entry.hay && extras.has('hayBale')) entry.hay=extraObject('hayBale',.75,entry.mesh,1.65,1.75,.03);
   }
+  const woolArt=[0,1].map(()=>{
+    const group=new THREE.Group(),puff=new THREE.SphereGeometry(.13,7,5);
+    const fleece=new THREE.MeshLambertMaterial({color:0xfff2d6});
+    for(const [x,y,z] of [[-.12,.11,0],[0,.16,.04],[.12,.10,-.02]]){
+      const m=new THREE.Mesh(puff,fleece);m.position.set(x,y,z);group.add(m);
+    }
+    group.visible=false;scene.add(group);return group;
+  });
   const roaming = new Map();
   let animalLayout;
   function renderRoamingAnimals(dt) {
+    for(const group of woolArt)group.visible=false;
+    for(const p of woolPickups(state)){const group=woolArt[p.i];group.visible=true;setPosition(group,p);}
     const unlocked = animalRewards.filter(reward => state.discoveries.includes(reward.id));
     if (!unlocked.length && !roaming.size) return;
     const layout = occupied(state);
@@ -1260,7 +1271,7 @@ export async function createSettlementView(container, state, village, {extension
         const mixer = new THREE.AnimationMixer(group);
         const actions = new Map(asset.animations.filter(clip => ['Idle','Walk',reward.browse].includes(clip.name.split('|').at(-1)))
           .map(clip => [clip.name.split('|').at(-1),mixer.clipAction(clip)]));
-        habitat.actors[i] = {group,mixer,actions,active:null};
+        habitat.actors[i] = {group,mixer,actions,active:null,sheepScale:group.scale.y};
       }
       habitat.actors.forEach((actor,index) => {
         const route = habitat.routes[index];
@@ -1268,6 +1279,7 @@ export async function createSettlementView(container, state, village, {extension
         if (!route) return;
         const pose = animalPose(reward,route,state.time,index);
         setPosition(actor.group,pose);
+        if(reward.id==='pasture-sheep')actor.group.scale.y=actor.sheepScale*(sheepRecentlyShorn(state,index)?.88:1);
         const action = actor.actions.get(pose.clip);
         if (actor.active !== action) {
           actor.active?.fadeOut(.2);

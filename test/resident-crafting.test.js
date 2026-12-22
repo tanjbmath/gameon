@@ -6,12 +6,13 @@ import {residentWork} from '../src/settlement/resident-jobs.js';
 import {homeCraftBench,homeDecor,craftBenchInReach,purchaseHomeDecoration,setUpHome,relocateHomeDecoration} from '../src/settlement/resident-home.js';
 import {craftingBag,craftStatus,craftAtHome,buyCloth} from '../src/settlement/resident-crafting.js';
 
+import {unlockResidentSheep,woolTargets,useWoolTarget,woolCooldown} from '../src/settlement/resident-wool.js';
 function make(){
   const s=newRealm(()=>.57);townLife(s);assert.ok(setUpHome(s));return s;
 }
 test('old save reads empty processed materials, and unaffordable recipes change nothing',()=>{
   const s=make();
-  assert.deepEqual(craftingBag(s),{logs:0,stone:0,planks:0,bricks:0,cloth:0});
+  assert.deepEqual(craftingBag(s),{logs:0,stone:0,planks:0,bricks:0,cloth:0,wool:0});
   const old=JSON.stringify(s);
   for(const id of ['planks','bricks','gardenBench','cottageStool','gardenMarker','__proto__'])assert.equal(craftAtHome(s,id),null);
   assert.equal(JSON.stringify(s),old);
@@ -23,7 +24,7 @@ test('process logs and stone, make an item once, and preserve wallet, job, gathe
   assert.equal(purchaseHomeDecoration(s,'built-garden-bench'),null);
   assert.equal(craftAtHome(s,'planks').output.count,1);
   assert.equal(craftAtHome(s,'bricks').output.count,2);
-  assert.deepEqual(craftingBag(s),{logs:0,stone:0,planks:1,bricks:2,cloth:0});
+  assert.deepEqual(craftingBag(s),{logs:0,stone:0,planks:1,bricks:2,cloth:0,wool:0});
   assert.deepEqual(craftStatus(s,'gardenBench').missing,[['planks',11],['bricks',2]]);
   r.craftMaterials={planks:12,bricks:5};
   assert.equal(craftAtHome(s,'gardenBench').output.item,'built-garden-bench');
@@ -31,7 +32,7 @@ test('process logs and stone, make an item once, and preserve wallet, job, gathe
   assert.equal(residentWork(s).gold,19);assert.deepEqual(r.forage.patches.fixture,patch);
   s=decodeRealm(JSON.stringify(s));
   assert.ok(craftStatus(s,'gardenBench').owned);
-  assert.deepEqual(craftingBag(s),{logs:0,stone:0,planks:0,bricks:1,cloth:0});
+  assert.deepEqual(craftingBag(s),{logs:0,stone:0,planks:0,bricks:1,cloth:0,wool:0});
   assert.equal(craftAtHome(s,'gardenBench'),null);
   const bench=homeCraftBench(s),home=s.realm.residentHome,nav=heroGround(s);
   assert.ok(!relocateHomeDecoration(s,'built-garden-bench',bench,'garden'));
@@ -55,14 +56,14 @@ test('handmade furniture requires its longer exact progression',()=>{
  assert.deepEqual(craftStatus(s,'gardenMarker').missing,[['bricks',8]]);
  s.realm.craftMaterials={planks:8,bricks:8};
  assert.ok(craftAtHome(s,'cottageStool'));assert.ok(craftAtHome(s,'gardenMarker'));
- assert.deepEqual(craftingBag(s),{logs:0,stone:0,planks:0,bricks:0,cloth:0});
+ assert.deepEqual(craftingBag(s),{logs:0,stone:0,planks:0,bricks:0,cloth:0,wool:0});
 });
 
 test('bought cloth crafts distinct owned outfits, no gold-equipment bypass or second debit, and looks survive restore',async()=>{
  const {avatarGoods,avatarDefaults,chooseAvatarGood,readAvatarLook}=await import('../src/settlement/avatar-profile.js');
  const {buyResidentGear,equipResidentGear}=await import('../src/settlement/resident-personal-store.js');
  const {residentLook}=await import('../src/settlement/resident-profile.js');
- let s=make();s.realm.residentCreated=true;const purse=residentWork(s);purse.gold=62;
+ let s=make();s.realm.residentCreated=true;s.discoveries.push('pasture-sheep');const purse=residentWork(s);purse.gold=62;
  assert.equal(buyCloth(s,13),null);assert.deepEqual(buyCloth(s,5),{quantity:5,cost:10});
  assert.equal(buyResidentGear(s,'stitched-alder-cap'),null);assert.equal(chooseAvatarGood(s,'stitched-alder-cap'),null);
  assert.equal(equipResidentGear(s,'stitched-alder-cap'),false);
@@ -83,7 +84,7 @@ test('bought cloth crafts distinct owned outfits, no gold-equipment bypass or se
 });
 test('new large furniture belongs to decoration inventory, can support a small item at home, and can never be bought',()=>{
  const state=make(),home=state.realm.residentHome;
- state.realm.craftMaterials={planks:60,bricks:40,cloth:0};
+ state.realm.craftMaterials={planks:60,bricks:40,cloth:0,wool:0};
  for(const key of ['cedarTable','bookcase','stonePlanter','keepsakeChest']){
    const item=craftAtHome(state,key).output.item;
    assert.ok(home.owned.includes(item));assert.equal(purchaseHomeDecoration(state,item),null);
@@ -93,4 +94,23 @@ test('new large furniture belongs to decoration inventory, can support a small i
  residentWork(state).gold=40;assert.ok(purchaseHomeDecoration(state,'shelf-mug'));
  assert.ok(relocateHomeDecoration(state,'shelf-mug',{x:1.35,z:-.98,y:.806,surface:'cabin:built-cedar-table'},'interior',null,null,room));
  assert.equal(relocateHomeDecoration(state,'built-cedar-table',{x:-1.35,z:-.98},'interior',null,null,room),false);
+});
+test('two completed Sunmeadow buildings unlock sheep; wool floats no duplicate, regrows and weaves after reload',()=>{
+ let s=make();s.realm.residentCreated=true;residentWork(s).gold=20;
+ assert.equal(unlockResidentSheep(s),false);
+ s.realm.craftMaterials={cloth:8};assert.equal(craftAtHome(s,'workJacket'),null);assert.equal(buyCloth(s,1),null);
+ for(const [i,x] of [-11,-19].entries())s.buildings.push({id:'wool-home-'+i,sector:'agriculture',kind:i?'granary':'farmWell',x,z:8,angle:0,level:1});
+ assert.ok(unlockResidentSheep(s));assert.equal(unlockResidentSheep(s),false);
+ const p=woolTargets(s).find(p=>p.kind==='shear'),nav={lineClear:()=>true};
+ assert.equal(useWoolTarget(s,p,{x:99,z:99},nav),null);
+ assert.equal(useWoolTarget(s,p,p,nav),'shear');
+ assert.equal(useWoolTarget(s,p,p,nav),null);
+ const pickup=woolTargets(s).find(q=>q.i===p.i&&q.kind==='wool');
+ assert.equal(useWoolTarget(s,pickup,pickup,nav),'wool');
+ assert.equal(useWoolTarget(s,pickup,pickup,nav),null);
+ s=decodeRealm(JSON.stringify(s));
+ assert.equal(craftingBag(s).wool,1);assert.ok(craftAtHome(s,'wovenCloth'));assert.equal(craftingBag(s).cloth,10);
+ assert.equal(woolTargets(s).some(q=>q.i===p.i),false);
+ s.time+=woolCooldown+.01;assert.ok(woolTargets(s).some(q=>q.i===p.i&&q.kind==='shear'));
+ assert.equal(residentWork(s).gold,20);
 });
