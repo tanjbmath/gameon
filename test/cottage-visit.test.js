@@ -1,3 +1,4 @@
+import {raisedDoor} from '../src/settlement/raised-doors.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {newRealm} from '../src/settlement/realm.js';
@@ -7,7 +8,7 @@ import {cottageRoom,cottageNavigation,cottageDoor,nearCottageExit,nearCottageRes
 
 test('the original Forest cottage opens only from a clear doorstep',()=>{
   const s=newRealm(()=>.4);
-  const house=s.buildings.find(p=>p.id==='home-west'),at={...entrance(house,1.20),yaw:Math.PI+house.angle,pitch:0};
+  const house=s.buildings.find(p=>p.id==='home-west'),r=raisedDoor(house),at={...r.world(r.inverse(r.focus).x,r.stairs[0][1]+.45),yaw:Math.PI+house.angle,pitch:0};
   const nav=heroGround(s);
   assert.equal(cottageDoor(s,{x:3.8,z:-.48},nav),null);
   assert.equal(cottageDoor(s,at,nav)?.site.id,house.id);

@@ -142,3 +142,28 @@ test('a populated Medieval town still exposes all thirty doors on tight existing
     assert.ok(found,site.kind);
   }
 });
+
+test('measured Forest steps lead to the real raised door handle and keep the closed wall solid',async()=>{
+  const {newRealm,townLife}=await import('../src/settlement/realm.js');
+  const {raisedDoor}=await import('../src/settlement/raised-doors.js');
+  const {footHeight,walkVertical}=await import('../src/settlement/resident-traversal.js');
+  const {cottageDoor}=await import('../src/settlement/cottage-visit.js');
+  const state=newRealm(()=>.57);townLife(state);const nav=heroGround(state);
+  for(const id of ['home-west','owlcrest-school','willowrest-clinic']){
+    const site=state.buildings.find(s=>s.id===id),door=raisedDoor(site),yaw=site.angle+Math.PI;
+    assert.ok(door,id);
+    const eye={...door.world(door.inverse(door.focus).x,door.stairs[0][1]+.35),yaw,pitch:-.08};
+    const start=footHeight(eye),rise=[];
+    assert.ok(nav.clear(eye));
+    for(let q=0;q<65;q++){
+      walkVertical(eye,Math.sin(yaw)*.035,Math.cos(yaw)*.035,1/60,nav,null);
+      rise.push(footHeight(eye));
+    }
+    assert.ok(Math.max(...rise)>start+.65,id+' climbs the visible stairs');
+    assert.ok(door.inverse(eye).z>door.frame+.31,id+' cannot walk through the facade');
+    const action=id==='home-west'?cottageDoor(state,eye,nav):adjacentTownRooms(state,eye,nav).find(t=>t.site.id===id);
+    assert.ok(action,id+' door stays usable on its actual stairs');
+    assert.ok(action.lift>1.5,id+' marker is at the handle, not a bottom step');
+    assert.equal(id==='home-west'?cottageDoor(state,{...eye,yaw:yaw+Math.PI},nav):adjacentTownRooms(state,{...eye,yaw:yaw+Math.PI},nav).find(t=>t.site.id===id),id==='home-west'?null:undefined);
+  }
+});

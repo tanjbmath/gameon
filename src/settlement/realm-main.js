@@ -325,7 +325,7 @@ const obscured=()=>[world,...document.querySelectorAll('body > :is(header,aside,
 const heroPOV=createHeroPOV({surface:$('#pov-surface'),joystick:$('#pov-stick'),state:s,
   canTraverse:()=>!coopHost?.visitActive(),traversalPaused:()=>Boolean(riverLine||homePlacement),
   routeChanged:route=>view.setTraversalRoute(coopHost?.visitActive()?null:route),
-  sensitivity:()=>preferences.sensitivity/100,canControl:()=>!!povHero&&!restingAtHome&&!classSession&&!controlsOpen&&!homeMenuDialog.open&&!personalStoreDialog.open&&!dialog.open&&!document.hidden&&rotatePanel.hidden,lookMode:updateLookMode,changed:()=>view.invalidate(),leave:()=>riverLine?stopResidentFishing():homePlacement?cancelHomePlacement():cottageInside&&!povStatus?dismissPOVDialogue():exitHeroView(),interact:usePOVInteraction});
+  sensitivity:()=>preferences.sensitivity/100,canControl:()=>!!povHero&&!cottageOpening&&!restingAtHome&&!classSession&&!controlsOpen&&!homeMenuDialog.open&&!personalStoreDialog.open&&!dialog.open&&!document.hidden&&rotatePanel.hidden,lookMode:updateLookMode,changed:()=>view.invalidate(),leave:()=>riverLine?stopResidentFishing():homePlacement?cancelHomePlacement():cottageInside&&!povStatus?dismissPOVDialogue():exitHeroView(),interact:usePOVInteraction});
 
 const parcel=createParcelHUD({state:s,village:game.village,hero:heroPOV,view,$,
   take:id=>{const changed=startParcelFavor(s,id);if(changed)void save();return changed;},
@@ -482,7 +482,7 @@ function updateResidentFishing(dt,now){
 function currentPOVTarget(){
   if(!povHero||povStatus||cottageOpening||controlsOpen||dialog.open||homeMenuDialog.open||personalStoreDialog.open||classSession||!rotatePanel.hidden)return null;
   const eye=heroPOV.pose,nav=heroPOV.navigation;
-  if(!eye||!nav||riverLine||eye.climbing||(!cottageInside&&Number.isFinite(eye.footY)&&Math.abs(eye.footY-traversalGround(eye.x,eye.z))>.52))return null;
+  if(!eye||!nav||riverLine||eye.climbing||(!cottageInside&&Number.isFinite(eye.footY)&&Math.abs(eye.footY-Math.max(traversalGround(eye.x,eye.z),nav.stepFloor?.(eye)??-Infinity))>.52))return null;
   const targets=[];
   const add=(kind,label,point,lift,resident)=>targets.push({kind,label,point,lift,resident});
   if(cottageInside){
@@ -499,11 +499,11 @@ function currentPOVTarget(){
     }
   }else{
     const door=cottageDoor(s,eye,nav),market=parcel.deliveryPoint();
-    if(door)add('enter','Open door',door.focus,1.28);
+    if(door)add('enter','Open door',door.focus,door.lift??1.28);
     const home=homeDoor(s,eye,nav);
     if(home)add('personal-home','Open my door',home.focus,1.28);
     for(const candidate of adjacentTownRooms(s,eye,nav,view.hasTownDoor)){
-      add('town-interior','Open door',candidate.focus,candidate.site.era==='medieval'?1.45:1.28,candidate);
+      add('town-interior','Open door',candidate.focus,candidate.lift??(candidate.site.era==='medieval'?1.45:1.28),candidate);
     }
     const storyId=visibleStoryId(),story=currentStoryGoal(storyId,nav);
     if(story&&story.type!=='visit'&&Math.hypot(eye.x-story.point.x,eye.z-story.point.z)<1.55&&nav.lineClear(eye,story.point)){
