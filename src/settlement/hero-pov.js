@@ -1,3 +1,5 @@
+import {blocksScenery,sceneryTop} from './scenery-collision.js';
+import {elevation} from './landscape.js';
 import {footHeight,requestJump,traversalRoute,walkVertical} from './resident-traversal.js';
 import {landingBlocks,landingPhase} from './resident-landing.js';
 import {homeBlocks} from './resident-home.js';
@@ -27,7 +29,7 @@ export function moveHero(eye,vector,seconds,nav){
   const sin=Math.sin(eye.yaw),cos=Math.cos(eye.yaw);
   const dx=(-vector.z*sin-vector.x*cos)*amount;
   const dz=(-vector.z*cos+vector.x*sin)*amount;
-  const can=to=>nav.clear(to)&&nav.lineClear(eye,to);
+  const can=to=>nav.clear(to)&&nav.lineClear(eye,to)&&!(nav.sceneryBlocks?.(eye,to,elevation(to.x,to.z)+.26));
   const dest={x:eye.x+dx,z:eye.z+dz};
   if(can(dest)){eye.x=dest.x;eye.z=dest.z;return true;}
   // Slide along a building edge instead of pushing through it or stopping at
@@ -47,7 +49,10 @@ export function heroGround(s){
   const canopies=s.buildings.filter(hasWalkThroughCanopy).flatMap(canopyObstacles);
   const places=s.buildings.filter(p=>!hasWalkThroughCanopy(p))
     .concat(s.jobs.filter(j=>!j.upgrade).map(j=>j.pose));
-  return makeNavigation(places,s.ownedPlots,.36,castleObstacles(s).concat(canopies,homeBlocks(s),landingBlocks(s)));
+  const nav=makeNavigation(places,s.ownedPlots,.36,castleObstacles(s).concat(canopies,homeBlocks(s),landingBlocks(s)));
+  nav.sceneryBlocks=(a,b,y)=>blocksScenery(s,a,b,y);
+  nav.sceneryTop=(p,pad,cap)=>sceneryTop(s,p,pad,cap);
+  return nav;
 }
 
 export function createHeroPOV({surface,joystick,state,canControl,changed,leave,interact,canTraverse=()=>false,traversalPaused=()=>false,routeChanged=()=>{},sensitivity=()=>1,lookMode=()=>{}}){

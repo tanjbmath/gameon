@@ -292,7 +292,7 @@ async function load(frame){
     village=createCitizens(state,()=>.45);
     roster(frame,true);
     const front=frontier(state);
-    view=await createSettlementView(world,state,village,{extension:front,showPlayerAvatar:false});
+    view=await createSettlementView(world,state,village,{extension:front,showPlayerAvatar:false,visitScenery:true});
     if(session.status().stage!=='connected')return;
     if(latest!==frame)roster(latest);
     view.setCoopAvatar(remote);
