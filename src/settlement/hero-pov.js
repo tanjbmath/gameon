@@ -1,4 +1,4 @@
-import {westwatchObstacles} from './westwatch-layout.js';
+import {westwatchObstacles,westwatchLadders} from './westwatch-layout.js';
 import {raisedDoor,raisedDoorWalls,stepFloorOnDoors} from './raised-doors.js';
 import {blocksScenery,sceneryTop} from './scenery-collision.js';
 import {elevation} from './landscape.js';
@@ -53,6 +53,7 @@ export function heroGround(s){
   const places=s.buildings.filter(p=>!hasWalkThroughCanopy(p)&&!stairIds.has(p.id))
     .concat(s.jobs.filter(j=>!j.upgrade).map(j=>j.pose));
   const nav=makeNavigation(places,s.ownedPlots,.36,castleObstacles(s).concat(westwatchObstacles(s),canopies,homeBlocks(s),landingBlocks(s),stairs.flatMap(raisedDoorWalls)));
+  nav.watchLadders=westwatchLadders(s,nav);
   nav.stepFloor=(p,cap)=>stepFloorOnDoors(stairs,p,cap);
   nav.sceneryBlocks=(a,b,y)=>blocksScenery(s,a,b,y);
   nav.sceneryTop=(p,pad,cap)=>sceneryTop(s,p,pad,cap);
@@ -145,7 +146,7 @@ export function createHeroPOV({surface,joystick,state,canControl,changed,leave,i
   document.addEventListener('visibilitychange',()=>{if(document.hidden)suspend();});
   const verticalAllowed=()=>allowed()&&!street&&!manual&&!seatSaved&&canTraverse()&&!traversalPaused();
   function jump(){return verticalAllowed()&&requestJump(eye);}
-  function publishRoute(next){if(route?.x===next?.x&&route?.z===next?.z)return;route=next;routeChanged(route);}
+  function publishRoute(next){if(route?.x===next?.x&&route?.z===next?.z&&route?.towers?.map(x=>x.tower).join()===next?.towers?.map(x=>x.tower).join())return;route=next;routeChanged(route);}
   function refresh(){
     const signature=heroLayoutKey(state);
     if(signature===layout&&nav)return;

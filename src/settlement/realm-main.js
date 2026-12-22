@@ -1,3 +1,4 @@
+import {nearestTraversalLadder,traversalRoute} from './resident-traversal.js';
 import {roomSeats,homeSeats,publicSeats,reachableSeats} from './resident-seating.js';
 import {woolTargets,sheepInReach,useWoolTarget,woolCount} from './resident-wool.js';
 import {mountCraftPanel} from './resident-craft-panel.js';
@@ -225,6 +226,16 @@ const dialog=$('dialog'),sheet=$('#sheet');
 let dungeonArt;
 const townFrontier=frontier(s,data=>{dungeonArt=data;});
 const view=await createSettlementView(world,s,game.village,{showPlayerAvatar:false,residentScenery:true,extension:townFrontier});
+let townTraversalStamp='',townTraversalNext=0;
+function syncTownTraversal(now,visit=false){
+  if(now<townTraversalNext)return;
+  townTraversalNext=now+900;
+  const stamp=String(visit)+heroLayoutKey(s);
+  if(stamp===townTraversalStamp)return;
+  townTraversalStamp=stamp;
+  view.setTraversalRoute(visit?null:traversalRoute(heroGround(s)));
+}
+syncTownTraversal(performance.now());
 let sheetMarkup='',footMarkup='',report=null;
 let panel='',party=[],following='',speed=1,paused=false,news,gateIndex;
 let coopHost=null,coopStarting=false,lastWalking=false;
@@ -896,6 +907,7 @@ function enterResidentView(pointer){
 }
 function exitHeroView(){
   if(!povHero)return;
+  townTraversalStamp='';townTraversalNext=0;
   standFromSeat();
   craftPanel.close();
   stopResidentFishing();
@@ -1326,14 +1338,14 @@ function frame(now) {
       lastWalking=(heroWalk?.distance??0)>.002;
       const eye=heroPOV.pose,trail=heroPOV.route,canJump=!heroPOV.seated&&!cottageInside&&!povStatus&&!riverLine&&!homePlacement&&!controlsOpen&&rotatePanel.hidden&&!dialog.open&&!craftDialog.open&&!personalStoreDialog.open&&!homeMenuDialog.open&&!coopHost?.visitActive();
       $('#pov-jump').hidden=!(canJump&&touchPOV);
-      const ladder=trail?.ladder;
+      const ladder=nearestTraversalLadder(trail,eye);
       const climbTip=$('#pov-climb-tip'),byLadder=ladder&&eye&&Math.hypot(eye.x-ladder.x,eye.z-ladder.z)<2;
-      climbTip.hidden=!(canJump&&eye&&trail&&Math.hypot(eye.x-trail.x,eye.z-trail.z)<7&&!eye.climbing);
-      if(!climbTip.hidden)setText(climbTip,byLadder?'Move into the ladder to climb':'Timber Lookout · Try the stairs or jump up');
+      climbTip.hidden=!(canJump&&eye&&trail&&(ladder||Math.hypot(eye.x-trail.x,eye.z-trail.z)<7)&&!eye.climbing);
+      if(!climbTip.hidden)setText(climbTip,ladder?.tower?(byLadder?'Move forward to climb · Back to descend':ladder.name+' · Climb the ladder'):byLadder?'Move into the ladder to climb':'Timber Lookout · Try the stairs or jump up');
       if(lastTraversalVisit!==Boolean(coopHost?.visitActive())){
         lastTraversalVisit=Boolean(coopHost?.visitActive());view.setTraversalRoute(lastTraversalVisit?null:trail);
       }
-    }else{input.flush();view.setResidentJobStation(null);}
+    }else{input.flush();view.setResidentJobStation(null);syncTownTraversal(now,Boolean(coopHost?.visitActive()));}
     if(now<lanternThanksUntil)view.invalidate();
     if(povHero)updateResidentFishing(elapsed,now);
     const work=residentWork(s).job,chapterId=visibleStoryId(),chapter=r.residentChapters?.[chapterId];

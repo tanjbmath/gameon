@@ -47,3 +47,30 @@ test('jump still respects permanent map boundaries including the river',()=>{
   assert.ok(nav.clear(point));assert.ok(point.x>blocked.x);
   close(point,walkingHeight(point.x,point.z));
 });
+
+test('Westwatch tower decks are physical, rank gated and retain the old Timber Lookout',()=>{
+  const state=newRealm(()=>.57);townLife(state);state.realm.watch=1;
+  let nav=heroGround(state),route=traversalRoute(nav);
+  assert.equal(route.towers.length,1);assert.ok(route.ladder);
+  state.realm.training={left:1,duration:2};state.realm.watch=2;
+  nav=heroGround(state);route=traversalRoute(nav);
+  assert.equal(route.towers.length,1,'no ladder for an unfinished tower');
+  state.realm.watch=3;state.realm.training=null;
+  nav=heroGround(state);route=traversalRoute(nav);
+  assert.equal(route.towers.length,2);
+  assert.ok(Math.abs(route.towers[0].x+39)>.75,'guard ladder is safely beside the existing lantern post');
+  for(const t of route.towers){
+    const player={x:t.x,z:t.z+.35};
+    assert.ok(nav.clear(player));
+    straight(player,25,nav,route);close(player,walkingHeight(player.x,player.z));
+    straight(player,240,nav,route,0,-.04,1);
+    close(player,t.top);assert.equal(player.grounded,true);assert.equal(player.climbing,false);
+    const before={...player};straight(player,50,nav,route,.045,0);
+    assert.ok(player.x<t.deck.x+t.deck.w/2-.10,'side rail prevents falling off the watch deck');
+    close(player,t.top);
+    Object.assign(player,before);
+    straight(player,260,nav,route,0,.04,-1);
+    close(player,walkingHeight(player.x,player.z));assert.equal(player.grounded,true);
+    assert.equal(player.climbing,false);
+  }
+});
