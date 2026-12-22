@@ -56,7 +56,13 @@ export function activeResidentStory(s){
   if(own(catalog,id))return r.residentChapters?.[id]?.choice&&!r.residentChapters[id].rewarded?id:null;
   return r.landing?.pinned&&r.landing.path&&!r.landing.rewarded?'landing':null;
 }
+// The accepted job owns the guide. Keep the selected story and its
+// supplies intact so the same step returns after work, even across a reload.
+export function guidedResidentStory(s){
+  return s.realm.residentWork?.job?null:activeResidentStory(s);
+}
 export function activateResidentChapter(s,id,choice){
+  if(s.realm.residentWork?.job)return false;
   const d=s.realm.residentChapters?.[id];
   if(!d||d.rewarded||!own(catalog,id))return false;
   if(choice){
@@ -102,7 +108,7 @@ export function chapterGoal(s,id,nav){
   return site?{id,type:'help',label:path.act,hint:c.place,point:site}:null;
 }
 export function finishChapterStep(s,id,goal,eye,nav){
-  if(activeResidentStory(s)!==id)return null;
+  if(guidedResidentStory(s)!==id)return null;
   const next=chapterGoal(s,id,nav);
   if(!next||!goal||goal.id!==id||!eye||goal.type!==next.type||
       Math.hypot(eye.x-next.point.x,eye.z-next.point.z)>1.55||!nav.lineClear(eye,next.point))return null;

@@ -7,7 +7,9 @@ import {setUpHome,restoreChapterKeepsakes,purchaseHomeDecoration} from '../src/s
 import {heroGround} from '../src/settlement/hero-pov.js';
 import {castleLayout,surveyCastle} from '../src/settlement/medieval-castle.js';
 import {residentStoryCatalog as catalog} from '../src/settlement/resident-story-catalog.js';
-import {discoverResidentChapters,chapterOpen,chapterGoal,chapterSite,activateResidentChapter,finishChapterStep,residentChapterDecor,activeResidentStory} from '../src/settlement/resident-chapters.js';
+import {discoverResidentChapters,chapterOpen,chapterGoal,chapterSite,activateResidentChapter,finishChapterStep,residentChapterDecor,activeResidentStory,guidedResidentStory} from '../src/settlement/resident-chapters.js';
+
+import {startResidentJob,residentLead,abandonResidentJob} from '../src/settlement/resident-jobs.js';
 
 function create(s=newRealm(()=>.4)){
   createResident(s,'Robin',residentLookDefaults);setUpHome(s);return s;
@@ -97,4 +99,25 @@ test('switching chapters preserves the earlier pickup and only one route is acti
   assert.equal(activateResidentChapter(s,'fair',''),true);
   assert.equal(activeResidentStory(s),'fair');
   assert.equal(finishChapterStep(s,'fair',old,old.point,nav)?.type,'help');
+});
+
+test('a paid job pauses the saved story and preserves its exact next step',()=>{
+  const s=medieval();discoverResidentChapters(s);
+  let nav=heroGround(s);
+  assert.ok(activateResidentChapter(s,'fair','wood'));
+  const pickup=chapterGoal(s,'fair',nav);
+  assert.equal(finishChapterStep(s,'fair',pickup,pickup.point,nav)?.type,'pickup');
+  const next=chapterGoal(s,'fair',nav);
+  assert.equal(guidedResidentStory(s),'fair');
+  assert.ok(startResidentJob(s,'chop',residentLead(s,'industry')));
+  assert.equal(guidedResidentStory(s),null);
+  assert.equal(activeResidentStory(s),'fair');
+  assert.equal(activateResidentChapter(s,'market','crate'),false);
+  assert.equal(finishChapterStep(s,'fair',next,next.point,nav),null);
+  const loaded=decodeRealm(JSON.stringify(s));nav=heroGround(loaded);
+  assert.equal(guidedResidentStory(loaded),null);
+  assert.equal(loaded.realm.residentChapters.fair.carrying,true);
+  assert.ok(abandonResidentJob(loaded));
+  assert.equal(guidedResidentStory(loaded),'fair');
+  assert.deepEqual(chapterGoal(loaded,'fair',nav),next);
 });

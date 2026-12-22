@@ -1,4 +1,4 @@
-import {activeResidentStory,activateResidentChapter,chapterGoal,chapterOpen,discoverResidentChapters,finishChapterStep,residentChapterDecor,residentChapterIds} from './resident-chapters.js';
+import {activeResidentStory,guidedResidentStory,activateResidentChapter,chapterGoal,chapterOpen,discoverResidentChapters,finishChapterStep,residentChapterDecor,residentChapterIds} from './resident-chapters.js';
 import {residentStoryCatalog as chapterCatalog} from './resident-story-catalog.js';
 import {applyLandingAction,chooseLandingPath,landingGoal,landingName,landingPaths,landingPhase,landingPropPositions,startLanding} from './resident-landing.js';
 import {advanceRiverLine,castRiverLine,countRiverCatch,reelRiverFish,riverCastTarget,riverFishName} from './resident-fishing.js';
@@ -952,7 +952,7 @@ function offerTownStory(person){
   jobOptions.prepend(story);jobOptions.hidden=false;return true;
 }
 function visibleStoryId(){
-  return residentWork(s).job&&r.preferDistrictWork===true?null:activeResidentStory(s);
+  return guidedResidentStory(s);
 }
 function currentStoryGoal(id,nav){
   return id==='landing'?landingGoal(s,nav):id?chapterGoal(s,id,nav):null;
@@ -1022,11 +1022,12 @@ function landingJournal(){
   const instruction=d.rewarded?(landing?'Your sketchbook is in Decorate.':c.reward+' is in Decorate.'):
     d.helped?(isOpen?'Visit '+(landing?'the landing':c.place)+' for your keepsake.':'Come back when it opens.'):
     d.carrying?'Take your supplies to '+(landing?'the landing':c.place)+'.':'Pick one job, or skip.';
+  const working=!!residentWork(s).job;
   const keys=['timber','market','flowers'];
   return menu+'<article class="riverside-story" aria-labelledby="riverside-title">'+
     '<div class="riverside-status"><h2 id="riverside-title">'+esc(title)+'</h2><p>'+esc(status)+'</p></div>'+
-    '<p class="riverside-next">'+esc(instruction)+'</p>'+
-    (!d.helped&&!d.carrying?'<div class="landing-choices">'+Object.entries(choices).map(([key,p],i)=>
+    '<p class="riverside-next">'+esc(working&&!d.rewarded?'Finish your job first.':instruction)+'</p>'+
+    (working?'':!d.helped&&!d.carrying?'<div class="landing-choices">'+Object.entries(choices).map(([key,p],i)=>
       '<button type="button" data-act="landing-choice" data-theme="'+keys[i]+'" data-id="'+id+':'+key+'" aria-pressed="'+((landing?d.path:d.choice)===key)+'">'+esc(p.name)+'</button>').join('')+'</div>':
       active!==id&&!d.rewarded&&(d.carrying||isOpen)?'<button type="button" class="resident-story-resume" data-act="landing-choice" data-id="'+id+':">Keep going</button>':'')+
     '</article>';
@@ -1101,12 +1102,13 @@ document.body.addEventListener('click',e=>{
     case 'story-open':
       journalStory=id;open('journal');break;
     case 'landing-choice':{
+      if(residentWork(s).job)break;
       const [chapter,path]=id.split(':');
       const selected=chapter==='landing'?(path?chooseLandingPath(s,path):!!r.landing?.path&&!r.landing.rewarded):
         activateResidentChapter(s,chapter,path);
       if(selected){
         if(chapter==='landing'){r.residentStory='landing';r.landing.pinned=true;}
-        journalStory=chapter;delete r.preferDistrictWork;
+        journalStory=chapter;
         dialog.close();
         if(!povHero)enterResidentView(e.pointerType);
         updateLandingGuide();void save();
@@ -1118,13 +1120,12 @@ document.body.addEventListener('click',e=>{
     case 'player':personalUI.openPlayer();break;
     case 'personal-store':personalUI.openStore();break;
     case 'leave-job':
-      if(abandonResidentJob(s)){delete r.preferDistrictWork;dialog.close();void save();}
+      if(abandonResidentJob(s)){dialog.close();void save();}
       break;
     case 'accept-job':{
       const offer=jobLeadOffer,lead=offer&&r.people[offer.id];
       if(offer&&lead&&residentJobs[id]?.district===offer.district&&townResidentsInReach({state:s,village:game.village,eye:heroPOV.pose,nav:heroPOV.navigation,watch:townFrontier.watchResidents()}).some(p=>p.id===offer.id)
          &&startResidentJob(s,id,offer.id)){
-        r.preferDistrictWork=true;
         if(id==='mine')view.resetMiningVisual();
         clearJobOffer();sayInPOV(lead.name,id==='classwork'?'Pass the class, then bring back your sheet.':'Follow the job marker. Bring back your finished work to get paid.');void save();
       }else{clearJobOffer();sayInPOV('Jobs','Talk to the district lead again to start work.');}
