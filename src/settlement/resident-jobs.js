@@ -1,3 +1,4 @@
+import {fernWeeds,fernWeedById,forageInReach,readyFernWeeds,takeForageAction} from './resident-forage.js';
 import {districtMeetingPost} from './resident-posts.js';
 import {classRoundLength,classPassMark} from './resident-class.js';
 import {sectors,workSites} from './definitions.js';
@@ -48,6 +49,10 @@ const starterJobs=Object.freeze({
     step('Water the saplings','the young trees',[workSites.saplings.x+1.7,workSites.saplings.z],'bucket','bucket'),
     step('Check the soil','the young trees',[workSites.saplings.x+1.2,workSites.saplings.z+1],'openJournal','bucket'),
   ]),
+  weeding:{...job('environment','Pull weeds at Fernbank',8,'weed report','openJournal',[
+    ...fernWeeds.map((n,i)=>({...step('Pull weed '+(i+1)+'/3','Fernbank weed patch',[n.x,n.z],null),weedId:n.id})),
+    step('Write the weed report','the nursery','fernbank-nursery','openJournal'),
+  ]),solo:true},
   care:job('healthcare','Prepare care supplies',9,'care bundle','crate',[
     step('Collect clean supplies','Willowrest Clinic','willowrest-clinic','crate'),
     step('Sort the supplies','the care drop-off',[15.8,32.8],'crate','crate'),
@@ -213,6 +218,7 @@ export function startResidentJob(state,id,lead){
   if(!residentJobUnlocked(state,id)||lead!==residentLead(state,job.district)||!lead)return false;
   const work=residentWork(state);
   if(work.job)return false;
+  if(id==='weeding')readyFernWeeds(state);
   work.job={id,index:0};return true;
 }
 export function abandonResidentJob(state){
@@ -263,6 +269,7 @@ export function residentJobTarget(state,nav,recipient=null){
 }
 export function canUseJobTarget(target,eye,nav){
   if(!target||!eye||!nav||target.classSeat||target.handoff&&!target.recipient)return false;
+  if(target.weedId&&!Number.isFinite(eye.yaw))return false;
   const point=target.handoff?target.focus:target.stand;
   return Math.hypot(eye.x-point.x,eye.z-point.z)<=(target.handoff?2.05:1.75)&&nav.lineClear(eye,point);
 }
@@ -271,6 +278,10 @@ export function finishResidentStep(state,target,eye,nav,recipient=null){
   if(!canUseJobTarget(current,eye,nav)||!target||target.id!==current.id||target.index!==current.index||
       current.handoff&&target.recipient!==current.recipient)return null;
   if(current.handoff)return payResidentJob(state,current.id);
+  if(current.weedId){
+    const weed=fernWeedById(current.weedId);
+    if(!forageInReach(state,weed,eye,nav)||takeForageAction(state,weed,eye,nav)?.kind!=='pull')return null;
+  }
   residentWork(state).job.index++;return {tool:current.tool,wage:0};
 }
 export function finishResidentClass(state,result){

@@ -169,3 +169,5 @@ button[data-act="find-home"],button[data-act="character"]{min-width:40px;min-hei
 .fish-catch.found{background:#ddedce;color:#21472e}
 @media(max-width:500px){ .fish-species{grid-template-columns:repeat(2,minmax(0,1fr))} }
 @media(max-width:300px){ .fish-species{grid-template-columns:minmax(0,1fr)} }
+
+.fish-species img{display:block;max-width:100%;object-fit:contain;justify-self:center;background:#e4ead6;border-radius:8px}

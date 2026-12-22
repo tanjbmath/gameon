@@ -31,7 +31,7 @@ test('every district has optional work; only the personal purse is paid, once pe
   assert.equal(startResidentJob(s,'mine','mira'),false);
   let total=0;
   for(const [id,job] of Object.entries(residentJobs)){
-    if(id==='classwork'||job.level)continue;
+    if(id==='classwork'||job.level||job.solo)continue;
     const nav=heroGround(s);
     assert.ok(startResidentJob(s,id,residentLead(s,job.district)),id);
     assert.equal(startResidentJob(s,id,residentLead(s,job.district)),false);

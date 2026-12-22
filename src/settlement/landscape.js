@@ -320,7 +320,7 @@ export function onFreightRightOfWay({name,x,z}) {
   return terminal || (x>=freightRail.start && Math.abs(z-freightRail.z)<(tall?2.3:1.05));
 }
 
-export function addInstances(scene, decor, assets, registerTrees) {
+export function addInstances(scene, decor, assets, registerTrees, registerProps) {
   for (const name of new Set(decor.map(item => item.name))) {
     const objects = decor.filter(item => item.name === name);
     const { scene: source, bounds, size, center } = assets[name];
@@ -345,6 +345,7 @@ export function addInstances(scene, decor, assets, registerTrees) {
         instances.setColorAt(i, tint.set(item.tint ?? '#ffffff'));
       });
       if(registerTrees&&['pine','treeSmall','treeLarge','deadTree'].includes(name))registerTrees(instances,objects);
+      if(registerProps)registerProps(instances,objects);
       scene.add(instances);
     });
   }

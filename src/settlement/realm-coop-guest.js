@@ -123,7 +123,7 @@ function showWork(){
   if(visitPurse.job){
     const cancel=document.createElement('button');cancel.textContent='Leave current job';
     cancel.onclick=()=>{abandonResidentJob(localWorkState());workDialog.close();};board.append(cancel);
-  }else for(const [id,job] of Object.entries(residentJobs).filter(([,job])=>!job.level)){
+  }else for(const [id,job] of Object.entries(residentJobs).filter(([,job])=>!job.level&&!job.solo)){
     const row=document.createElement('article'),text=document.createElement('strong'),cost=document.createElement('small'),action=document.createElement('button');
     text.textContent=job.title+' · '+residentDistrictName(job.district);cost.textContent=job.wage+' gold';action.textContent='Start';
     action.setAttribute('aria-label','Start '+job.title);

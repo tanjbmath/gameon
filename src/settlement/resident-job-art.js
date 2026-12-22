@@ -11,11 +11,13 @@ const recipes=Object.freeze({
   decorate:[['gather','bunting','green'],['hoist','bunting','green'],['signal','post','openJournal']],
   books:[['gather','books','openJournal'],['set','books','openJournal'],['set','books','openJournal']],
   stock:[['gather','crate','crate'],['set','crate','crate'],['signal','post','openJournal']],
+  weeding:[['gather','leaves'],['gather','leaves'],['gather','leaves'],['write','post','openJournal']],
   water:[['fill','water','bucket'],['pour','water','bucket'],['signal','post','openJournal']],
   care:[['gather','supplies','crate'],['set','supplies','crate'],['set','supplies','crate']],
   patrol:[['signal','post'],['signal','bridge'],['signal','post','openJournal']],
 });
 const palettes={
+  chips:['#aba99c','#71776e','#d2c7ac'],
   stone:['#aba99c','#71776e','#d2c7ac'],wood:['#bc8751','#915b37','#e6bb7a'],
   leaves:['#b87829','#dfbb52','#88733b'],barley:['#d2a044','#f6cd6e','#ae7a3a'],
   water:['#58b8d2','#93e2eb','#568fc3'],post:['#f1c773','#f9e5a4','#ef9260'],
@@ -43,6 +45,12 @@ export function residentJobCue(id,index){
   return {motion,visual,tool,prop,sound,stage:index+1,complete:visual==='stone'?index===2:index===plan.length-1};
 }
 export {residentJobCarry} from './resident-jobs.js';
+export function forageGesture(result){
+  if(result.kind==='collect')return {motion:'gather',visual:result.item==='logs'?'wood':'chips',sound:'crate',stage:1,complete:true};
+  if(result.kind==='pull')return {motion:'gather',visual:'leaves',sound:'till',stage:1,complete:true};
+  return {motion:'strike',visual:result.type==='tree'?'wood':'chips',tool:result.type==='tree'?'tool':'pickaxe',
+    sound:result.type==='tree'?'chop':'mine',stage:result.hit,complete:result.complete};
+}
 export const handoffCue=tool=>({motion:'signal',visual:'post',tool,prop:tool,sound:'gift',stage:1,complete:true});
 export function chippedRockShape(bounds,stage){
   const {min,max}=bounds,wx=max.x-min.x,wy=max.y-min.y,wz=max.z-min.z;

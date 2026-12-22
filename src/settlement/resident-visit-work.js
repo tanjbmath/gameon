@@ -8,7 +8,7 @@ function cleanLedger(raw){
   };
 }
 export function recordVisitJob(id,storage=localStorage,locks=globalThis.navigator?.locks){
-  if(!Object.hasOwn(residentJobs,id))return Promise.resolve(null);
+  if(!Object.hasOwn(residentJobs,id)||residentJobs[id].solo||residentJobs[id].level)return Promise.resolve(null);
   const {district,wage}=residentJobs[id];
   const add=()=>{
     try{

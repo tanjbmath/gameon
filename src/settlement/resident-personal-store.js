@@ -1,3 +1,5 @@
+import {riverFishPicture} from './river-fish-icons.js';
+import {forageBag} from './resident-forage.js';
 import {buyRiverRod,riverFishBook,riverRod,riverRods} from './resident-fishing.js';
 import {avatarDefaults,avatarGoods,restoreAvatar} from './avatar-profile.js';
 import {buyHomeImprovement,homeCatalog,homeImprovementLevel,homeImprovements,personalLand,purchaseHomeDecoration} from './resident-home.js';
@@ -59,6 +61,8 @@ export function mountResidentPersonalUI({store,player,state,preview,changed,cust
       });
       row.append(sel);fields.append(row);
     }
+    const bag=forageBag(state);
+    player.querySelector('.personal-wallet').textContent+=' · '+bag.logs+' logs · '+bag.stone+' stone';
     skills.replaceChildren();
     for(const district of Object.keys(residentSkills)){
       if(!jobsInDistrict(district).length)continue;
@@ -74,7 +78,7 @@ export function mountResidentPersonalUI({store,player,state,preview,changed,cust
       const row=element('li'),badge=element('span',fish.count?fish.count+' caught':'Not caught');
       badge.className=fish.count?'fish-catch found':'fish-catch';
       const season=fish.season?fish.season[0].toUpperCase()+fish.season.slice(1):'Any season';
-      row.append(element('strong',fish.name),badge,element('small',season+(fish.rod?' · '+riverRods[fish.rod].name:'')));
+      row.append(riverFishPicture(fish.id),element('strong',fish.name),badge,element('small',season+(fish.rod?' · '+riverRods[fish.rod].name:'')));
       fishList.append(row);
     }
     preview(portrait,residentLook(state));

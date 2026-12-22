@@ -1,3 +1,4 @@
+import {forageInReach,foragePrompt,takeForageAction} from './resident-forage.js';
 import {fitDirectionGuide} from './direction-guide.js';
 import {castleStoryAtWestwatch,storyPlace} from './resident-chapters.js';
 import {districtMeetingName} from './resident-posts.js';
@@ -10,7 +11,7 @@ import {claimVisitWork,visitWorkKey} from './resident-visit-work.js';
 import {classroomSeat} from './resident-class.js';
 import {makeClassPanel} from './resident-class-panel.js';
 import {mountResidentPersonalUI} from './resident-personal-store.js';
-import {handoffCue,residentJobCarry,residentJobCue} from './resident-job-art.js';
+import {forageGesture,handoffCue,residentJobCarry,residentJobCue} from './resident-job-art.js';
 import {aimHomeGround,atHomeGarden,canPlaceHomeDecoration,homeCatalog,homeDecorFootprint,homeInteriorFixtures,homeBedInReach,homeBedView,homeDoor,personalLand,relocateHomeDecoration,restoreChapterKeepsakes,restoreLandingKeepsake,setUpHome} from './resident-home.js';
 import {mountResidentHomeMenu} from './resident-home-menu.js';
 import {castleObstacles} from './medieval-castle.js';
@@ -207,7 +208,7 @@ $('#warning').textContent=warning;
 const dialog=$('dialog'),sheet=$('#sheet');
 let dungeonArt;
 const townFrontier=frontier(s,data=>{dungeonArt=data;});
-const view=await createSettlementView(world,s,game.village,{showPlayerAvatar:false,extension:townFrontier});
+const view=await createSettlementView(world,s,game.village,{showPlayerAvatar:false,residentScenery:true,extension:townFrontier});
 let sheetMarkup='',footMarkup='',report=null;
 let panel='',party=[],following='',speed=1,paused=false,news,gateIndex;
 let coopHost=null,coopStarting=false,lastWalking=false;
@@ -512,7 +513,12 @@ function currentPOVTarget(){
     if(canUseJobTarget(work,eye,nav)){
       const near=Math.hypot(eye.x-work.focus.x,eye.z-work.focus.z)<.45;
       const focus=near?{x:eye.x+Math.sin(eye.yaw),z:eye.z+Math.cos(eye.yaw)}:work.focus;
-      add('job-step',work.label,focus,work.handoff?1.42:1.05,work);
+      add('job-step',work.label,focus,work.handoff?1.42:work.weedId?.26:1.05,work);
+    }
+    for(const node of view.nearbyForage(eye)){
+      if((work?.id==='weeding'&&node.type==='weed')||!forageInReach(s,node,eye,nav))continue;
+      const label=foragePrompt(s,node);
+      if(label)add('forage',label,node,label.startsWith('Collect')?.38:node.type==='tree'?1.05:node.type==='rock'?.4:.27,node);
     }
     const water=riverCastTarget(eye,nav);
     if(water)add('fish','Cast line',water,waterHeight-view.homeTerrainHeight(water.x,water.z)+.12);
@@ -654,7 +660,16 @@ function usePOVInteraction(){
   const target=currentPOVTarget();
   if(!target)return;
   const eye=heroPOV.pose;
-  if(target.kind==='fish'){
+  if(target.kind==='forage'){
+    const now=performance.now();
+    if(now-lastJobStep<380)return;
+    const result=takeForageAction(s,target.resident,eye,heroPOV.navigation);
+    if(!result)return;
+    lastJobStep=now;
+    view.residentGesture(forageGesture(result),target.point,eye);
+    if(result.kind==='collect')sayInPOV('Gathered',result.total+' '+(result.item==='logs'?'logs':'stone')+' in your inventory.',1600);
+    void save();
+  }else if(target.kind==='fish'){
     if(!canFishHere())return;
     dismissPOVDialogue();
     riverLine=castRiverLine(eye,target.point,Math.random,s);

@@ -294,3 +294,7 @@ All 11 paid jobs include a clear final handoff. Examples: chop the logs, carry t
 - District mastery adds separate commissions at levels 3, 5, 7 and 9 in each of the nine districts. Higher commissions add inspections, plan reading and multi-stop preparations, with reusable tool props, specialised gestures and a hand-in. Starter jobs remain repeatable; guest jobs retain the existing catalogue.
 - The Personal Store offers independent three-step cosmetic cottage and garden upgrades and new furnishings and clothing. Existing prices and the 110-gold Zodiac set are unchanged.
 - River fishing has six species to discover; rods bought with personal gold widen the bite window and unlock additional seasonal fish. The Player panel records catches, including previous River perch.
+
+### Natural gathering in town
+
+Look at reachable natural vegetation or rocks in first person. Three axe hits drop two logs; three pickaxe hits shrink and chip a rock until it drops stone. Pick the resources up separately to add them to the Player bag. Short grass and weeds pull out in one action. All regrow on the town clock; no resource action pays gold. Camp rings, district work nodes, buildings, planted home decorations, and town construction remain protected. Visitors keep the existing read-only town and paid visitor tasks; open-world gathering and Fernbank weeding are owner-only. Fernbank’s paid job asks for three real weed patches and a report before the lead pays. Fish cards have six original lightweight illustrations.
