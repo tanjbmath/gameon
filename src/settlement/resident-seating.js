@@ -47,7 +47,9 @@ export function reachableSeats(seats,eye,nav){
     const vx=dx/dist,vz=dz/dist;
     const edge=Math.min(Math.abs(vx)>.001?p.w*.5/Math.abs(vx):Infinity,Math.abs(vz)>.001?p.d*.5/Math.abs(vz):Infinity);
     // Stop outside the seat's own collision volume; no reaching through walls.
-    const approach={x:p.x+vx*(edge+.39),z:p.z+vz*(edge+.39)};
-    return nav.clear(approach)&&nav.lineClear(eye,approach)&&Math.hypot(eye.x-approach.x,eye.z-approach.z)<1.35;
+    return [.39,.58,.76].some(offset=>{
+      const approach={x:p.x+vx*(edge+offset),z:p.z+vz*(edge+offset)};
+      return nav.clear(approach)&&nav.lineClear(eye,approach)&&Math.hypot(eye.x-approach.x,eye.z-approach.z)<1.05;
+    });
   });
 }
