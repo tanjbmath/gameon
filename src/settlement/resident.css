@@ -155,3 +155,17 @@ button[data-act="find-home"],button[data-act="character"]{min-width:40px;min-hei
     max-width:calc(100% - max(88px,calc(env(safe-area-inset-right) + 80px)) - max(105px,env(safe-area-inset-left)));
   }
 }
+
+.fish-collection{min-width:0;display:grid;gap:8px;padding:11px;background:#f4e8c6;border:1px solid #d8be84;border-radius:13px}
+.fish-collection-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.fish-collection .fish-collection-heading h3{margin:0;font:var(--round);font-size:18px}
+.fish-collection-progress{background:#285b47;color:#fff3d1;border-radius:14px;padding:3px 8px;font-size:12px}
+.fish-rod{font-size:13px;color:#36594b}
+.fish-species{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.fish-species li{padding:7px;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:4px;background:#fff8e2;border:1px solid #dbc58f;border-radius:9px}
+.fish-species li strong,.fish-species li small{line-height:1.25;overflow-wrap:anywhere}
+.fish-species li small{color:#44554d;font-size:11px}
+.fish-catch{justify-self:start;padding:2px 6px;border-radius:10px;background:#e8dfcb;color:#484d43;font-size:11px;font-weight:700}
+.fish-catch.found{background:#ddedce;color:#21472e}
+@media(max-width:500px){ .fish-species{grid-template-columns:repeat(2,minmax(0,1fr))} }
+@media(max-width:300px){ .fish-species{grid-template-columns:minmax(0,1fr)} }

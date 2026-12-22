@@ -36,6 +36,14 @@ export function mountResidentPersonalUI({store,player,state,preview,changed,cust
   const wallet=store.querySelector('.personal-wallet'),tabs=store.querySelectorAll('[data-store-section]');
   const portrait=player.querySelector('canvas'),fields=player.querySelector('.equipment-fields');
   const skills=player.querySelector('.player-skills');
+  const fishPanel=element('section'),fishHead=element('div'),fishTitle=element('h3','Fish collection'),
+    fishProgress=element('strong'),rodLine=element('p'),fishList=element('ul');
+  fishPanel.className='fish-collection';
+  fishTitle.id='fish-collection-title';
+  fishPanel.setAttribute('aria-labelledby',fishTitle.id);
+  fishHead.className='fish-collection-heading';fishProgress.className='fish-collection-progress';
+  rodLine.className='fish-rod';fishList.className='fish-species';
+  fishHead.append(fishTitle,fishProgress);fishPanel.append(fishHead,rodLine,fishList);skills.after(fishPanel);
   function drawPlayer(){
     player.querySelector('.player-title').textContent=residentName(state);
     player.querySelector('.personal-wallet').textContent=residentWork(state).gold.toLocaleString()+' personal gold';
@@ -58,11 +66,17 @@ export function mountResidentPersonalUI({store,player,state,preview,changed,cust
       item.append(element('strong',skill.name+' · Lv '+skill.level),element('small',residentDistrictName(district)+' · '+(skill.toNext?skill.toNext+' jobs to next level':'Max level')));
       skills.append(item);
     }
-    const catches=element('li');
     const book=riverFishBook(state);
-    catches.append(element('strong','Fish collection · '+book.filter(f=>f.count).length+' / '+book.length),element('small','Using '+riverRods[riverRod(state)].name));
-    for(const fish of book)catches.append(element('small',fish.name+' · '+(fish.count?fish.count+' caught':(fish.season??'Any season')+' · '+riverRods[fish.rod].name)));
-    skills.append(catches);
+    fishProgress.textContent=book.filter(f=>f.count).length+' / '+book.length+' found';
+    rodLine.textContent='Your rod: '+riverRods[riverRod(state)].name;
+    fishList.replaceChildren();
+    for(const fish of book){
+      const row=element('li'),badge=element('span',fish.count?fish.count+' caught':'Not caught');
+      badge.className=fish.count?'fish-catch found':'fish-catch';
+      const season=fish.season?fish.season[0].toUpperCase()+fish.season.slice(1):'Any season';
+      row.append(element('strong',fish.name),badge,element('small',season+(fish.rod?' · '+riverRods[fish.rod].name:'')));
+      fishList.append(row);
+    }
     preview(portrait,residentLook(state));
   }
   function drawStore(restoreKey=''){
