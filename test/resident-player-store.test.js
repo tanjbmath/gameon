@@ -122,3 +122,31 @@ test('shop has 9 starters and at least 12 items at each tier, including six equa
     assert.equal(flowers.filter(item=>item.collection==='Chinese Zodiac').length,level===1?0:3);
   }
 });
+test('visitor mastery, fish and gathered materials are guest-owned and reconciled once',async()=>{
+ const {readVisitProfile,recordVisitFish,recordVisitMaterial}=await import('../src/settlement/resident-visit-work.js');
+ const {riverFishBook}=await import('../src/settlement/resident-fishing.js');const {forageBag}=await import('../src/settlement/resident-forage.js');
+ const values=new Map(),storage={getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v)};
+ const guest=newRealm(()=>.4),host=newRealm(()=>.7);residentWork(guest).skills.industry=20;guest.realm.riverRod=1;
+ values.set('gameon:alderbrook:1',JSON.stringify(guest));const guestBefore=values.get('gameon:alderbrook:1'),hostBefore=JSON.stringify(host);
+ assert.equal(readVisitProfile(storage).work.skills.industry,20);
+ assert.equal(await recordVisitJob('joineryOrderLv5',storage,null),null);
+ assert.equal((await recordVisitJob('joineryOrder',storage,null)).wage,34);
+ assert.equal((await recordVisitJob('weeding',storage,null)).wage,8);
+ assert.ok(await recordVisitFish('trout',storage,null));assert.equal(await recordVisitFish('char',storage,null),null);
+ assert.ok(await recordVisitFish('perch',storage,null));assert.ok(await recordVisitMaterial('logs',storage,null));assert.ok(await recordVisitMaterial('stone',storage,null));assert.ok(await recordVisitMaterial('wool',storage,null));
+ assert.equal(values.get('gameon:alderbrook:1'),guestBefore);assert.equal(JSON.stringify(host),hostBefore);
+ assert.equal(claimVisitWork(guest,storage),42);assert.equal(claimVisitWork(guest,storage),0);
+ assert.equal(residentWork(guest).skills.industry,21);assert.equal(residentWork(guest).skills.environment,1);
+ assert.equal(riverFishBook(guest).find(f=>f.id==='trout').count,1);assert.equal(riverFishBook(guest).find(f=>f.id==='perch').count,1);
+ assert.deepEqual(forageBag(guest),{logs:2,stone:1});assert.equal(guest.realm.craftMaterials.wool,1);
+ const loaded=decodeRealm(JSON.stringify(guest));assert.equal(claimVisitWork(loaded,storage),0);assert.equal(riverFishBook(loaded).find(f=>f.id==='trout').count,1);assert.deepEqual(forageBag(loaded),{logs:2,stone:1});
+});
+test('visitor resource cooldown survives reconnect and is separate from claim totals',async()=>{
+ const {recordVisitMaterial}=await import('../src/settlement/resident-visit-work.js');
+ const data=new Map(),storage={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v)};
+ assert.ok(await recordVisitMaterial('logs',storage,null,'tree:1:2'));
+ assert.equal(await recordVisitMaterial('logs',storage,null,'tree:1:2'),null);
+ assert.ok(await recordVisitMaterial('logs',storage,null,'tree:1:3'));
+ const guest=newRealm(()=>.4);claimVisitWork(guest,storage);assert.equal(guest.realm.forage.bag.logs,4);
+ assert.equal(claimVisitWork(guest,storage),0);
+});

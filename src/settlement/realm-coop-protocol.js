@@ -1,3 +1,7 @@
+import {personalLand,homeDecor,homeCatalog,homeImprovementLevel} from './resident-home.js';
+import {reachableSeats as reachableSeatsForVisit} from './resident-seating.js';
+import {acceptVerticalTransition,traversalRoute,traversalChoice,readTraversalChoice,walkingHeight} from './resident-traversal.js';
+import {heroGround} from './hero-pov.js';
 import {visibleRockPatches,decodeRockPatches} from './scenery-collision.js';
 import {elevation} from './landscape.js';
 import {residentLead,residentSkills} from './resident-jobs.js';
@@ -9,8 +13,8 @@ import {validCastle} from './medieval-castle.js';
 import {validLanternFavor} from './lantern-favor.js';
 import {publicScene,decodeScene,normalizeCode} from './visit-protocol.js';
 
-export const roomLabel='gameon-town-walk-v3';
-export const roomPeerId=code=>'gameon-town-walk-v3-'+code;
+export const roomLabel='gameon-town-walk-v4';
+export const roomPeerId=code=>'gameon-town-walk-v4-'+code;
 export {normalizeCode};
 const maxPacket=256000;
 const types=new Set(['hello','accepted','declined','scene','pose','adjust','door','ping','bye']);
@@ -21,7 +25,7 @@ const defined=(o,keys)=>Object.fromEntries(keys.filter(k=>Object.hasOwn(o??{},k)
 
 export function encodeWalkPacket(type,payload={}){
   if(!types.has(type))throw Error('Unknown co-op message');
-  const data=JSON.stringify({v:3,type,payload});
+  const data=JSON.stringify({v:4,type,payload});
   if(data.length>maxPacket)throw Error('Co-op message is too large');
   return data;
 }
@@ -29,7 +33,7 @@ export function decodeWalkPacket(raw){
   if(typeof raw!=='string'||raw.length>maxPacket)return null;
   try{
     const o=JSON.parse(raw);
-    return o&&o.v===3&&types.has(o.type)&&o.payload&&typeof o.payload==='object'&&!Array.isArray(o.payload)
+    return o&&o.v===4&&types.has(o.type)&&o.payload&&typeof o.payload==='object'&&!Array.isArray(o.payload)
       ?{type:o.type,payload:o.payload}:null;
   }catch{return null;}
 }
@@ -39,12 +43,18 @@ export function readWalkPose(raw){
   if(space==='town'){
     if(!finite(raw.x,left,right)||!finite(raw.z,top,bottom))return null;
   }else if(!Number.isFinite(raw.x)||!Number.isFinite(raw.z)||!sharedRoomLayout(space)?.nav.clear(raw))return null;
-  return {x:raw.x,z:raw.z,yaw:raw.yaw,moving:raw.moving,...(space!=='town'?{space}:{})};
+  const seat=raw.seat;
+  if(seat!=null&&(!finite(seat.x,space==='town'?left:-20,space==='town'?right:20)||!finite(seat.z,space==='town'?top:-20,space==='town'?bottom:20)||!finite(seat.yaw,-7,7)||!finite(seat.h,.15,1.45)||Math.hypot(raw.x-seat.x,raw.z-seat.z)>2.35||raw.moving))return null;
+  const vertical=Object.hasOwn(raw,'footY');
+  if(vertical&&(seat||space!=='town'||!finite(raw.footY,-3,40)||typeof raw.grounded!=='boolean'||typeof raw.climbing!=='boolean'||raw.climbing&&raw.grounded))return null;
+  return {x:raw.x,z:raw.z,yaw:raw.yaw,moving:raw.moving,...(space!=='town'?{space}:{}),...(vertical?{footY:raw.footY,grounded:raw.grounded,climbing:raw.climbing}:{}),...(seat?{seat:{x:seat.x,z:seat.z,yaw:seat.yaw,h:seat.h}}:{})};
 }
 export function playerPose(eye,moving=false,space='town'){
   const trim=n=>Math.round(n*1000)/1000;
   if(!eye)return null;
-  return readWalkPose({x:trim(eye.x),z:trim(eye.z),yaw:trim(eye.yaw),moving:!!moving,space});
+  const anchor=eye.seated&&eye.seatAnchor?eye.seatAnchor:eye;
+  const seat=eye.seated&&eye.seatAnchor?{x:trim(eye.x),z:trim(eye.z),yaw:trim(eye.seatFacing??eye.yaw),h:trim(eye.eyeY-(space==='town'?walkingHeight(eye.x,eye.z):0)-.68)}:undefined;
+  return readWalkPose({x:trim(anchor.x),z:trim(anchor.z),yaw:trim(eye.yaw),moving:!!moving&&!seat,space,...(seat?{seat}:{}),...(space==='town'&&!seat&&Number.isFinite(eye.footY)?{footY:trim(eye.footY),grounded:eye.grounded!==false,climbing:!!eye.climbing}:{})});
 }
 export function readHostAvatar(raw){
   const p=readWalkPose(raw);
@@ -59,12 +69,24 @@ export function spawnWalkGuest(nav){
   const point=nav.project({x:6.2,z:-.72});
   return {...point,yaw:-Math.PI/2,moving:false};
 }
-export function acceptedGuestPose(raw,last,seconds,nav){
+const guestCeilings=new WeakMap();
+export function acceptedGuestPose(raw,last,seconds,nav,seats=[]){
   const next=readWalkPose(raw);
   if(!next||!last||!nav||next.space!==last.space)return null;
   const dt=Math.max(.08,Math.min(seconds,.65));
   const length=Math.hypot(next.x-last.x,next.z-last.z);
   if(length>dt*4.25+.1||!nav.clear(next)||!nav.lineClear(last,next))return null;
+  if(next.seat){
+    const selected=seats.find(p=>Math.hypot(p.x-next.seat.x,p.z-next.seat.z)<.035&&Math.abs(p.h-next.seat.h)<.05);
+    if(!selected||!reachableSeatsForVisit([selected],next,nav).length||last.grounded===false||last.climbing||!last.space&&last.footY!=null&&Math.abs(last.footY-Math.max(walkingHeight(last.x,last.z),nav.stepFloor?.(last)??-Infinity))>.52)return null;
+    return next;
+  }
+  if(next.footY!==undefined){
+    const approved=acceptVerticalTransition(next,last,dt,nav,traversalRoute(nav),guestCeilings.get(last),Math.max(.015,Math.min(seconds,.65)));
+    if(!approved)return null;
+    guestCeilings.set(next,approved);return next;
+  }
+  if(last.footY!==undefined&&!last.space&&!last.seat)return null;
   if(nav.sceneryBlocks){
     const steps=Math.max(1,Math.ceil(length/.15));let lastPoint=last;
     for(let i=1;i<=steps;i++){
@@ -79,7 +101,7 @@ export function acceptedGuestPose(raw,last,seconds,nav){
 // A door request only changes this visitor's in-memory pose. The host checks
 // the visitor's own accepted location, and never applies a game interaction.
 export function guestDoorTransition(state,remote,townNav,street,request,rendered){
-  if(!remote||!townNav||!request||!finite(request.yaw,-7,7)||!finite(request.pitch,-.974,.974)
+  if(!remote||!townNav||!request||remote.seat||remote.climbing||!remote.space&&remote.footY!=null&&Math.abs(remote.footY-Math.max(walkingHeight(remote.x,remote.z),townNav.stepFloor?.(remote)??-Infinity))>.52||remote.grounded===false||!finite(request.yaw,-7,7)||!finite(request.pitch,-.974,.974)
     ||!sharedRoomLayout(request.space))return null;
   const eye={...remote,yaw:request.yaw,pitch:request.pitch};
   const target=visitDoorTarget(state,eye,townNav,rendered,remote.space,request.space);
@@ -95,7 +117,28 @@ export function returnGuestToStreet(street,nav){
   return {pose:street?{...street,...nav.project(street),moving:false}:spawnWalkGuest(nav),street:null};
 }
 
-export function sharedTownFrame(state,village,running){
+export function publicHomePreview(state){
+  const home=personalLand(state);if(!home)return null;
+  const items=['garden','interior'].flatMap(side=>homeDecor(state,side)).map(p=>p.point?{id:p.id,point:defined(p.point,['x','z','y','surface'])}:{id:p.id,slot:p.slot});
+  return {x:home.x,z:home.z,improvements:{cottage:homeImprovementLevel(state,'cottage'),garden:homeImprovementLevel(state,'garden')},items};
+}
+export function readPublicHome(raw){
+  if(raw==null)return null;
+  if(!raw||!Array.isArray(raw.items)||raw.items.length>Object.keys(homeCatalog).length||!['cottage','garden'].every(k=>Number.isInteger(raw.improvements?.[k])&&raw.improvements[k]>=0&&raw.improvements[k]<=3))return false;
+  const seen=new Set(),placed=[],free=[];
+  for(const p of raw.items){
+    if(!p||typeof p.id!=='string'||!Object.hasOwn(homeCatalog,p.id)||seen.has(p.id))return false;
+    seen.add(p.id);
+    if(p.point&&typeof p.point==='object'&&!Array.isArray(p.point))free.push([p.id,defined(p.point,['x','z','y','surface'])]);
+    else if(typeof p.slot==='string'&&p.slot.length<=28&&!placed.some(([k])=>k===p.slot))placed.push([p.slot,p.id]);
+    else return false;
+  }
+  const home={x:raw.x,z:raw.z,improvements:defined(raw.improvements,['cottage','garden']),owned:[...seen],placed:Object.fromEntries(placed),free:Object.fromEntries(free)};
+  const renderOnly={realm:{residentHome:home}};
+  if(!personalLand(renderOnly)||['garden','interior'].flatMap(side=>homeDecor(renderOnly,side)).length!==seen.size)return false;
+  return home;
+}
+export function sharedTownFrame(state,village,running,nav=heroGround(state)){
   const town=publicScene(state,village,running);
   // A view of the map, never the backing save or its trade inventory.
   town.trade={stock:[],cart:null,staffed:true};
@@ -104,7 +147,7 @@ export function sharedTownFrame(state,village,running){
     const id=residentLead(state,d);
     return visible.has(id)?[[d,id]]:[];
   }));
-  return {town,season:state.season,workLeads,rocks:visibleRockPatches(state),
+  return {town,season:state.season,workLeads,rocks:visibleRockPatches(state),traversal:traversalChoice(traversalRoute(nav)),home:publicHomePreview(state),
     castle:state.realm.castle?defined(state.realm.castle,['version','lot','template','landmark','cursor','work','supplied','openings']):null,
     // Only visual milestones are sent. Mature towns can train past the
     // previous frame cap; rank above it adds no new guest scene art.
@@ -113,6 +156,8 @@ export function sharedTownFrame(state,village,running){
 }
 export function decodeSharedTown(raw){
   if(!raw||!seasons.includes(raw.season)||!Number.isInteger(raw.watch)||raw.watch<1||raw.watch>20)return null;
+  const visitTraversal=readTraversalChoice(raw.traversal);if(!visitTraversal)return null;
+  const residentHome=readPublicHome(raw.home);if(residentHome===false)return null;
   const safeCastle=raw.castle==null?undefined:{...defined(raw.castle,['version','template','landmark','cursor','work','supplied','openings']),
     lot:defined(raw.castle.lot,['x','z'])};
   if((safeCastle?.openings?.length??0)>256||!validCastle(safeCastle))return null;
@@ -128,6 +173,6 @@ export function decodeSharedTown(raw){
     const id=Object.hasOwn(raw.workLeads??{},d)&&raw.workLeads[d];
     return ids.has(id)?[[d,id]]:[];
   }));
-  frame.state.realm={watch,castle:safeCastle,lanternFavor:lantern,people:{},relics:{},workLeads,forage:{patches:decodeRockPatches(raw.rocks,frame.state.time)}};
+  frame.state.realm={watch,visitTraversal,residentHome:residentHome??undefined,castle:safeCastle,lanternFavor:lantern,people:{},relics:{},workLeads,forage:{patches:decodeRockPatches(raw.rocks,frame.state.time,frame.state.townTrees)}};
   return frame;
 }

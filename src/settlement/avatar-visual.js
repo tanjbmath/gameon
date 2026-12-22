@@ -185,7 +185,7 @@ export function makeAvatarVisual(scene,assets,person,cosmetics) {
     const clip=[...asset.animations,...assets.workAnimations.animations].find(a=>a.name===name);
     return clip?mixer.clipAction(clip):null;
   };
-  const idle=action('Idle'),walk=action('Walking_A')||idle;
+  const idle=action('Idle'),walk=action('Walking_A')||idle,sit=action('Sit_Floor_Idle')||idle;
   let active=idle,animationTime=0;
   active?.play();
   group.rotation.y=person.facing??0;
@@ -195,7 +195,7 @@ export function makeAvatarVisual(scene,assets,person,cosmetics) {
     const delta=Math.atan2(Math.sin(person.facing-group.rotation.y),Math.cos(person.facing-group.rotation.y));
     group.rotation.y+=delta*(dt?Math.min(1,dt*15):1);
     if(!visible)return;
-    const next=person.moving?walk:idle;
+    const next=person.seated?sit:person.moving?walk:idle;
     if(next && next!==active){active?.fadeOut(.16);next.reset().fadeIn(.16).play();active=next;}
     animationTime+=dt;
     scarf.rotation.x=(person.moving?-.20:-.04)+Math.sin(animationTime*8)*.085;

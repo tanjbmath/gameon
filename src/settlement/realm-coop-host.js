@@ -1,3 +1,4 @@
+import {roomSeats,publicSeats,homeSeats} from './resident-seating.js';
 import {residentLookDefaults} from './resident-profile.js';
 import {nickname,readVisitName,saveVisitName} from './realm-coop-name.js';
 import {resolveSharedRoom} from './realm-coop-rooms.js';
@@ -56,20 +57,27 @@ export function mountRealmCoopHost({button,dialog,statusNote,marker,view,state,v
       view.setCoopAvatar(guestAvatar(remote));
       return {guest,spawn:remote,...(hostName?{name:hostName}:{})};
     },
-    scene:()=>sharedTownFrame(state,village,isRunning()),
+    scene:()=>sharedTownFrame(state,village,isRunning(),navigate(performance.now())),
     tick(now){
       const path=navigate(now);
       if(remote?.space){
-        const site=resolveSharedRoom(state,remote.space)?.site;
-        if(!site||!guestRoom||site.x!==guestRoom.x||site.z!==guestRoom.z||site.angle!==guestRoom.angle){
+        const shared=resolveSharedRoom(state,remote.space),site=shared?.site;
+        if(!site||!guestRoom||!shared.nav.clear(remote)||site.x!==guestRoom.x||site.z!==guestRoom.z||site.angle!==guestRoom.angle){
           ({pose:remote,street}=returnGuestToStreet(street,path));guestRoom=null;lastGuest=now;
           view.setCoopAvatar(guestAvatar(remote));session.adjust({pose:remote});
         }
       }
       if(remote&&!remote.space&&!path.clear(remote)){
         const old=remote;
-        remote={...old,...path.project(old),moving:false};
+        remote={...old,...path.project(old),moving:false};delete remote.footY;delete remote.grounded;delete remote.climbing;
         view.setCoopAvatar(guestAvatar(remote));session.adjust({pose:remote});
+      }
+      if(remote?.seat){
+        const room=remote.space?resolveSharedRoom(state,remote.space):null;
+        const seats=room?room.space==='host-home'?homeSeats(state,'interior'):roomSeats(room.room,room.space==='cottage'?'rowan':room.key):publicSeats(state).concat(homeSeats(state,'garden'),view.nearbyPublicSeats(remote));
+        if(!seats.some(p=>Math.hypot(p.x-remote.seat.x,p.z-remote.seat.z)<.05&&Math.abs(p.h-remote.seat.h)<.06)){
+          remote={...remote,moving:false};delete remote.seat;lastGuest=now;view.setCoopAvatar(guestAvatar(remote));session.adjust({pose:remote});
+        }
       }
       const pose=hostEye();
       const clean=playerPose(pose,pose?.moving,pose?.space);
@@ -80,7 +88,9 @@ export function mountRealmCoopHost({button,dialog,statusNote,marker,view,state,v
     pose(payload,now){
       const packet=readWalkPose(payload.avatar),path=navigate(now);
       if(!packet||!guest||!remote)return;
-      const next=acceptedGuestPose(packet,remote,(now-lastGuest)/1000,remote.space?resolveSharedRoom(state,remote.space)?.nav:path);
+      const localRoom=remote.space?resolveSharedRoom(state,remote.space):null;
+      const seats=packet.seat?(localRoom?localRoom.space==='host-home'?homeSeats(state,'interior'):roomSeats(localRoom.room,localRoom.space==='cottage'?'rowan':localRoom.key):publicSeats(state).concat(homeSeats(state,'garden'),view.nearbyPublicSeats(remote))):[];
+      const next=acceptedGuestPose(packet,remote,(now-lastGuest)/1000,localRoom?.nav??path,seats);
       if(!next){
         if(now-lastCorrect>400){lastCorrect=now;session.adjust({pose:remote});}
         return;
@@ -130,7 +140,7 @@ export function mountRealmCoopHost({button,dialog,statusNote,marker,view,state,v
     draw(eye){
       const point=view.coopPoint();
       const near=remote&&eye&&point&&Math.hypot(eye.x-point.x,eye.z-point.z)<18&&eye.space===point.space&&(eye.space?resolveSharedRoom(state,eye.space)?.nav:navigate(performance.now()))?.lineClear(eye,point);
-      const at=near?view.projectPOV(point.x,point.z,2.02):null;
+      const at=near?view.projectPOV(point.x,point.z,2.02+(Number.isFinite(point.footY)&&!point.space?point.footY-view.homeTerrainHeight(point.x,point.z):0)):null;
       marker.hidden=!at?.visible;
       if(!marker.hidden)marker.style.translate='calc('+Math.round(at.x)+'px - 50%) '+Math.round(at.y)+'px';
     }

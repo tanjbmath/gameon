@@ -1,3 +1,4 @@
+import {jobStageArt} from './resident-job-guidance.js';
 import {residentMarkerScreen} from './resident-marker.js';
 import {woolPickups,sheepRecentlyShorn} from './resident-wool.js';
 import {handmadeDecorAssets} from './handmade-decor.js';
@@ -6,7 +7,7 @@ import {historicDoorKinds,rotateIndustrialDoorShell} from './town-door-catalog.j
 import {raisedDoor,stepFloorOnDoors} from './raised-doors.js';
 import {mountMountainTrail} from './scenery-trail-art.js';
 import {makeTraversalScene} from './resident-traversal-scene.js';
-import {fernWeeds,forageStage,forageVisualKey,plantedResource,resourceNode} from './resident-forage.js';
+import {fernWeeds,forageStage,forageVisualKey,plantedResource,resourceNode,visitPickupPoint} from './resident-forage.js';
 import {makeLandingArt} from './resident-landing-art.js';
 import {makeResidentFishingArt,residentFishingAssets} from './resident-fishing-art.js';
 import {createHomeSurfaceProbe} from './resident-surfaces.js';
@@ -277,7 +278,7 @@ export async function createSettlementView(container, state, village, {extension
   const water = addLandscape(scene,dressGround);
   const roads=installEraRoads(scene);
   if(residentScenery||visitScenery)mountMountainTrail(scene);
-  const decor = [...landscapeDecor(),...(residentScenery?fernWeeds:[])].filter(item=>!extension?.clear(item));
+  const decor = [...landscapeDecor(),...((residentScenery||visitScenery)?fernWeeds:[])].filter(item=>!extension?.clear(item));
   const doorstepLanes=installLocalLaneVisual(scene,decor,elevation,roads);
 
   const names = new Set([
@@ -295,7 +296,7 @@ export async function createSettlementView(container, state, village, {extension
   const flowersView=createFlowerWorld(scene,state,loader,elevation,()=>{dirty=true;shadowDirty=true;});
   const assets = Object.fromEntries(await Promise.all([...names].map(async name =>
     [name, prepareAsset(await loader.loadAsync(URLs[name]))])));
-  if(residentScenery)Object.assign(assets,handmadeDecorAssets());
+  if(residentScenery||visitScenery)Object.assign(assets,handmadeDecorAssets());
   const renderExtension = await extension?.create({scene,assets,loader,walkingHeight,renderer});
   const laneScenery=new Map(), staticScenery=[], treeBatches=[],resourceBatches=[];
   const fieldNodes=new Map(),resourceCells=new Map(),resourceId=new WeakMap();
@@ -324,14 +325,14 @@ export async function createSettlementView(container, state, village, {extension
     for(let group=mesh;group;group=group.parent)if(!group.visible)return false;
     return true;
   }
-  function nearbyForage(eye){
-    if(!residentScenery||!eye||!state.realm?.residentCreated)return [];
+  function nearbyForage(eye,range=2.7){
+    if(!(residentScenery||visitScenery)||!eye||residentScenery&&!state.realm?.residentCreated)return [];
     const result=[];
     for(let x=-1;x<=1;x++)for(let z=-1;z<=1;z++)
       for(const node of resourceCells.get(cell(eye.x+x*4,eye.z+z*4))??[])
-        if(Math.hypot(eye.x-node.x,eye.z-node.z)<=2.7&&isVisibleInScene(node.mesh))result.push(node);
+        if(Math.hypot(eye.x-node.x,eye.z-node.z)<=range&&isVisibleInScene(node.mesh))result.push(node);
     for(const tree of state.townTrees??[]){
-      if(state.time-tree.at<treeGrowthSeconds||Math.hypot(eye.x-tree.x,eye.z-tree.z)>2.7)continue;
+      if(state.time-tree.at<treeGrowthSeconds||Math.hypot(eye.x-tree.x,eye.z-tree.z)>range)continue;
       const node=plantedResource(tree);if(node)result.push(node);
     }
     return result;
@@ -668,25 +669,46 @@ export async function createSettlementView(container, state, village, {extension
     for(const {x,z,asset,scale} of props)if(assets[asset])object(asset,scale,chapterArt,x,z,walkingHeight(x,z));
     dirty=true;shadowDirty=true;
   }
-  const residentBenchScene=new THREE.Group();scene.add(residentBenchScene);
-  let residentBench,residentNotebook,benchStamp='';
+  const residentBenchScene=new THREE.Group();scene.add(residentBenchScene);residentBenchScene.visible=false;
+  const jobGroundRing=new THREE.Mesh(new THREE.RingGeometry(.34,.45,32).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:'#ffdf78',transparent:true,opacity:.95,side:THREE.DoubleSide,depthWrite:false}));
+  jobGroundRing.renderOrder=3;residentBenchScene.add(jobGroundRing);
+  const jobProps=new THREE.Group();residentBenchScene.add(jobProps);
+  const leafShape=new THREE.Shape();leafShape.moveTo(-.5,0);leafShape.quadraticCurveTo(-.1,.45,.5,0);leafShape.quadraticCurveTo(-.1,-.45,-.5,0);
+  const leafGeo=new THREE.ShapeGeometry(leafShape).rotateX(-Math.PI/2),leafColors=['#b56b31','#e5ad43','#db7940','#a58b39'].map(color=>new THREE.MeshStandardMaterial({color,side:THREE.DoubleSide,roughness:1}));
+  const bookGeo=new THREE.BoxGeometry(1,1,1),bookColors=['#9b5745','#658b76','#6683a4','#e4c76c'].map(color=>new THREE.MeshStandardMaterial({color,roughness:.9}));
+  const soilGeo=new THREE.CircleGeometry(.48,16).rotateX(-Math.PI/2),soilMat=new THREE.MeshStandardMaterial({color:'#775538',roughness:1,side:THREE.DoubleSide});
+  let benchStamp='';
   function setResidentJobStation(target){
-    const report=target?.station==='report';
-    const benchAt=target?.tool==='handSaw'||report?target.focus:null;
-    const key=benchAt?benchAt.x+':'+benchAt.z+':'+report:'';
-    if(key===benchStamp)return;
-    benchStamp=key;
-    if(benchAt){
-      residentBench??=object('bench',1.05,residentBenchScene);
-      const y=walkingHeight(benchAt.x,benchAt.z);
-      residentBench.position.set(benchAt.x,y,benchAt.z);
-      if(report){
-        residentNotebook??=object('openJournal',.83,residentBenchScene);
-        residentNotebook.position.set(benchAt.x,y+.54,benchAt.z);
-      }
+    const show=Boolean(target?.focus);residentBenchScene.visible=show;if(!show){if(benchStamp){benchStamp='';jobProps.clear();dirty=true;shadowDirty=true;}return;}
+    const {focus:p}=target,y=walkingHeight(p.x,p.z),kind=jobStageArt(target);
+    const radius=target.weedId?1.15:kind==='leaves'?1.36:target.handoff?1.12:target.tool==='pickaxe'?1.65:1;
+    jobGroundRing.position.set(p.x,y+.045,p.z);jobGroundRing.scale.setScalar(radius);
+    const stamp=target.id+':'+target.index+':'+kind+':'+(kind?p.x.toFixed(2)+':'+p.z.toFixed(2):'');
+    if(stamp===benchStamp)return;benchStamp=stamp;jobProps.clear();
+    const prop=(name,size,dx=0,dz=0,height=0,angle=0)=>{if(assets[name])return object(name,size,jobProps,p.x+dx,p.z+dz,walkingHeight(p.x+dx,p.z+dz)+height,angle);};
+    const slab=(geometry,material,dx,dz,height,sx,sy,sz,angle=0)=>{const m=new THREE.Mesh(geometry,material);m.position.set(p.x+dx,walkingHeight(p.x+dx,p.z+dz)+height,p.z+dz);m.scale.set(sx,sy,sz);m.rotation.y=angle;jobProps.add(m);return m;};
+    const bench=(notebook=false)=>{prop('bench',1.10);if(notebook)prop('openJournal',.48,0,0,.54);};
+    switch(kind){
+      case 'leaves':for(let i=0;i<14;i++){const a=i*2.39996,r=.12+.035*i;slab(leafGeo,leafColors[i%4],Math.cos(a)*r,Math.sin(a)*r,.027+i*.0008,.17+(i%3)*.04,1,.21,a);}break;
+      case 'leafBasket':prop('berryBasket',.66);for(let i=0;i<5;i++)slab(leafGeo,leafColors[i%4],Math.cos(i*2)*.37,Math.sin(i*2)*.37,.04,.18,1,.20,i);break;
+      case 'saw':bench();prop('wood',.58,-.15,0,.54,.15);break;
+      case 'report':bench(true);break;
+      case 'stoneCrate':prop('crate',.69);prop('flint',.29,.43,.08);break;
+      case 'timber':case 'boards':prop('woodPlankStack',.88);prop('wood',.58,.42,.12);break;
+      case 'barley':prop('sack',.55,.16,.07);break;
+      case 'sacks':prop('sack',.69,-.26,.05);prop('sack',.55,.28,.13,.0,.35);break;
+      case 'flag':prop('flagRed',1.17);break;
+      case 'bunting':prop('crate',.66);prop('flagRed',.83,.31,-.09);break;
+      case 'books':bench();for(let i=0;i<4;i++)slab(bookGeo,bookColors[i],-.23,.045,.54+i*.065,.36,.069,.26,i*.08);break;
+      case 'crate':prop('crate',.67);prop('crate',.46,.47,.06,0,.2);break;
+      case 'bucket':prop('bucket',.57);break;
+      case 'soil':slab(soilGeo,soilMat,0,0,.025,1,1,1);break;
+      case 'seedlings':prop('berryBasket',.58);prop('flowers',.48,.19,.04);break;
+      case 'supplies':prop('crate',.58,-.21,.05);prop('sack',.52,.31,.11);break;
+      case 'post':prop('flagBlue',1.15);break;
+      case 'handoff':bench(true);prop('flagYellow',1.1,.43,.03);break;
     }
-    if(residentNotebook)residentNotebook.visible=report;
-    residentBenchScene.visible=Boolean(benchAt);dirty=true;shadowDirty=true;
+    dirty=true;shadowDirty=true;
   }
   let treeCoverStamp=-1,forageStamp='';
   const forageDrops=new THREE.Group(),lootModels=new Map();scene.add(forageDrops);
@@ -721,14 +743,15 @@ export async function createSettlementView(container, state, village, {extension
     }
     for(const n of nodes){
       const stage=forageStage(state,n);
-      if(!stage.loot||n.mesh&&!isVisibleInScene(n.mesh))continue;
+      const visitorLoot=visitScenery&&state.realm?.visitHarvestLoot?.includes(n.id);
+      if((!stage.loot&&!visitorLoot)||n.mesh&&!isVisibleInScene(n.mesh))continue;
       if(state.buildings.some(p=>pointUnderBuilding(p,n,.25))||state.jobs.some(j=>!j.upgrade&&pointUnderBuilding(j.pose,n,.22)))continue;
       seen.add(n.id);
       if(!lootModels.has(n.id)){
         const group=new THREE.Group();forageDrops.add(group);lootModels.set(n.id,group);
-        const log=n.type==='tree',y=walkingHeight(n.x,n.z);
-        object(log?'wood':'flint',log?1.12:.58,group,n.x,n.z,y,.42);
-        if(log)object('stump',.52,group,n.x+.46,n.z-.32,y,0);
+        const log=n.type==='tree',p=visitorLoot?visitPickupPoint(n):n,y=walkingHeight(p.x,p.z);
+        object(log?'wood':'flint',log?1.12:.58,group,p.x,p.z,y,.42);
+        if(log&&!visitorLoot)object('stump',.52,group,n.x+.46,n.z-.32,y,0);
       }
     }
     for(const [id,group] of lootModels)if(!seen.has(id)){group.removeFromParent();lootModels.delete(id);}
@@ -740,7 +763,7 @@ export async function createSettlementView(container, state, village, {extension
   const plantingSoil=new THREE.Mesh(new THREE.CircleGeometry(.44,12).rotateX(-Math.PI/2),plantingSoilMaterial);
   plantingSoil.receiveShadow=true;plantingSoil.visible=false;scene.add(plantingSoil);
   function renderTownTrees(dt){
-    const stamp=residentScenery||visitScenery?forageVisualKey(state):'';
+    const stamp=residentScenery||visitScenery?forageVisualKey(state)+'|'+(state.realm?.visitHarvestLoot??[]).join(','):'';
     if(treeCoverStamp!==incidentLayout||stamp!==forageStamp){
       forageStamp=stamp;
       let remapBlossom=treeCoverStamp!==incidentLayout;

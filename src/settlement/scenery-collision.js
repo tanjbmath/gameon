@@ -1,5 +1,5 @@
 import {elevation,landscapeDecor} from './landscape.js';
-import {forageStage,resourceNode} from './resident-forage.js';
+import {forageStage,resourceNode,fernWeeds,plantedResource} from './resident-forage.js';
 
 // Surveyed with downward rays on the actual mountain GLB at uniform .053
 // fractions of its longest dimension (renderer scales the same way).
@@ -86,20 +86,24 @@ export function blocksScenery(state,from,to,foot){
   return h>foot+.015&&(start<=foot+.02||h>start+.025||sceneryTop(state,to,0)>sceneryTop(state,from,0)+.035);
 }
 
-// Only public, static and currently changed rocks cross the visit connection.
-// Keep collection/loot and inventory on the host.
-const publicRocks=new Set(world.map(resourceNode).filter(n=>n?.type==='rock').map(n=>n.id));
+// Public visible changes only. The host's inventory, pickups and private
+// resource records never travel over the connection. This includes the
+// rendered foliage as well as the collision-bearing rock geometry.
+const staticProps=new Map([...world.map(resourceNode).filter(Boolean),...fernWeeds].map(n=>[n.id,n.type]));
+const knownProps=trees=>new Map([...staticProps,...(trees??[]).map(plantedResource).filter(Boolean).map(n=>[n.id,n.type])]);
 export function visibleRockPatches(state){
-  const current=state.realm?.forage?.patches??{};
-  return Object.entries(current).filter(([id,p])=>publicRocks.has(id)&&p?.until>state.time).slice(0,180)
+  const current=state.realm?.forage?.patches??{},known=knownProps(state.townTrees);
+  return Object.entries(current).filter(([id,p])=>known.has(id)&&p?.until>state.time).slice(0,360)
     .map(([id,p])=>[id,p.hits,p.until]);
 }
-export function decodeRockPatches(raw,time){
-  if(!Array.isArray(raw)||raw.length>180)return {};
+export function decodeRockPatches(raw,time,trees=[]){
+  if(!Array.isArray(raw)||raw.length>360)return {};
+  const known=knownProps(trees);
   return Object.fromEntries(raw.flatMap(row=>{
     if(!Array.isArray(row)||row.length!==3)return [];
-    const [id,hits,until]=row;
-    return publicRocks.has(id)&&Number.isInteger(hits)&&hits>=1&&hits<=3&&typeof until==='number'&&until>time&&until<=time+181
+    const [id,hits,until]=row,kind=known.get(id),heavy=kind==='rock'||kind==='tree';
+    const limit=heavy?3:1,maxTime=heavy&&hits<3?451:heavy?151:61;
+    return kind&&Number.isInteger(hits)&&hits>=1&&hits<=limit&&typeof until==='number'&&until>time&&until<=time+maxTime
       ?[[id,{hits,until,loot:false}]]:[];
   }));
 }

@@ -1,3 +1,4 @@
+import {jobActionCandidate,makeJobRoute,jobGuideText,paintJobMarker} from './resident-job-guidance.js';
 import {nearestTraversalLadder,traversalRoute} from './resident-traversal.js';
 import {roomSeats,homeSeats,publicSeats,reachableSeats} from './resident-seating.js';
 import {woolTargets,sheepInReach,useWoolTarget,woolCount} from './resident-wool.js';
@@ -13,7 +14,7 @@ import {applyLandingAction,chooseLandingPath,landingGoal,landingName,landingPath
 import {advanceRiverLine,castRiverLine,landRiverCatch,reelRiverFish,riverCastTarget} from './resident-fishing.js';
 import {waterHeight} from './fishing.js';
 import {claimVisitWork,visitWorkKey} from './resident-visit-work.js';
-import {classroomSeat} from './resident-class.js';
+import {classroomSeat,classroomJobTarget} from './resident-class.js';
 import {makeClassPanel} from './resident-class-panel.js';
 import {equipResidentGear,mountResidentPersonalUI} from './resident-personal-store.js';
 import {forageGesture,handoffCue,residentJobCarry,residentJobCue} from './resident-job-art.js';
@@ -133,6 +134,7 @@ document.body.insertAdjacentHTML('beforeend',`
   <p class="plate" id="pov-screen-note" role="status" hidden></p>
   <span class="plate coop-remote-tag" id="coop-guest-tag" aria-hidden="true" hidden>Guest</span>
   <div class="plate" id="resident-job-guide" role="status" hidden></div>
+  <span id="resident-job-pin" aria-hidden="true" hidden></span>
   <button class="plate" id="resident-landing-guide" data-act="journal" hidden></button>
   <p class="plate" id="resident-fishing-guide" role="status" hidden></p>
   <div class="plate" id="pov-raid-cue" role="status" hidden></div>
@@ -234,7 +236,7 @@ function syncTownTraversal(now,visit=false){
   const stamp=String(visit)+heroLayoutKey(s);
   if(stamp===townTraversalStamp)return;
   townTraversalStamp=stamp;
-  view.setTraversalRoute(visit?null:traversalRoute(heroGround(s)));
+  view.setTraversalRoute(traversalRoute(heroGround(s)));
 }
 syncTownTraversal(performance.now());
 let sheetMarkup='',footMarkup='',report=null;
@@ -351,8 +353,8 @@ function updateLookMode(mode){
 let lastTraversalVisit=false;
 const obscured=()=>[world,...document.querySelectorAll('body > :is(header,aside,#alerts,#bottom,#pins)')];
 const heroPOV=createHeroPOV({surface:$('#pov-surface'),joystick:$('#pov-stick'),state:s,
-  canTraverse:()=>!coopHost?.visitActive(),traversalPaused:()=>Boolean(riverLine||homePlacement),
-  routeChanged:route=>view.setTraversalRoute(coopHost?.visitActive()?null:route),
+  canTraverse:()=>true,traversalPaused:()=>Boolean(riverLine||homePlacement),
+  routeChanged:route=>view.setTraversalRoute(route),
   sensitivity:()=>preferences.sensitivity/100,canControl:()=>!!povHero&&!cottageOpening&&!restingAtHome&&!classSession&&!controlsOpen&&!craftDialog.open&&!homeMenuDialog.open&&!personalStoreDialog.open&&!dialog.open&&!document.hidden&&rotatePanel.hidden,lookMode:updateLookMode,changed:()=>view.invalidate(),leave:()=>heroPOV.seated?standFromSeat():riverLine?stopResidentFishing():homePlacement?cancelHomePlacement():cottageInside&&!povStatus?dismissPOVDialogue():exitHeroView(),interact:usePOVInteraction});
 
 const parcel=createParcelHUD({state:s,village:game.village,hero:heroPOV,view,$,
@@ -372,7 +374,7 @@ $('#pov-surface').addEventListener('pointerdown',event=>{
 },{passive:true});
 const povSpeaker=povDialogue.querySelector('strong'),povLine=povDialogue.querySelector('span');
 fitDirectionGuide(document.querySelector('#hero-pov'));
-const jobOptions=povDialogue.querySelector('.resident-job-options'),jobGuide=$('#resident-job-guide');
+const jobOptions=povDialogue.querySelector('.resident-job-options'),jobGuide=$('#resident-job-guide'),jobPin=$('#resident-job-pin');
 function clearJobOffer(){jobLeadOffer=null;jobOptions.hidden=true;jobOptions.replaceChildren();}
 function dismissPOVDialogue(){talkUntil=0;parcelOffer=null;clearJobOffer();povDialogue.hidden=true;}
 function updatePocket(){
@@ -398,29 +400,24 @@ function activeJobRecipient(){
   const job=residentWork(s).job,definition=residentJobs[job?.id];
   if(!definition?.steps[job.index]?.handoff)return null;
   return jobRecipient(s,definition.district,game.village.people,townFrontier.watchResidents(),p=>{
-    if(definition.district==='watch')return !p.away;
+    if(definition.district==='watch')return !p.away&&heroPOV.navigation?.clear(p);
     const appearance=game.village.visual(p);
-    return !appearance.hidden&&!appearance.sleeping;
+    return !appearance.hidden&&!appearance.sleeping&&heroPOV.navigation?.clear(p);
   });
 }
-let jobRouteKey='',jobRouteNext=0,jobRoute=null;
+const nextJobPoint=makeJobRoute();
 function updateJobGuide(){
-  const eye=heroPOV.pose,nav=heroPOV.navigation;
-  const job=residentWork(s).job;
-  const target=!cottageInside&&!riverLine&&eye&&residentJobTarget(s,nav,activeJobRecipient());
-  const indoorDelivery=cottageInside&&residentJobs[job?.id]?.steps[job.index]?.handoff;
-  jobGuide.hidden=!target&&!indoorDelivery;view.setResidentJobStation(target||null);
-  if(!target){if(indoorDelivery)setText(jobGuide,'Step outside to hand in your work');return;}
-  const dx=target.stand.x-eye.x,dz=target.stand.z-eye.z,dist=Math.hypot(dx,dz);
-  const key=target.id+':'+target.index;
-  if(key!==jobRouteKey||performance.now()>=jobRouteNext){
-    jobRouteKey=key;jobRouteNext=performance.now()+1000;
-    jobRoute=dist>2?nav.route(eye,target.stand):null;
-  }
-  const next=jobRoute?.find(p=>Math.hypot(p.x-eye.x,p.z-eye.z)>1.2)??target.stand;
-  const direction=Math.atan2(next.x-eye.x,next.z-eye.z)-eye.yaw;
-  const arrow=['↑','↗','→','↘','↓','↙','←','↖'][((Math.round(direction/(Math.PI/4))%8)+8)%8];
-  setText(jobGuide,dist>2.2?arrow+' '+target.spot+' · '+Math.ceil(dist)+' m':target.classSeat?'Go inside and sit at a desk':target.handoff&&!target.recipient?'Wait for a lead to come outside':target.label+' · '+(target.index+1)+'/'+target.total);
+  const eye=heroPOV.pose,nav=heroPOV.navigation,job=residentWork(s).job;
+  const suspended=!job||!eye||!nav||riverLine||povStatus||controlsOpen||classSession||homePlacement||!rotatePanel.hidden||dialog.open||craftDialog.open||homeMenuDialog.open||personalStoreDialog.open;
+  const target=suspended?null:cottageInside?classroomJobTarget(job,townInterior?.site,townInterior?.room,nav):residentJobTarget(s,nav,activeJobRecipient());
+  view.setResidentJobStation(!cottageInside?target:null);
+  jobGuide.hidden=suspended||(!target&&!cottageInside);jobPin.hidden=true;
+  if(!target){nextJobPoint(null);if(!suspended&&cottageInside)setText(jobGuide,'Step outside to continue the job');return;}
+  const next=nextJobPoint(target,eye,nav);
+  const use=target.indoor?classroomSeat(townInterior?.site,townInterior?.room,eye,nav):canUseJobTarget(target,eye,nav,s);
+  const ready=Boolean(use&&jobActionCandidate(target,eye,view.projectPOV));
+  setText(jobGuide,jobGuideText(target,eye,next,ready));
+  paintJobMarker(jobPin,target,eye,nav,view.projectPOV,next,jobGuide);
 }
 function sayInPOV(name,line,ms=6500){
   povSpeaker.textContent=name;povLine.textContent=line;
@@ -526,7 +523,7 @@ function currentPOVTarget(){
       if(homeBedInReach(eye,nav,privateBed))add('rest','Lie down',privateBed,.80);
     }else if(townInterior){
       const seat=residentWork(s).job?.id==='classwork'&&residentWork(s).job.index===0&&classroomSeat(townInterior.site,townInterior.room,eye,nav);
-      if(seat)add('class-seat','Sit for arithmetic',seat.focus,.82,seat);
+      if(seat)add('class-seat','Sit for arithmetic',seat.focus,.9,seat);
       if(nearInteriorExit(eye,townInterior.room))add('exit','Open door',townInterior.room.door,1.57);
     }else{
       if(nearCottageExit(eye))add('exit','Open door',cottageRoom.door,1.32);
@@ -553,11 +550,7 @@ function currentPOVTarget(){
       add('landing-step',story.label,focus,.95,{...story,chapter:storyId});
     }
     const work=residentJobTarget(s,nav,activeJobRecipient());
-    if(canUseJobTarget(work,eye,nav)){
-      const near=Math.hypot(eye.x-work.focus.x,eye.z-work.focus.z)<.45;
-      const focus=near?{x:eye.x+Math.sin(eye.yaw),z:eye.z+Math.cos(eye.yaw)}:work.focus;
-      add('job-step',work.label,focus,work.handoff?1.42:work.weedId?.26:1.05,work);
-    }
+    if(canUseJobTarget(work,eye,nav,s)){const hit=jobActionCandidate(work,eye,view.projectPOV);if(hit)add('job-step',work.label,hit.point,hit.lift,work);}
     for(const node of view.nearbyForage(eye)){
       if((work?.id==='weeding'&&node.type==='weed')||!forageInReach(s,node,eye,nav))continue;
       const label=foragePrompt(s,node);
@@ -575,7 +568,7 @@ function currentPOVTarget(){
       add('lantern-take','Pick up lantern',anchor??lanternPickup,anchor?.lift??1.38);
     }
     for(const person of townResidentsInReach({state:s,village:game.village,eye,nav,watch})){
-      if(work?.handoff&&work.recipient===person.id&&canUseJobTarget(work,eye,nav))continue;
+      if(work?.handoff&&work.recipient===person.id&&canUseJobTarget(work,eye,nav,s))continue;
       const name=r.people[person.id]?.name??person.name;
       const district=r.people[person.id]?.sector;
       if(person.id===keeper?.id)add('lantern-deliver','Give lantern to '+name,person,1.42,person);
@@ -585,11 +578,13 @@ function currentPOVTarget(){
       else add('resident','Talk to '+name,person,1.42,person);
     }
   }
-  if(!coopHost?.visitActive()){
+  {
     const lesson=residentWork(s).job?.id==='classwork';
     const seats=personalInside?homeSeats(s,'interior'):townInterior?roomSeats(townInterior.room,townInterior.key,lesson):cottageInside?roomSeats(cottageRoom,'rowan'):publicSeats(s).concat(homeSeats(s,'garden'),view.nearbyPublicSeats(eye));
     for(const p of reachableSeats(seats,eye,nav))add('sit','Sit down · '+p.name,p,p.h,p);
   }
+  const active=targets.find(t=>t.kind==='job-step'||t.kind==='class-seat');
+  if(active){const h=jobActionCandidate({focus:active.point,classSeat:active.kind==='class-seat',indoor:active.kind==='class-seat',...(active.kind==='job-step'?active.resident:{})},eye,view.projectPOV);if(h)return {...active,at:h.at};}
   return pickPOVTarget(eye,targets,view.projectPOV);
 }
 function updatePOVInteractions(now=performance.now()){
@@ -615,11 +610,12 @@ function updatePOVInteractions(now=performance.now()){
   }
   const target=currentPOVTarget();
   if(target?.kind==='fish')view.setResidentFishing(null,true);
-  targetMarker.hidden=povButton.hidden=!target;
+  const taskActive=target&&(target.kind==='job-step'||target.kind==='class-seat');
+  povButton.hidden=!target;targetMarker.hidden=!target||Boolean(taskActive&&!jobPin.hidden);
   if(target){
     // Keep the right-thumb action fixed, while the mark follows the exact
     // person or object the action will affect.
-    setText(povButton,target.label);
+    setText(povButton,taskActive&&povLookMode!=='touch'?'E · '+target.label:target.label);
     setText(targetLabel,(povLookMode==='touch'?'':'E · ')+target.label);
     targetMarker.style.translate=Math.round(target.at.x)+'px '+Math.round(target.at.y)+'px';
   }
@@ -659,9 +655,8 @@ function updateLanternGuide(now){
 }
 // Match building identity and fitted variant, not merely the interior art.
 function coopEye(){
-  if(heroPOV.seated)return null;
-  if(!povHero||povStatus||personalInside||!heroPOV.pose)return null;
-  const space=townInterior?sharedRoomId(townInterior.site,townInterior.key):cottageInside?'cottage':undefined;
+  if(!povHero||povStatus||!heroPOV.pose)return null;
+  const space=personalInside?'host-home':townInterior?sharedRoomId(townInterior.site,townInterior.key):cottageInside?'cottage':undefined;
   return cottageInside&&!space?null:{...heroPOV.pose,moving:lastWalking,space,look:residentLook(s)};
 }
 function cottageHeader(){
@@ -841,7 +836,7 @@ async function openPersonalHome(){
     const next=heroPOV.enterSpace(cottage.spawn,personalRoomNavigation());
     if(!next)return;
     personalInside=cottageInside=true;dismissPOVDialogue();
-    view.setCottage(room);view.setHeroPOV(next);
+    view.setCottage(room,'host-home');view.setHeroPOV(next);
     cottageHeader();
   }catch{if(cottageOpening===pending)sayInPOV('My home','The door didn’t open. Try again.');}
   finally{if(cottageOpening===pending){cottageOpening=null;updatePOVInteractions();}}
@@ -917,6 +912,7 @@ function enterResidentView(pointer){
 }
 function exitHeroView(){
   if(!povHero)return;
+  view.setResidentJobStation(null);jobPin.hidden=true;
   townTraversalStamp='';townTraversalNext=0;
   standFromSeat();
   craftPanel.close();
@@ -1351,18 +1347,17 @@ function frame(now) {
   }else{
     let heroWalk=null;
     if(povHero){
-      if(heroPOV.seated&&coopHost?.visitActive())standFromSeat();
       syncTownInterior();
       heroWalk=heroPOV.tick(elapsed);
       lastWalking=(heroWalk?.distance??0)>.002;
-      const eye=heroPOV.pose,trail=heroPOV.route,canJump=!heroPOV.seated&&!cottageInside&&!povStatus&&!riverLine&&!homePlacement&&!controlsOpen&&rotatePanel.hidden&&!dialog.open&&!craftDialog.open&&!personalStoreDialog.open&&!homeMenuDialog.open&&!coopHost?.visitActive();
+      const eye=heroPOV.pose,trail=heroPOV.route,canJump=!heroPOV.seated&&!cottageInside&&!povStatus&&!riverLine&&!homePlacement&&!controlsOpen&&rotatePanel.hidden&&!dialog.open&&!craftDialog.open&&!personalStoreDialog.open&&!homeMenuDialog.open;
       $('#pov-jump').hidden=!(canJump&&touchPOV);
       const ladder=nearestTraversalLadder(trail,eye);
       const climbTip=$('#pov-climb-tip'),byLadder=ladder&&eye&&Math.hypot(eye.x-ladder.x,eye.z-ladder.z)<2;
       climbTip.hidden=!(canJump&&eye&&trail&&(ladder||Number.isFinite(trail.x)&&Math.hypot(eye.x-trail.x,eye.z-trail.z)<7)&&!eye.climbing);
       if(!climbTip.hidden)setText(climbTip,ladder?.tower?(byLadder&&eye.footY>=ladder.top-.08?'Move to the ladder to climb down':byLadder?'Move forward to climb':ladder.name+' · Climb the ladder'):byLadder?'Move into the ladder to climb':'Timber Lookout · Try the stairs or jump up');
       if(lastTraversalVisit!==Boolean(coopHost?.visitActive())){
-        lastTraversalVisit=Boolean(coopHost?.visitActive());view.setTraversalRoute(lastTraversalVisit?null:trail);
+        lastTraversalVisit=Boolean(coopHost?.visitActive());view.setTraversalRoute(trail);
       }
     }else{input.flush();view.setResidentJobStation(null);syncTownTraversal(now,Boolean(coopHost?.visitActive()));}
     if(now<lanternThanksUntil)view.invalidate();

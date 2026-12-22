@@ -96,3 +96,7 @@ export function forageVisualKey(s){
   return Object.entries(marks).filter(([,m])=>m?.until>now(s)).map(([id,m])=>
     id+'='+m.hits+','+Number(m.loot)+','+Math.min(38,Math.ceil(m.until-now(s)))).join('|');
 }
+
+// Visit resources remain on the host. The visitor's one-time local pickup
+// sits beside the unchanged world object, rather than hiding its collider.
+export const visitPickupPoint=node=>({x:node.x+.78,z:node.z+.48});

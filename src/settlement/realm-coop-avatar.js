@@ -15,6 +15,7 @@ export function createCoopAvatar(scene,assets,ground,reduced){
   }
   function set(pose){
     if(!pose){if(root)clear();return;}
+    if(pose.seat)pose={...pose,x:pose.seat.x,z:pose.seat.z,yaw:pose.seat.yaw,footY:ground(pose.seat.x,pose.seat.z)+pose.seat.h,seated:true,moving:false};
     if(pose.hero==='resident'){
       const looks=pose.look??residentLookDefaults,name='resident:'+JSON.stringify(looks);
       if(name!==model){
@@ -41,7 +42,7 @@ export function createCoopAvatar(scene,assets,ground,reduced){
       root.position.set(pose.x,ground(pose.x,pose.z),pose.z);
       root.rotation.y=pose.yaw;
       mixer=new THREE.AnimationMixer(root);
-      for(const [key,clipName] of [['walk','Walking_A'],['idle','Idle']]){
+      for(const [key,clipName] of [['walk','Walking_A'],['idle','Idle'],['sit','Sit_Floor_Idle']]){
         const clip=[...asset.animations,...assets.workAnimations.animations].find(c=>c.name===clipName);
         if(clip)tracks[key]=mixer.clipAction(clip);
       }
@@ -59,14 +60,15 @@ export function createCoopAvatar(scene,assets,ground,reduced){
     const a=reduced.matches||distance>2.5?1:1-Math.exp(-dt*18);
     root.position.x+=(target.x-root.position.x)*a;
     root.position.z+=(target.z-root.position.z)*a;
-    root.position.y=ground(root.position.x,root.position.z);
+    const foot=Number.isFinite(target.footY)?target.footY:ground(root.position.x,root.position.z);
+    const smoothY=root.position.y+(foot-root.position.y)*a;root.position.y=smoothY;
     const turn=target.yaw-root.rotation.y;
     root.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*a;
-    const motion=!reduced.matches&&(distance>.045||target.moving&&now-lastInMotion<250)?'walk':'idle';
+    const motion=target.seated?'sit':!reduced.matches&&(distance>.045||target.moving&&now-lastInMotion<250)?'walk':'idle';
     if(resident){
-      Object.assign(resident.person,{x:root.position.x,z:root.position.z,facing:target.yaw,moving:motion==='walk'});
-      resident.draw(dt,true);root.position.y=ground(root.position.x,root.position.z);
-      return {x:root.position.x,z:root.position.z};
+      Object.assign(resident.person,{x:root.position.x,z:root.position.z,facing:target.yaw,moving:motion==='walk',seated:target.seated===true});
+      resident.draw(dt,true);root.position.y=smoothY;
+      return {x:root.position.x,z:root.position.z,footY:root.position.y};
     }
     if(motion!==working){
       const previous=tracks[working],next=tracks[motion];
@@ -81,13 +83,14 @@ export function createCoopAvatar(scene,assets,ground,reduced){
       working=motion;
     }
     mixer.update(dt);
-    return {x:root.position.x,z:root.position.z};
+    return {x:root.position.x,z:root.position.z,footY:root.position.y};
   }
   return {set,draw,get settling(){
     if(!root||!target)return false;
     const turn=target.yaw-root.rotation.y;
     return Math.hypot(target.x-root.position.x,target.z-root.position.z)>.006
       ||Math.abs(Math.atan2(Math.sin(turn),Math.cos(turn)))>.006
+      ||Number.isFinite(target.footY)&&Math.abs(target.footY-root.position.y)>.006
       ||performance.now()-lastInMotion<275||performance.now()<animationUntil;
   }};
 }
