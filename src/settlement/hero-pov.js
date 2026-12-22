@@ -1,3 +1,7 @@
+import {westwatchObstacles,westwatchLadders} from './westwatch-layout.js';
+import {raisedDoor,raisedDoorWalls,stepFloorOnDoors} from './raised-doors.js';
+import {blocksScenery,sceneryTop} from './scenery-collision.js';
+import {elevation} from './landscape.js';
 import {footHeight,requestJump,traversalRoute,walkVertical} from './resident-traversal.js';
 import {landingBlocks,landingPhase} from './resident-landing.js';
 import {homeBlocks} from './resident-home.js';
@@ -27,7 +31,7 @@ export function moveHero(eye,vector,seconds,nav){
   const sin=Math.sin(eye.yaw),cos=Math.cos(eye.yaw);
   const dx=(-vector.z*sin-vector.x*cos)*amount;
   const dz=(-vector.z*cos+vector.x*sin)*amount;
-  const can=to=>nav.clear(to)&&nav.lineClear(eye,to);
+  const can=to=>nav.clear(to)&&nav.lineClear(eye,to)&&!(nav.sceneryBlocks?.(eye,to,elevation(to.x,to.z)+.26));
   const dest={x:eye.x+dx,z:eye.z+dz};
   if(can(dest)){eye.x=dest.x;eye.z=dest.z;return true;}
   // Slide along a building edge instead of pushing through it or stopping at
@@ -40,24 +44,30 @@ export function moveHero(eye,vector,seconds,nav){
 
 export function heroLayoutKey(s){
   return JSON.stringify([s.ownedPlots,s.buildings.map(p=>[p.id,p.kind,p.x,p.z,p.angle,p.era,p.finish,p.level]),
-    s.jobs.filter(j=>!j.upgrade).map(j=>j.pose),s.realm.castle?.cursor,s.realm.castle?.openings,s.realm.residentHome,s.realm.landing?.z,landingPhase(s),s.realm.landing?.helped?s.realm.landing.path:null]);
+    s.jobs.filter(j=>!j.upgrade).map(j=>j.pose),s.realm.watch,Boolean(s.realm.training),s.realm.castle?.cursor,s.realm.castle?.openings,s.realm.residentHome,s.realm.landing?.z,landingPhase(s),s.realm.landing?.helped?s.realm.landing.path:null]);
 }
 
 export function heroGround(s){
   const canopies=s.buildings.filter(hasWalkThroughCanopy).flatMap(canopyObstacles);
-  const places=s.buildings.filter(p=>!hasWalkThroughCanopy(p))
+  const stairs=s.buildings.map(raisedDoor).filter(Boolean),stairIds=new Set(stairs.map(d=>d.site.id));
+  const places=s.buildings.filter(p=>!hasWalkThroughCanopy(p)&&!stairIds.has(p.id))
     .concat(s.jobs.filter(j=>!j.upgrade).map(j=>j.pose));
-  return makeNavigation(places,s.ownedPlots,.36,castleObstacles(s).concat(canopies,homeBlocks(s),landingBlocks(s)));
+  const nav=makeNavigation(places,s.ownedPlots,.36,castleObstacles(s).concat(westwatchObstacles(s),canopies,homeBlocks(s),landingBlocks(s),stairs.flatMap(raisedDoorWalls)));
+  nav.watchLadders=westwatchLadders(s,nav);
+  nav.stepFloor=(p,cap)=>stepFloorOnDoors(stairs,p,cap);
+  nav.sceneryBlocks=(a,b,y)=>blocksScenery(s,a,b,y);
+  nav.sceneryTop=(p,pad,cap)=>sceneryTop(s,p,pad,cap);
+  return nav;
 }
 
 export function createHeroPOV({surface,joystick,state,canControl,changed,leave,interact,canTraverse=()=>false,traversalPaused=()=>false,routeChanged=()=>{},sensitivity=()=>1,lookMode=()=>{}}){
   const saved=new Map(),keys=new Set();
-  let eye=null,nav=null,layout='',remaining=0,look=null,street=null,manual=null,route=null;
+  let eye=null,nav=null,layout='',remaining=0,look=null,street=null,manual=null,route=null,seatSaved=null;
   const allowed=()=>Boolean(eye&&canControl());
   let touchMode=false,lockDenied=false,lockPending=false;
   const locked=()=>document.pointerLockElement===surface;
   const lockSupported=()=>typeof surface.requestPointerLock==='function'&&!lockDenied;
-  const stick=bindFloatingJoystick({world:surface,joystick,canStart:()=>allowed()&&touchMode&&!manual,
+  const stick=bindFloatingJoystick({world:surface,joystick,canStart:()=>allowed()&&touchMode&&!manual&&!seatSaved,
     acceptPointer:event=>event.pointerType!=='mouse'});
   const turn=(dx,dy)=>turnHero(eye,dx*sensitivity(),dy*sensitivity());
   const walkingKeys=['KeyW','KeyA','KeyS','KeyD'];
@@ -126,7 +136,7 @@ export function createHeroPOV({surface,joystick,state,canControl,changed,leave,i
     if(event.code==='Escape'){event.preventDefault();if(locked()){reset();unlock();}else leave();return;}
     if(event.code==='Space'&&verticalAllowed()&&!/^(INPUT|TEXTAREA|SELECT)$/.test(event.target?.tagName??'')&& !event.target?.isContentEditable){event.preventDefault();if(!event.repeat)jump();return;}
     if(event.code==='KeyE'&&interact&&!manual){event.preventDefault();if(!event.repeat)interact();return;}
-    if(manual&&walkingKeys.includes(event.code)){event.preventDefault();return;}
+    if((manual||seatSaved)&&walkingKeys.includes(event.code)){event.preventDefault();return;}
     if(![...walkingKeys,...turningKeys].includes(event.code))return;
     event.preventDefault();keys.add(event.code);
   });
@@ -134,9 +144,9 @@ export function createHeroPOV({surface,joystick,state,canControl,changed,leave,i
   function suspend(){reset();unlock();}
   window.addEventListener('blur',suspend);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)suspend();});
-  const verticalAllowed=()=>allowed()&&!street&&!manual&&canTraverse()&&!traversalPaused();
+  const verticalAllowed=()=>allowed()&&!street&&!manual&&!seatSaved&&canTraverse()&&!traversalPaused();
   function jump(){return verticalAllowed()&&requestJump(eye);}
-  function publishRoute(next){if(route?.x===next?.x&&route?.z===next?.z)return;route=next;routeChanged(route);}
+  function publishRoute(next){if(route?.x===next?.x&&route?.z===next?.z&&route?.towers?.map(x=>x.tower).join()===next?.towers?.map(x=>x.tower).join())return;route=next;routeChanged(route);}
   function refresh(){
     const signature=heroLayoutKey(state);
     if(signature===layout&&nav)return;
@@ -150,6 +160,18 @@ export function createHeroPOV({surface,joystick,state,canControl,changed,leave,i
   }
   return {
     jump,
+    get seated(){return Boolean(seatSaved);},
+    sit(pose){
+      if(!eye||manual||seatSaved||!nav?.clear(eye)||!Number.isFinite(pose.eyeY))return null;
+      reset();seatSaved=eye;eye={...eye,...pose,seated:true,pitch:-.08};changed();return eye;
+    },
+    stand(){
+      if(!seatSaved)return eye;
+      reset();const yaw=eye.yaw,pitch=eye.pitch;
+      eye=seatSaved;seatSaved=null;eye.yaw=yaw;eye.pitch=pitch;
+      if(!street){layout='';refresh();}
+      changed();return eye;
+    },
     get route(){return route;},
     get pose(){return eye;},
     get navigation(){return nav;},
@@ -161,7 +183,7 @@ export function createHeroPOV({surface,joystick,state,canControl,changed,leave,i
       return eye;
     },
     enterSpace(start,interiorNav){
-      if(!eye||street||!interiorNav.clear(start))return null;
+      if(seatSaved||!eye||street||!interiorNav.clear(start))return null;
       reset();street=eye;
       eye={...start,id:street.id};nav=interiorNav;
       changed();return eye;
@@ -169,12 +191,14 @@ export function createHeroPOV({surface,joystick,state,canControl,changed,leave,i
     updateSpaceNavigation(interiorNav){if(street&&eye&&interiorNav.clear(eye))nav=interiorNav;},
     leaveSpace(){
       if(!street)return eye;
+      if(seatSaved)this.stand();
       reset();eye=street;street=null;
       layout='';remaining=.4;nav=null;refresh();
       changed();return eye;
     },
     spectate(){
       if(!eye||manual)return eye;
+      if(seatSaved)this.stand();
       reset();manual=eye;
       eye={...eye,spectating:true};
       changed();return eye;
@@ -186,11 +210,11 @@ export function createHeroPOV({surface,joystick,state,canControl,changed,leave,i
       changed();return eye;
     },
     captureMouse,suspend,
-    exit(){eye=null;nav=null;street=null;manual=null;layout='';lockPending=false;suspend();},
+    exit(){if(seatSaved)this.stand();eye=null;nav=null;street=null;manual=null;layout='';lockPending=false;suspend();},
     tick(seconds){
       if(!allowed()||!seconds)return null;
       const dt=Math.min(seconds,.075);
-      if(!street&&!manual){remaining-=dt;if(remaining<=0){remaining=.4;refresh();}}
+      if(!street&&!manual&&!seatSaved){remaining-=dt;if(remaining<=0){remaining=.4;refresh();}}
       const v={x:stick.vector.x+Number(keys.has('KeyD'))-Number(keys.has('KeyA')),
         z:stick.vector.z+Number(keys.has('KeyS'))-Number(keys.has('KeyW'))};
       const turned=turnHero(eye,145*dt*(Number(keys.has('ArrowRight'))-Number(keys.has('ArrowLeft'))),
@@ -206,7 +230,7 @@ export function createHeroPOV({surface,joystick,state,canControl,changed,leave,i
         const steps=Math.ceil(dt/.018);
         for(let i=0;i<steps;i++)walkVertical(eye,dx/steps,dz/steps,dt/steps,nav,route,north);
         moved=eye.x!==x||eye.z!==z||Math.abs(footHeight(eye)-h)>.0001;
-      }else if(!manual){
+      }else if(!manual&&!seatSaved){
         if(!street&&Number.isFinite(eye.footY)){
           delete eye.footY;delete eye.vy;eye.grounded=true;eye.climbing=false;changed();
         }

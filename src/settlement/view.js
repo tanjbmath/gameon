@@ -1,3 +1,10 @@
+import {residentMarkerScreen} from './resident-marker.js';
+import {woolPickups,sheepRecentlyShorn} from './resident-wool.js';
+import {handmadeDecorAssets} from './handmade-decor.js';
+import {createCraftBenchArt} from './resident-craft-art.js';
+import {historicDoorKinds} from './town-door-catalog.js';
+import {raisedDoor,stepFloorOnDoors} from './raised-doors.js';
+import {mountMountainTrail} from './scenery-trail-art.js';
 import {makeTraversalScene} from './resident-traversal-scene.js';
 import {fernWeeds,forageStage,forageVisualKey,plantedResource,resourceNode} from './resident-forage.js';
 import {makeLandingArt} from './resident-landing-art.js';
@@ -12,7 +19,7 @@ import {createFlowerWorld} from './flower-world.js';
 import { lookForSeason } from './seasons.js';
 import { canopyAt, canopyDuration, isDeciduous, seasonVisual, treeSeasonKey } from './seasonal-canopy.js';
 import { createSeasonalTreeMaterials } from './seasonal-tree-material.js';
-import { blossomShades, clustersFor, clusterSizeFor, orphanClusters, planBlossom, shadeFor } from './blossom.js';
+import { blossomShades, clustersFor, clusterSizeFor, orphanClusters, planBlossom, groupBlossomTiles, shadeFor } from './blossom.js';
 import {activeTownIncident} from './town-incidents.js';
 import {droughtCropHealth} from './incident-recovery.js';
 import {createPassingTraffic,trafficPose} from './passing-traffic.js';
@@ -84,7 +91,7 @@ import {createPlayerWalker} from './avatar-walker.js';
 import {makeAvatarVisual, visitorPose} from './avatar-visual.js';
 
 const modelFiles = import.meta.glob(['../assets/forest/*.glb', '../assets/forest/pickaxe.gltf', '../assets/settlement/*.glb',
-  '../assets/upgrades/gardenGazebo.glb', '../assets/upgrades/{openJournal,hayBale,berryBasket,handSaw,woodPlankStack}.gltf'],
+  '../assets/upgrades/gardenGazebo.glb', '../assets/upgrades/{openJournal,hayBale,berryBasket,handSaw,woodPlankStack,gardenBench}.gltf'],
   { eager: true, query: '?url', import: 'default' });
 const URLs = Object.fromEntries(Object.entries(modelFiles).map(([file, url]) => [file.split('/').at(-1).replace(/\.(glb|gltf)$/, ''), url]));
 const compactMedia = matchMedia('(max-width: 740px), (pointer: coarse)');
@@ -108,7 +115,7 @@ const tentPalettes = {
   nursery: ['#bfdc99','#b4dca9','#d1e5ad'],
 };
 
-export async function createSettlementView(container, state, village, {extension,showPlayerAvatar=true,residentScenery=false,onWorldSound,onWorldSoundTrack,showReview=false,trafficPreview=null,keepFrame=false,cameraHeadroom=0,dressGround,groundReviewTint,settledSeason=false}={}) {
+export async function createSettlementView(container, state, village, {extension,showPlayerAvatar=true,residentScenery=false,visitScenery=false,onWorldSound,onWorldSoundTrack,showReview=false,trafficPreview=null,keepFrame=false,cameraHeadroom=0,dressGround,groundReviewTint,settledSeason=false}={}) {
   // keepFrame keeps the drawing buffer after a frame composites, which is what lets
   // a preview page read back the pixels it just drew. Off by default: the game
   // never reads its own frames.
@@ -153,13 +160,21 @@ export async function createSettlementView(container, state, village, {extension
       heroCamera.updateProjectionMatrix();
     }
   }
+  let stairSignature=-1,viewSills=[];
+  function viewWalkingHeight(x,z){
+    const next=incidentLayout;
+    if(stairSignature!==next){stairSignature=next;viewSills=state.buildings.map(raisedDoor).filter(Boolean);}
+    return Math.max(walkingHeight(x,z),stepFloorOnDoors(viewSills,{x,z}));
+  }
   function setHeroPOV(pose,trackRaid=null){
+    const modeChanged=Boolean(eye)!==Boolean(pose);
     if(pose&&!heroCamera)heroCamera=new THREE.PerspectiveCamera(55,width/height,.10,88);
     eye=pose;followRaid=trackRaid;
     if(pose)heroHands??=createHeroHands(assets);
     heroHands?.select(pose?.id,pose?.look??(pose?.id===residentId?residentLook(state):undefined));
     scene.fog.near=pose?19:53+cameraHeadroom;
     scene.fog.far=pose?72:155+cameraHeadroom;
+    if(modeChanged){resize();shadowDirty=true;}
     projectViewport();
   }
   function prepareCottage(){
@@ -188,6 +203,7 @@ export async function createSettlementView(container, state, village, {extension
     return entry.promise;
   }
   let personalRoom=null,homeDraw=null;
+  let craftBenchArt=null,craftPreview=null;
   function preparePersonalHome(){
     return personalRoom??=import('./town-interior-scene.js').then(m=>dressResidentRoom(m.makeTownInterior('cabin',assets),state,assets))
       .catch(error=>{personalRoom=null;throw error;});
@@ -231,7 +247,9 @@ export async function createSettlementView(container, state, village, {extension
   }
   function resize() {
     const nextWidth = container.clientWidth, nextHeight = container.clientHeight;
-    const nextRatio = Math.min(devicePixelRatio,compact() ? 1.12 : 1.5);
+    // Overhead mobile sees much more geometry than the close perspective
+    // camera. Lower only that backbuffer; DOM HUD remains native resolution.
+    const nextRatio = Math.min(devicePixelRatio,compact() ? (residentScenery&&!eye ? .90 : 1.12) : 1.5);
     if (!nextWidth || !nextHeight || (nextWidth === width && nextHeight === height && pixelRatio === nextRatio)) return;
     width = nextWidth;
     height = nextHeight;
@@ -258,6 +276,7 @@ export async function createSettlementView(container, state, village, {extension
   scene.add(sun,sun.target,hemi);
   const water = addLandscape(scene,dressGround);
   const roads=installEraRoads(scene);
+  if(residentScenery||visitScenery)mountMountainTrail(scene);
   const decor = [...landscapeDecor(),...(residentScenery?fernWeeds:[])].filter(item=>!extension?.clear(item));
   const doorstepLanes=installLocalLaneVisual(scene,decor,elevation,roads);
 
@@ -269,19 +288,20 @@ export async function createSettlementView(container, state, village, {extension
     ...Object.values(districtDressing).flatMap(({props,upgrade,flag})=>[...props,upgrade,flag]),
     ...decor.map(item => item.name), 'treeSmall','treeLarge','pine','pineSnow','pineSnowPeak','treeSmallHorizon','treeLargeHorizon','pineHorizon','pineSnowHorizon','pineSnowPeakHorizon','hero','keeper','guardian','workAnimations','tool','pickaxe','shovel',
     'mallet','flint','stump','farmSoil','farmCrop','projectBase','projectFrame','projectWall','scaffold',
-    'bucket','mug','flame','rockTall','bridge','tradeWagon','waystone','handSaw','woodPlankStack',
+    'bucket','mug','flame','rockTall','bridge','tradeWagon','waystone','handSaw','woodPlankStack','gardenBench',
   ]);
   const loader = new GLTFLoader();
   const loadUpgradeAsset = createUpgradeAssetLoader(loader);
   const flowersView=createFlowerWorld(scene,state,loader,elevation,()=>{dirty=true;shadowDirty=true;});
   const assets = Object.fromEntries(await Promise.all([...names].map(async name =>
     [name, prepareAsset(await loader.loadAsync(URLs[name]))])));
+  if(residentScenery)Object.assign(assets,handmadeDecorAssets());
   const renderExtension = await extension?.create({scene,assets,loader,walkingHeight,renderer});
   const laneScenery=new Map(), staticScenery=[], treeBatches=[],resourceBatches=[];
   const fieldNodes=new Map(),resourceCells=new Map(),resourceId=new WeakMap();
   const cell=(x,z)=>Math.floor(x/4)+':'+Math.floor(z/4);
   function registerResources(mesh,items,tree=false){
-    if(!residentScenery)return;
+    if(!residentScenery&&!visitScenery)return;
     const entries=[];
     items.forEach((item,i)=>{
       let node=resourceId.get(item);
@@ -371,7 +391,7 @@ export async function createSettlementView(container, state, village, {extension
     return geometry;
   }
   const flowerMeshGeometry=flowerGeometry();
-  let blossomFlowers=null;
+  const blossomMeshes=[];
   // A crown gets the flower model only where a petal is genuinely resolvable, and keeps
   // the dot everywhere else. The cut is the flower's own width on screen, in pixels,
   // rather than a distance, so it follows the zoom instead of the camera's position.
@@ -385,7 +405,7 @@ export async function createSettlementView(container, state, village, {extension
     const height=Math.abs(camera.top-camera.bottom)||1;
     return (renderer.domElement.clientHeight||844)/height;
   }
-  let blossomMesh=null;
+
   function crownOf(name){
     const asset=assets[name];
     if(!asset)return null;
@@ -474,11 +494,15 @@ export async function createSettlementView(container, state, village, {extension
       radiusFor:item=>{const c=crownOf(item.name);return c.r*(item.size/c.largest);},
       hidden:hiddenTrees, drawn,
     });
-    for(const mesh of [blossomMesh,blossomFlowers])if(mesh){
-      scene.remove(mesh);mesh.material.dispose();mesh.dispose();
-      // Keep the vertex/index buffers belonging to the shared base geometry.
+    for(const mesh of blossomMeshes){
+      scene.remove(mesh);mesh.material.dispose();
+      // The seasonal wrapper owns the per-tile key, but shares dot/petal
+      // position/UV/index buffers. Dispose the tile without losing shared
+      // buffers or accumulating a new key on each zoom/harvest rebuild.
+      for(const name of Object.keys(mesh.geometry.attributes))if(name!=='seasonKey')mesh.geometry.deleteAttribute(name);
+      mesh.geometry.setIndex(null);mesh.geometry.dispose();mesh.dispose();
     }
-    blossomMesh=blossomFlowers=null;
+    blossomMeshes.length=0;
     blossomAudit={clusters:0,orphans:orphanClusters(plan,drawn),trees:plan.length,
       undrawn:candidates.filter(item=>!drawn.has(item)).length};
     blossomPlanSnapshot=plan;
@@ -486,60 +510,46 @@ export async function createSettlementView(container, state, village, {extension
     const scale=pixelsPerUnit();
     blossomCutScale=scale;
     const near=entry=>entry.size*1.5*scale>=flowerPixels;
-    for(const entry of plan)entry.near=near(entry);
-    const flowerCount=plan.filter(near).reduce((sum,entry)=>sum+entry.points.length,0);
-    const dotCount=plan.filter(entry=>!near(entry)).reduce((sum,entry)=>sum+entry.points.length,0);
-    if(flowerCount){
-      blossomFlowers=new THREE.InstancedMesh(flowerMeshGeometry,blossomMaterial,flowerCount);
-      blossomFlowers.frustumCulled=false;
-      blossomFlowers.visible=false;
-      scene.add(blossomFlowers);
-    }
-    const capacity=Math.max(1,dotCount);
-    blossomMesh=new THREE.InstancedMesh(blossomGeometry,blossomMaterial,Math.max(1,capacity));
-    blossomMesh.frustumCulled=false;
-    const dummy=new THREE.Object3D(), tint=new THREE.Color();
-    const dotKeys=[], flowerKeys=[];
-    let i=0, f=0;
-    for(const entry of plan){
-      const item=entry.item, asset=assets[item.name], crown=crownOf(item.name);
-      const scale=item.size/crown.largest;
-      const shade=entry.shade, seed=entry.seed;
-      const ground=elevation(item.x,item.z);
-      const sine=Math.sin(item.rotation), cosine=Math.cos(item.rotation);
-      const phaseKey=treeSeasonKey(item.x,item.z);
-      for(const point of entry.points){
-        const u=(point.x-asset.center.x)*scale,v=(point.z-asset.center.z)*scale;
-        dummy.position.set(item.x+u*cosine+v*sine,
-          ground+(point.y-asset.bounds.min.y)*scale,item.z-u*sine+v*cosine);
-        dummy.rotation.set(0,seed%628/100,0);
-        if(entry.near){
-          dummy.scale.setScalar(entry.size*1.5);
+    // The previous single global instance mesh submitted the entire map's
+    // blossoms even when the camera saw only one small patch of forest.
+    // Group the unchanged clusters into the same 24-unit spatial tiles as
+    // their trees, and let Three.js cull whole tiles with their real bounds.
+    const tiles=groupBlossomTiles(plan,near);
+    const dummy=new THREE.Object3D(),tint=new THREE.Color();
+    let i=0,f=0;
+    for(const entries of tiles){
+      const petals=entries[0].near;
+      const count=entries.reduce((sum,entry)=>sum+entry.points.length,0);
+      if(!count)continue;
+      const mesh=new THREE.InstancedMesh(petals?flowerMeshGeometry:blossomGeometry,blossomMaterial,count);
+      const keys=[];let n=0;
+      for(const entry of entries){
+        const item=entry.item,asset=assets[item.name],crown=crownOf(item.name);
+        const scale=item.size/crown.largest,shade=entry.shade,seed=entry.seed,ground=elevation(item.x,item.z);
+        const sine=Math.sin(item.rotation),cosine=Math.cos(item.rotation),phaseKey=treeSeasonKey(item.x,item.z);
+        for(const point of entry.points){
+          const u=(point.x-asset.center.x)*scale,v=(point.z-asset.center.z)*scale;
+          dummy.position.set(item.x+u*cosine+v*sine,ground+(point.y-asset.bounds.min.y)*scale,item.z-u*sine+v*cosine);
+          dummy.rotation.set(0,seed%628/100,0);
+          dummy.scale.setScalar(entry.size*(petals?1.5:1));
           dummy.updateMatrix();
-          blossomFlowers.setMatrixAt(f,dummy.matrix);
-          blossomFlowers.setColorAt(f,tint.set(shade));
-          flowerKeys.push(phaseKey);
-          f++;
-        }else{
-          dummy.scale.setScalar(entry.size);
-          dummy.updateMatrix();
-          blossomMesh.setMatrixAt(i,dummy.matrix);
-          blossomMesh.setColorAt(i,tint.set(shade));
-          dotKeys.push(phaseKey);
-          i++;
+          mesh.setMatrixAt(n,dummy.matrix);mesh.setColorAt(n,tint.set(shade));
+          keys.push(phaseKey);n++;
         }
       }
+      mesh.count=n;seasonal.flowers(mesh,keys);
+      mesh.computeBoundingSphere();
+      mesh.visible=false;
+      blossomMeshes.push(mesh);scene.add(mesh);
+      if(petals)f+=n;else i+=n;
     }
-    blossomMesh.count=i; seasonal.flowers(blossomMesh,dotKeys);
-    if(blossomFlowers){blossomFlowers.count=f;seasonal.flowers(blossomFlowers,flowerKeys);}
     blossomAudit.clusters=i+f;
     blossomAudit.flowers=f;
     blossomAudit.dots=i;
     blossomAudit.nearCrowns=plan.filter(entry=>entry.near).length;
     blossomAudit.pxPerUnit=Math.round(scale*10)/10;
     blossomAudit.flowerWidthPx=Math.round((plan.find(entry=>entry.near)?.size??0)*scale*1.5);
-    blossomMesh.visible=false;
-    scene.add(blossomMesh);
+    blossomAudit.tiles=blossomMeshes.length;
   }
   // One mesh keeps the original branch silhouette through leaf fall and regrowth.
   function addSeasonalScenery(group,items){
@@ -589,8 +599,8 @@ export async function createSettlementView(container, state, village, {extension
     for(const item of grownTrees.values())if(item.userData.seasonName)dressGrowingTree(item,profile);
   }
   function showSeasonBlossom(profile){
-    if(blossomMesh)blossomMesh.visible=profile.blossoms>0&&profile.age>=18&&profile.storm<1;
-    if(blossomFlowers)blossomFlowers.visible=Boolean(blossomMesh?.visible);
+    const visible=profile.blossoms>0&&profile.age>=18&&profile.storm<1;
+    for(const mesh of blossomMeshes)mesh.visible=visible;
   }
   function dressGrowingTree(item,profile,shown=true){
     const {seasonName,seasonKey}=item.userData;
@@ -624,7 +634,23 @@ export async function createSettlementView(container, state, village, {extension
     mesh.position.set(x,y,z);
     mesh.rotation.y = angle;
     group.add(mesh);
+    if(name==='gardenBench')mesh.userData.publicSeat={size};
     return mesh;
+  }
+  function nearbyPublicSeats(eye){
+    if(!eye)return [];
+    const found=[],p=new THREE.Vector3(),q=new THREE.Quaternion(),dir=new THREE.Vector3();
+    for(const house of houses.values()){
+      const mesh=house.mesh;
+      if(!mesh||Math.hypot(mesh.position.x-eye.x,mesh.position.z-eye.z)>8)continue;
+      mesh.traverse(obj=>{
+        const spec=obj.userData.publicSeat;if(!spec)return;
+        obj.updateWorldMatrix(true,false);obj.getWorldPosition(p);obj.getWorldQuaternion(q);
+        dir.set(0,0,1).applyQuaternion(q);
+        found.push({name:'Town bench',x:p.x,z:p.z,yaw:Math.atan2(dir.x,dir.z),h:spec.size*.25,w:spec.size,d:spec.size*.375});
+      });
+    }
+    return found;
   }
   let landingArt=null;
   function setLandingStory(){
@@ -714,7 +740,7 @@ export async function createSettlementView(container, state, village, {extension
   const plantingSoil=new THREE.Mesh(new THREE.CircleGeometry(.44,12).rotateX(-Math.PI/2),plantingSoilMaterial);
   plantingSoil.receiveShadow=true;plantingSoil.visible=false;scene.add(plantingSoil);
   function renderTownTrees(dt){
-    const stamp=residentScenery?forageVisualKey(state):'';
+    const stamp=residentScenery||visitScenery?forageVisualKey(state):'';
     if(treeCoverStamp!==incidentLayout||stamp!==forageStamp){
       forageStamp=stamp;
       let remapBlossom=treeCoverStamp!==incidentLayout;
@@ -1213,9 +1239,19 @@ export async function createSettlementView(container, state, village, {extension
     const entry=houses.get(pasture.id);
     if(entry && !entry.hay && extras.has('hayBale')) entry.hay=extraObject('hayBale',.75,entry.mesh,1.65,1.75,.03);
   }
+  const woolArt=[0,1].map(()=>{
+    const group=new THREE.Group(),puff=new THREE.SphereGeometry(.13,7,5);
+    const fleece=new THREE.MeshLambertMaterial({color:0xfff2d6});
+    for(const [x,y,z] of [[-.12,.11,0],[0,.16,.04],[.12,.10,-.02]]){
+      const m=new THREE.Mesh(puff,fleece);m.position.set(x,y,z);group.add(m);
+    }
+    group.visible=false;scene.add(group);return group;
+  });
   const roaming = new Map();
   let animalLayout;
   function renderRoamingAnimals(dt) {
+    for(const group of woolArt)group.visible=false;
+    for(const p of woolPickups(state)){const group=woolArt[p.i];group.visible=true;setPosition(group,p);}
     const unlocked = animalRewards.filter(reward => state.discoveries.includes(reward.id));
     if (!unlocked.length && !roaming.size) return;
     const layout = occupied(state);
@@ -1246,7 +1282,7 @@ export async function createSettlementView(container, state, village, {extension
         const mixer = new THREE.AnimationMixer(group);
         const actions = new Map(asset.animations.filter(clip => ['Idle','Walk',reward.browse].includes(clip.name.split('|').at(-1)))
           .map(clip => [clip.name.split('|').at(-1),mixer.clipAction(clip)]));
-        habitat.actors[i] = {group,mixer,actions,active:null};
+        habitat.actors[i] = {group,mixer,actions,active:null,sheepScale:group.scale.y};
       }
       habitat.actors.forEach((actor,index) => {
         const route = habitat.routes[index];
@@ -1254,6 +1290,7 @@ export async function createSettlementView(container, state, village, {extension
         if (!route) return;
         const pose = animalPose(reward,route,state.time,index);
         setPosition(actor.group,pose);
+        if(reward.id==='pasture-sheep')actor.group.scale.y=actor.sheepScale*(sheepRecentlyShorn(state,index)?.88:1);
         const action = actor.actions.get(pose.clip);
         if (actor.active !== action) {
           actor.active?.fadeOut(.2);
@@ -1667,34 +1704,34 @@ export async function createSettlementView(container, state, village, {extension
     }
     if (pose.kind === 'storyPavilion' && !industrial) {
       object('flowers',.94,mesh,1.8,1.3);
-      object('bench',1.52,mesh,-1.62,1.25);
+      object(residentScenery||visitScenery?'gardenBench':'bench',1.52,mesh,-1.62,1.25);
       object('flagBlue',2.1,mesh,1.8,-1.12);
     }
     if (pose.kind === 'exchange') object('crate',.83,mesh,1.7,1.24);
     if (pose.kind === 'clinic') {
       object('flagBlue',2.2,mesh,2.08,1.55,.02,-.2);
       object('flowers',1.06,mesh,-1.95,1.65);
-      object('bench',1.32,mesh,1.56,1.82);
+      object(residentScenery||visitScenery?'gardenBench':'bench',1.32,mesh,1.56,1.82);
     }
     if (pose.kind === 'apothecary') {
       object('barrel',.62,mesh,1.7,1.18);
       object('flowers',.96,mesh,-1.78,1.43);
     }
     if (pose.kind === 'restGarden') {
-      object('bench',1.3,mesh,-1.48,1.65);
+      object(residentScenery||visitScenery?'gardenBench':'bench',1.3,mesh,-1.48,1.65);
       object('flowers',.92,mesh,1.45,1.63);
       object('flowers',.76,mesh,1.45,-1.6);
     }
     if (isPlotShelter(pose)) {
       tintTent(structure,pose.kind === 'beachPavilion' ? '#72efff' : '#d7e6a9');
       addBunting(mesh);
-      object('bench',1.45,mesh,-1.62,1.55);
+      object(residentScenery||visitScenery?'gardenBench':'bench',1.45,mesh,-1.62,1.55);
       object('barrel',.72,mesh,1.45,1.45);
     }
     if (pose.kind === 'trailStone') {
       tintTent(structure,'#a9d8b9');
       object('waystone',2.48,mesh,-1.3,1.27);
-      object('bench',1.32,mesh,1.18,1.4);
+      object(residentScenery||visitScenery?'gardenBench':'bench',1.32,mesh,1.18,1.4);
     }
     if (pose.kind === 'moonbellHall') {
       object('flowers',.95,mesh,-width*.36,depth*.29);
@@ -1728,7 +1765,10 @@ export async function createSettlementView(container, state, village, {extension
     return { mesh, structure, crops, level: pose.level, era:pose.era, farmDressing, wheel, fan, light, ore, windows, waiting, animate, renderedEraAsset:eraStructure&&(!fittedDoor||extras.has(entranceAsset))?eraAsset:null };
   }
   function hasTownDoor(pose){
-    return pose.era!=='medieval'||(Object.hasOwn(medievalRooms,pose.kind)
+    const rendered=houses.get(pose.id);
+    if(historicDoorKinds.includes(pose.kind))return !!rendered?.structure;
+    if(pose.era==='space'&&(spaceSite(pose)||spaceLandmark(pose)))return !!rendered&&!rendered.pendingSpace;
+    return pose.era!=='medieval'||!Object.hasOwn(medievalRooms,pose.kind)||(Object.hasOwn(medievalRooms,pose.kind)
       &&houses.get(pose.id)?.renderedEraAsset===medievalRooms[pose.kind].model);
   }
   function syncBuildings() {
@@ -2013,6 +2053,12 @@ export async function createSettlementView(container, state, village, {extension
       residentActor=makeAvatarVisual(scene,assets,residentPerson,look);
     }
     dirty=true;
+  }
+  function residentMarkerPoint(){
+    if(eye||roomView||!residentActor?.group.visible||residentActor.person.id!==residentId)return null;
+    const actor=residentActor,p=actor.group.position;
+    projection.set(p.x,p.y+actor.height+.24,p.z).project(camera);
+    return residentMarkerScreen(projection,width,height);
   }
   function residentPortrait(canvas,look){
     const output=canvas.getContext('2d');
@@ -2443,7 +2489,7 @@ export async function createSettlementView(container, state, village, {extension
   const cursor = new THREE.Vector2();
   const raycast = new THREE.Raycaster();
   let lastEffect = new Set();
-  let baseTime = 0, shadowsAt = -1;
+  let baseTime = 0, shadowsAt = -1, shadowWallAt=-Infinity;
 
   const wiltTint = new THREE.Color('#d09a44');
   function wiltCrop(model, health, scaleY, direction) {
@@ -2610,6 +2656,8 @@ export async function createSettlementView(container, state, village, {extension
     tree.rotation.z=!reduceMotion.matches&&chopAge<.65?.052*Math.sin(chopAge*28)*Math.exp(-4*chopAge):0;
     baseTime = state.time;
     homeDraw??=createResidentHomeArt(scene,state,assets,walkingHeight,flowersView.model,()=>{dirty=true;shadowDirty=true;});homeDraw.sync();
+    craftBenchArt??=createCraftBenchArt(scene,state,assets,walkingHeight);
+    craftBenchArt.set(craftPreview);craftBenchArt.sync(workNow,reduceMotion.matches);
     syncBuildings();
     renderTownTrees(dt);
     flowersView.sync(dt,reduceMotion.matches);
@@ -2844,10 +2892,14 @@ export async function createSettlementView(container, state, village, {extension
       hidden: typeof document!=='undefined'&&document.hidden,
     });
     particles.update(dt);
-    if (shadowDirty || ((!compact() || !interacting) && baseTime - shadowsAt > (compact() ? .28 : .15))) {
-      renderer.shadowMap.needsUpdate = true;
-      shadowDirty = false;
-      shadowsAt = baseTime;
+    const lowPowerOverview=residentScenery&&compact()&&!eye;
+    // The old dirty bit could request a whole-map shadow pass every frame
+    // during growth/construction. Preserve actual shadows, but amortize
+    // these expensive updates in mobile town view only.
+    const shadowDue=shadowDirty||((!compact()||!interacting)&&baseTime-shadowsAt>(compact()?.28:.15));
+    if(shadowDue&&(!lowPowerOverview||workNow-shadowWallAt>=550)){
+      renderer.shadowMap.needsUpdate=true;
+      shadowDirty=false;shadowsAt=baseTime;shadowWallAt=workNow;
     }
     renderExtension?.(dt);
     const raid=eye?.spectating?extension?.battleFocus(eye.id):null;
@@ -2870,7 +2922,7 @@ export async function createSettlementView(container, state, village, {extension
 
     // The flower cut is a distance from the camera, so it follows the camera. Rebuilding
     // only when the view has moved a few units keeps it off the per-frame path.
-    if(seasonalView.season==='spring'&&blossomMesh?.visible
+    if(seasonalView.season==='spring'&&blossomMeshes.some(mesh=>mesh.visible)
       &&(Math.hypot(camera.position.x-blossomCutAt.x,camera.position.z-blossomCutAt.z)>4
         ||Math.abs(pixelsPerUnit()-blossomCutScale)>blossomCutScale*.15)){
       blossomCutAt.set(camera.position.x,0,camera.position.z);
@@ -2881,7 +2933,7 @@ export async function createSettlementView(container, state, village, {extension
     if (!dirty) return;
     if(eye){
       const {x,z,yaw,pitch}=eye;
-      const y=(eye.spectating||eye.resting||eye.seated?eye.eyeY:undefined)??((roomView&&!eye.spectating?0:(eye.footY??walkingHeight(x,z)))+1.62);
+      const y=(eye.spectating||eye.resting||eye.seated?eye.eyeY:undefined)??((roomView&&!eye.spectating?0:(eye.footY??viewWalkingHeight(x,z)))+1.62);
       heroCamera.position.set(x,y,z);
       const flat=Math.cos(pitch);
       heroCamera.lookAt(x+Math.sin(yaw)*flat,y+Math.sin(pitch),z+Math.cos(yaw)*flat);
@@ -3107,8 +3159,8 @@ export async function createSettlementView(container, state, village, {extension
     return (blossomPlanSnapshot||[]).map(entry=>({x:entry.item.x,z:entry.item.z,radius:entry.radius,size:entry.size,points:entry.points.length,near:!!entry.near}))
       .sort((a,b)=>b.radius-a.radius);
   }
-  return { setTraversalRoute:route=>{traversalArt(route);dirty=true;shadowDirty=true;}, nearbyForage, setLandingStory, setChapterDecor, setResidentJobStation, flowerPreview:flowersView.preview, blossomCrowns, loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, projectPOV, setCoopAvatar, coopPoint:()=>coopPoint, blossomAudit:()=>({...blossomAudit}), citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
-    resetCamera, lookToOwlcrest, setHeroPOV, setResidentFishing, showResident, residentPortrait, residentGesture:(cue,point,viewEye)=>{
+  return { setCraftPreview:preview=>{craftPreview=preview;dirty=true;}, setTraversalRoute:route=>{traversalArt(route);dirty=true;shadowDirty=true;}, nearbyForage, nearbyPublicSeats, setLandingStory, setChapterDecor, setResidentJobStation, flowerPreview:flowersView.preview, blossomCrowns, loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, projectPOV, setCoopAvatar, coopPoint:()=>coopPoint, blossomAudit:()=>({...blossomAudit}), citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
+    resetCamera, lookToOwlcrest, setHeroPOV, setResidentFishing, showResident, residentMarkerPoint, residentPortrait, residentGesture:(cue,point,viewEye)=>{
       heroHands?.swingWork(cue.tool,cue.motion);
       if(cue.visual==='wood')lastChop=performance.now();
       if(point&&viewEye){

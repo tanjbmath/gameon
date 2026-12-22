@@ -107,7 +107,7 @@ export function dressResidentRoom(room,state,assets){
         rug.position.set(x,y+.014,z);rug.userData.homeRunner=true;rug.userData.homeItem=item.id;art.add(rug);
       }else if(assets[item.asset]){
         const obj=assetObject(assets[item.asset],item.size);
-        obj.position.set(x,y,z);obj.userData.homeItem=item.id;art.add(obj);
+        obj.position.set(x,y,z);obj.userData.homeItem=item.id;if(item.support)obj.userData.cabinSupport=item.id;art.add(obj);
       }
     }
   },dispose(){clear();art.removeFromParent();room.dispose();}};

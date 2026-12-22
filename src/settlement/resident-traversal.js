@@ -21,21 +21,26 @@ export function traversalRoute(nav){
       {x:x+1.24,z,w:2.31,d:2.36,bottom:y-.16,top:y+2.08,look:'roof'},
       ...Array.from({length:7},(_,i)=>({x:x-.73,z:z+3.01-i*.335,w:1.13,d:.335,bottom:y-.32,top:feet+((y+1.34-feet)/7)*(i+1),look:'step'})),
     ];
-    return {x,z,y,blocks,ladder:{x:x+1.24,z:z+1.27,top:y+2.08}};
+    return {x,z,y,blocks,ladder:{x:x+1.24,z:z+1.27,top:y+2.08},towers:nav.watchLadders??[]};
   }
-  return null;
+  return nav.watchLadders?.length?{x:null,z:null,blocks:[],ladder:null,towers:nav.watchLadders}:null;
 }
 export const footHeight=(eye)=>Number.isFinite(eye.footY)?eye.footY:walkingHeight(eye.x,eye.z);
-function support(route,p,height){
-  let y=walkingHeight(p.x,p.z);
-  for(const b of route?.blocks??[])if(at(p,b,.185)&&b.top<=height)y=Math.max(y,b.top);
+const allBlocks=route=>[...(route?.blocks??[]),...(route?.towers??[]).flatMap(t=>t.blocks)];
+export function nearestTraversalLadder(route,eye,range=7){
+  if(!eye)return null;
+  return [route?.ladder,...(route?.towers??[])].filter(Boolean).map(l=>[l,Math.hypot(eye.x-l.x,eye.z-l.z)]).filter(([,d])=>d<range).sort((a,b)=>a[1]-b[1])[0]?.[0]??null;
+}
+function support(route,p,height,nav){
+  let y=Math.max(walkingHeight(p.x,p.z),nav.stepFloor?.(p,height)??-Infinity,nav.sceneryTop?.(p,.085,height)??-Infinity);
+  for(const b of allBlocks(route))if(at(p,b,.185)&&b.top<=height)y=Math.max(y,b.top);
   return y;
 }
 function solid(route,p,height){
-  return (route?.blocks??[]).some(b=>at(p,b,.19)&&height<b.top-.015&&height+eyeHeight+.05>b.bottom);
+  return (allBlocks(route)).some(b=>at(p,b,.19)&&height<b.top-.015&&height+eyeHeight+.05>b.bottom);
 }
 function lineOkay(nav,a,b,route,height){
-  return nav.clear(b)&&nav.lineClear(a,b)&&!solid(route,b,height);
+  return nav.clear(b)&&nav.lineClear(a,b)&&!solid(route,b,height)&&!nav.sceneryBlocks?.(a,b,height);
 }
 export function requestJump(eye){
   if(!eye||eye.grounded===false||eye.climbing)return false;
@@ -45,15 +50,16 @@ export function requestJump(eye){
 // still run for every horizontal sweep, regardless of jump height.
 export function walkVertical(eye,dx,dz,dt,nav,route,climbInput=0){
   let y=footHeight(eye),vy=eye.vy??0;
-  const ladder=route?.ladder;
-  const near=ladder&&Math.abs(eye.x-ladder.x)<.44&&eye.z>ladder.z-.18&&eye.z<ladder.z+.78;
+  const ladder=[route?.ladder,...(route?.towers??[])].filter(Boolean).find(l=>Math.abs(eye.x-l.x)<.44&&eye.z>l.z-.18&&eye.z<l.z+.78);
+  const near=Boolean(ladder);
   if(near&&(eye.climbing||climbInput>0&&y<ladder.top-.02||y>=ladder.top-.02&&climbInput<0)&&y<=ladder.top+.02){
     eye.climbing=true;eye.vy=0;eye.grounded=false;
     const next=Math.max(walkingHeight(eye.x,eye.z),Math.min(ladder.top,y+climbInput*2.05*dt));
-    if(climbInput<0&&at(eye,route.blocks[2])){eye.z+=.095;eye.footY=y;return;}
+    const deck=ladder.deck??route.blocks[2];
+    if(climbInput<0&&at(eye,deck)){eye.z+=.095;eye.footY=y;return;}
     if(next>=ladder.top-.001&&climbInput>0){
       const lip={x:eye.x,z:eye.z-.11};
-      if(lineOkay(nav,eye,lip,route,ladder.top)){eye.z=lip.z;if(at(lip,route.blocks[2])){eye.climbing=false;eye.grounded=true;}}
+      if(lineOkay(nav,eye,lip,route,ladder.top)){eye.z=lip.z;if(at(lip,deck)){eye.climbing=false;eye.grounded=true;}}
     }else if(next<=walkingHeight(eye.x,eye.z)+.01&&climbInput<0){eye.climbing=false;eye.grounded=true;}
     eye.footY=next;return;
   }
@@ -64,18 +70,19 @@ export function walkVertical(eye,dx,dz,dt,nav,route,climbInput=0){
   // A landing must cross the actual top from above. Standing on the
   // ground never selects an overhead deck as a new surface.
   if(nextY<y){
-    const floor=support(route,eye,y+.018);
+    const floor=support(route,eye,y+.018,nav);
     if(nextY<=floor){nextY=floor;vy=0;eye.grounded=true;}
   }
   y=nextY;
   function attempt(p){
     let h=y;
     if(eye.grounded!==false){
-      const floor=support(route,p,y+stepUp);
+      const floor=support(route,p,y+stepUp,nav);
       if(floor>y+stepUp+.001)return false;
       if(floor>=y-.08)h=floor;
+      h=Math.max(h,nav.stepFloor?.(p,y+.36)??-Infinity,nav.sceneryTop?.(p,.19,y+stepUp)??-Infinity);
       // At a stair's edge, step onto the next tread as the capsule overlaps it.
-      for(const b of route?.blocks??[])if(at(p,b,.19)&&b.top<=y+stepUp&&b.top>h)h=b.top;
+      for(const b of allBlocks(route))if(at(p,b,.19)&&b.top<=y+stepUp&&b.top>h)h=b.top;
     }
     if(!lineOkay(nav,eye,p,route,h))return false;
     eye.x=p.x;eye.z=p.z;y=h;return true;
@@ -86,6 +93,6 @@ export function walkVertical(eye,dx,dz,dt,nav,route,climbInput=0){
       if(dz)attempt({x:eye.x,z:eye.z+dz});
     }
   }
-  if(eye.grounded!==false&&y-support(route,eye,y+.027)>.085)eye.grounded=false;
+  if(eye.grounded!==false&&y-support(route,eye,y+.027,nav)>.085)eye.grounded=false;
   eye.footY=y;eye.vy=vy;
 }

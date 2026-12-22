@@ -127,3 +127,15 @@ export function scatterFor(points, count, seed) {
 export function orphanClusters(plan, drawn) {
   return plan.reduce((total, entry) => total + (drawn.has(entry.item) ? 0 : entry.points.length), 0);
 }
+
+// Pure partition: no cluster resampling, renumbering, colour or scale change.
+export function groupBlossomTiles(plan,near,span=24){
+  const tiles=new Map();
+  for(const entry of plan){
+    entry.near=near(entry);
+    const {x,z}=entry.item,key=[Math.floor(x/span),Math.floor(z/span),entry.near].join(':');
+    if(!tiles.has(key))tiles.set(key,[]);
+    tiles.get(key).push(entry);
+  }
+  return [...tiles.values()];
+}

@@ -1,3 +1,5 @@
+import {facingRaisedDoor,raisedDoor} from './raised-doors.js';
+import {elevation} from './landscape.js';
 import {entrance} from './layout.js';
 
 export const cottageRoom={
@@ -38,6 +40,14 @@ export function cottageDoor(state,eye,nav){
   if(!eye||!nav)return null;
   const site=availableCottage(state);
   if(!site)return null;
+  const raised=raisedDoor(site);
+  if(raised){
+    const fallback=entrance(site,.95,raised.inverse(raised.focus).x);
+    const landing=raised.world(raised.inverse(raised.focus).x,raised.frame+.59);
+    const door=nav.clear(landing)?landing:fallback;
+    return gap(eye,door)<2.05&&nav.clear(door)&&nav.lineClear(eye,door)&&facingRaisedDoor(eye,raised.focus)
+      ?{site,door,focus:raised.focus,lift:raised.lift+raised.y-elevation(raised.focus.x,raised.focus.z)}:null;
+  }
   const door=entrance(site,.95);
   return gap(eye,door)<1.75&&nav.clear(door)&&nav.lineClear(eye,door)
     &&facingDoor(eye,entrance(site,0))?{site,door,focus:entrance(site,0)}:null;

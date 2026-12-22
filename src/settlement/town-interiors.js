@@ -1,9 +1,13 @@
+import {facingRaisedDoor,raisedDoor} from './raised-doors.js';
+import {elevation} from './landscape.js';
 import {entrance} from './layout.js';
-import {buildings} from './definitions.js';
+import {buildings,sectors,startingBuildings,expansionBuildings,healthClinic} from './definitions.js';
+import {extendedDoor,extraRooms,historicDoorKinds} from './town-door-catalog.js';
+import {spaceLandmarksByDistrict} from './space-landmarks.js';
 import {medievalDistrictRooms,medievalPurposeGroup,districtRoomFixtures} from './medieval-room-catalog.js';
 import {eraModel} from './building-eras.js';
 import {standingCastle} from './medieval-castle.js';
-import {facingDoor} from './cottage-visit.js';
+import {availableCottage,facingDoor} from './cottage-visit.js';
 
 const extendedMedievalRooms=Object.fromEntries(Object.entries(medievalDistrictRooms).map(([kind,[id,model,,side=0,frontDoor]])=>
   [kind,{id,model:'medieval/'+model,door:side*(buildings[kind].width*.97),frontDoor}]));
@@ -78,7 +82,12 @@ const extendedInteriors=Object.fromEntries(Object.entries(medievalDistrictRooms)
   const width=group==='work'||group==='commerce'?8.1:7.2;
   return [id,room(buildings[kind].name,width,group==='mill'?8.5:7.9,districtRoomFixtures(group,furniture))];
 }));
-export const allTownInteriors=Object.freeze({...townInteriors,...extendedInteriors,
+const eraKinds=Object.fromEntries(Object.entries(sectors).map(([sector,spec])=>[sector,new Set([
+  ...(spec.developments??[]),...(spaceLandmarksByDistrict[sector]??[]),spec.mature,...[...startingBuildings,...expansionBuildings,healthClinic].filter(p=>p?.sector===sector).map(p=>p.kind),
+])]));
+const extendedLaterRooms=Object.fromEntries(Object.entries(extraRooms(eraKinds)).map(([id,entry])=>[id,
+  {...townInteriors[entry.base],name:entry.name,dress:entry.base,era:entry.era}]));
+export const allTownInteriors=Object.freeze({...townInteriors,...extendedInteriors,...extendedLaterRooms,
   medGreatHall:room('Fortified Great Hall',10.4,12.4,{
     feastA:furniture(-2.75,-1.02,2.3,5.7),feastB:furniture(2.75,-1.02,2.3,5.7),
     hearth:furniture(-2.12,-5.55,2.9,1.05),chest:furniture(3.50,-5.41,1.58,1.09),
@@ -125,12 +134,15 @@ function medievalRoom(site){
   const variant=medievalRooms[site.kind];
   return eraModel(site)===variant.model?variant:null;
 }
-export function townDoorPoint(site,offset){
-  const civic=castleDoors[site.castleRoom];
-  if(!civic)return entrance(site,offset,medievalRoom(site)?.door??doorSides.get(site.kind)??0);
-  const reach=offset===0?civic.front:site.depth/2+offset;
-  return {x:site.x+Math.sin(site.angle)*reach+Math.cos(site.angle)*civic.side,
-    z:site.z+Math.cos(site.angle)*reach-Math.sin(site.angle)*civic.side};
+export function townDoorPoint(site,offset,shift=0){
+  const elevated=raisedDoor(site);
+  if(elevated)return offset?elevated.world(elevated.inverse(elevated.focus).x+shift,elevated.stairs[0][1]+Math.min(.60,offset*.49)):elevated.focus;
+  const civic=castleDoors[site.castleRoom],extra=extendedDoor(site);
+  const side=((elevated?.inverse(elevated.focus).x)??civic?.side??medievalRoom(site)?.door??doorSides.get(site.kind)??extra?.side??0)+shift;
+  if(!civic&&(!extra||offset!==0||extra.front==null))return entrance(site,offset,side);
+  const reach=offset===0?(civic?.front??extra.front):site.depth/2+offset;
+  return {x:site.x+Math.sin(site.angle)*reach+Math.cos(site.angle)*side,
+    z:site.z+Math.cos(site.angle)*reach-Math.sin(site.angle)*side};
 }
 const pad=.28;
 const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -149,9 +161,16 @@ export function interiorNavigation(room){
 
 export function townRoomKey(site){
   if(!site)return null;
+  if(historicDoorKinds.includes(site.kind))return extendedDoor(site)?.key??null;
+  if(site.id?.startsWith('store-'))return null;
   if(site.castleRoom)return Object.hasOwn(castleDoors,site.castleRoom)?castleDoors[site.castleRoom].id:null;
-  if(!site.era||site.era==='forest')return Object.hasOwn(townInteriors,site.kind)?site.kind:null;
-  return medievalRoom(site)?.id??(site.id==='owlcrest-school'&&site.kind==='school'&&site.era!=='medieval'?'school':null);
+  if(!site.era||site.era==='forest'){
+    if(Object.hasOwn(townInteriors,site.kind))return site.kind;
+    return extendedDoor(site)?.key??null;
+  }
+  const mapped=medievalRoom(site)?.id??extendedDoor(site)?.key;
+  if(mapped&&Object.hasOwn(allTownInteriors,mapped))return mapped;
+  return site.id==='owlcrest-school'&&site.kind==='school'&&site.era!=='medieval'?'school':null;
 }
 
 export function townRoomFor(site,jobs=[]){
@@ -166,18 +185,33 @@ export function adjacentTownRooms(state,eye,nav,rendered=()=>true){
   const lot=state.realm?.castle?.lot;
   const landmark=lot&&gap(lot,eye)<9?finishedCastleRoomSite(state):null;
   for(const site of landmark?[...state.buildings,landmark]:state.buildings){
+    if(site===availableCottage(state))continue;
     if(Math.abs(site.x-eye.x)>6||Math.abs(site.z-eye.z)>6)continue;
     const room=townRoomFor(site,state.jobs);
     if(!room||!rendered(site))continue;
     const focus=townDoorPoint(site,0);
-    if(!facingDoor(eye,focus))continue;
-    // Old plots guaranteed a narrow doorstep, not clearance for standing a
-    // full pace back at the off-centre door. Stay on the same frontal axis.
-    const offsets=site.era==='medieval'?[.95,.56]:[.95];
-    if(offsets.some(offset=>{
-      const access=townDoorPoint(site,offset);
-      return gap(access,eye)<1.75&&nav.clear(access)&&nav.lineClear(eye,access);
-    }))result.push({site,room,focus,key:townRoomKey(site)});
+    const elevated=raisedDoor(site);
+    if(!(elevated?facingRaisedDoor(eye,focus):facingDoor(eye,focus)))continue;
+    if(elevated){
+      const {x,z}=elevated.inverse(eye),base=elevated.y-elevation(focus.x,focus.z);
+      const outside=townDoorPoint(site,.7);
+      const tread=elevated.world(elevated.inverse(elevated.focus).x,elevated.frame+.59);
+      const landing=nav.clear(tread)?tread:outside;
+      if(x>elevated.left-.42&&x<elevated.right+.42&&z>elevated.frame&&gap(eye,landing)<2.05&&nav.lineClear(eye,landing))
+        result.push({site,room,focus,key:townRoomKey(site),lift:elevated.lift+base,landing});
+      continue;
+    }
+    const forwards=(eye.x-site.x)*Math.sin(site.angle)+(eye.z-site.z)*Math.cos(site.angle);
+    const sides=Math.abs((eye.x-focus.x)*Math.cos(site.angle)-(eye.z-focus.z)*Math.sin(site.angle));
+    if(forwards<((site.depth??buildings[site.kind]?.depth??0)/2-.05)||sides>1.35)continue;
+    // Clear exterior sills and stepped porches may sit inside a footprint's
+    // reserve. Use the nearest verified street-side approach to the same door.
+    for(const reach of [.52,.78,1.02,1.31,1.60]){
+      const access=townDoorPoint(site,reach);
+      if(gap(access,eye)<1.72&&nav.clear(access)&&nav.lineClear(eye,access)){
+        result.push({site,room,focus,key:townRoomKey(site),lift:extendedDoor(site)?.lift});break;
+      }
+    }
 
   }
   return result;

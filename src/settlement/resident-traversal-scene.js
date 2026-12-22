@@ -3,7 +3,7 @@ import * as THREE from 'three';
 // Original Alderbrook timber lookout. The tops of each mesh are the exact
 // height of the gameplay solids; no hidden platform above the pictured roof.
 export function makeTraversalScene(scene){
-  const group=new THREE.Group();group.name='Timber lookout route';scene.add(group);
+  const group=new THREE.Group();group.name='Climbable town lookout routes';scene.add(group);
   const cube=new THREE.BoxGeometry(1,1,1);
   const colors={stone:0x777f70,trim:0xc3b08a,base:0x7d492d,wood:0xa76c3b,edge:0x69422f,roof:0x548b73,rung:0xddae67,shade:0x342d24};
   const materials=Object.fromEntries(Object.entries(colors).map(([k,color])=>[k,new THREE.MeshLambertMaterial({color})]));
@@ -13,7 +13,7 @@ export function makeTraversalScene(scene){
   }
   let key='';
   return route=>{
-    const next=route?route.x+':'+route.z:'';
+    const next=route?route.x+':'+route.z+':'+(route.towers??[]).map(t=>t.tower).join(','):'';
     if(next===key)return;
     key=next;group.clear();
     if(!route)return;
@@ -53,9 +53,33 @@ export function makeTraversalScene(scene){
         box('rung',x,top-.044,z,w,.088,d);
       }
     }
-    const {x,z,top}=route.ladder;
-    const bottom=route.y-.06;
-    for(const dx of [-.37,.37])box('edge',x+dx,(bottom+top+.23)/2,z,.11,top+.23-bottom,.14);
-    for(let y=bottom+.23;y<top+.13;y+=.275)box('rung',x,y,z,.80,.075,.12);
+    function drawLadder({x,z,top},bottom){
+      for(const dx of [-.37,.37])box('edge',x+dx,(bottom+top+.26)/2,z,.11,top+.26-bottom,.14);
+      for(let y=bottom+.23;y<top+.13;y+=.275)box('rung',x,y,z,.80,.075,.12);
+    }
+    if(route.ladder)drawLadder(route.ladder,route.y-.06);
+    for(const t of route.towers??[]){
+      const b=t.deck,{x,z,w,d,top,bottom}=b;
+      box('edge',x,(top+bottom)/2,z,w,top-bottom,d);
+      const count=Math.ceil(w/.18);
+      for(let i=0;i<count;i++)box('wood',x-w/2+(i+.5)*w/count,top-.041,z,w/count-.009,.082,d);
+      // Visibly attach the balcony to the stone wall with angled timber braces.
+      for(const side of [-1,1]){
+        const anchorX=Math.max(t.towerX-t.towerWidth/2+.09,Math.min(t.towerX+t.towerWidth/2-.09,x+side*.66));
+        const start=new THREE.Vector3(anchorX,top-1.15,z-d/2-.02);
+        const end=new THREE.Vector3(x+side*.66,top-.16,z+d/2-.12);
+        const delta=end.clone().sub(start);
+        const beam=box('edge',0,0,0,.13,delta.length(),.15);
+        beam.position.copy(start).add(end).multiplyScalar(.5);
+        beam.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),delta.normalize());
+      }
+      for(const rail of t.blocks.slice(1)){
+        const rx=rail.x,rz=rail.z,along=rail.d>rail.w;
+        box('wood',rx,rail.top-.055,rz,rail.w,.11,rail.d);
+        box('edge',rx,rail.bottom+.34,rz,rail.w,.085,rail.d);
+        for(const end of [-1,1])box('edge',rx+(along?0:end*(rail.w/2-.035)),rail.bottom+.40,rz+(along?end*(rail.d/2-.04):0),.10,.80,.10);
+      }
+      drawLadder(t,t.bottom-.045);
+    }
   };
 }

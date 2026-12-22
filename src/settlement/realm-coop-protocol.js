@@ -1,3 +1,5 @@
+import {visibleRockPatches,decodeRockPatches} from './scenery-collision.js';
+import {elevation} from './landscape.js';
 import {residentLead,residentSkills} from './resident-jobs.js';
 import {readAvatarLook} from './avatar-profile.js';
 import {resolveSharedRoom,sharedRoomLayout,visitDoorTarget} from './realm-coop-rooms.js';
@@ -61,14 +63,23 @@ export function acceptedGuestPose(raw,last,seconds,nav){
   const next=readWalkPose(raw);
   if(!next||!last||!nav||next.space!==last.space)return null;
   const dt=Math.max(.08,Math.min(seconds,.65));
-  if(Math.hypot(next.x-last.x,next.z-last.z)>dt*4.25+.1||!nav.clear(next)||!nav.lineClear(last,next))return null;
+  const length=Math.hypot(next.x-last.x,next.z-last.z);
+  if(length>dt*4.25+.1||!nav.clear(next)||!nav.lineClear(last,next))return null;
+  if(nav.sceneryBlocks){
+    const steps=Math.max(1,Math.ceil(length/.15));let lastPoint=last;
+    for(let i=1;i<=steps;i++){
+      const p={x:last.x+(next.x-last.x)*i/steps,z:last.z+(next.z-last.z)*i/steps};
+      if(nav.sceneryBlocks(lastPoint,p,elevation(p.x,p.z)+.26))return null;
+      lastPoint=p;
+    }
+  }
   return next;
 }
 
 // A door request only changes this visitor's in-memory pose. The host checks
 // the visitor's own accepted location, and never applies a game interaction.
 export function guestDoorTransition(state,remote,townNav,street,request,rendered){
-  if(!remote||!townNav||!request||!finite(request.yaw,-7,7)||!finite(request.pitch,-.62,.62)
+  if(!remote||!townNav||!request||!finite(request.yaw,-7,7)||!finite(request.pitch,-.974,.974)
     ||!sharedRoomLayout(request.space))return null;
   const eye={...remote,yaw:request.yaw,pitch:request.pitch};
   const target=visitDoorTarget(state,eye,townNav,rendered,remote.space,request.space);
@@ -93,7 +104,7 @@ export function sharedTownFrame(state,village,running){
     const id=residentLead(state,d);
     return visible.has(id)?[[d,id]]:[];
   }));
-  return {town,season:state.season,workLeads,
+  return {town,season:state.season,workLeads,rocks:visibleRockPatches(state),
     castle:state.realm.castle?defined(state.realm.castle,['version','lot','template','landmark','cursor','work','supplied','openings']):null,
     // Only visual milestones are sent. Mature towns can train past the
     // previous frame cap; rank above it adds no new guest scene art.
@@ -117,6 +128,6 @@ export function decodeSharedTown(raw){
     const id=Object.hasOwn(raw.workLeads??{},d)&&raw.workLeads[d];
     return ids.has(id)?[[d,id]]:[];
   }));
-  frame.state.realm={watch,castle:safeCastle,lanternFavor:lantern,people:{},relics:{},workLeads};
+  frame.state.realm={watch,castle:safeCastle,lanternFavor:lantern,people:{},relics:{},workLeads,forage:{patches:decodeRockPatches(raw.rocks,frame.state.time)}};
   return frame;
 }

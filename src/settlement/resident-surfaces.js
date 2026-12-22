@@ -12,6 +12,7 @@ export function createHomeSurfaceProbe(){
       if(omit&&p.userData.homeItem===omit)return null;
       if(p.userData.homeItem)decorated=true;
       if(p.userData.homeSupport)support='garden:'+p.userData.homeSupport;
+      if(p.userData.cabinSupport)support='cabin:'+p.userData.cabinSupport;
     }
     return {support,decorated};
   }

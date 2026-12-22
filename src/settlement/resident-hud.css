@@ -1,0 +1,121 @@
+/* GameOn HUD: reserve complete rows for identity, controls and guides.
+   This stylesheet is loaded last for resident and guest views only. */
+.hud-short{display:none}
+body.resident-campaign>header{
+  display:grid;grid-template-columns:minmax(0,1fr) auto auto;
+  align-items:center;gap:6px;
+  padding:max(8px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) 0 max(10px,env(safe-area-inset-left));
+}
+body.resident-campaign>header #brand{min-width:0;max-width:100%;justify-self:start}
+.town-brand-copy{min-width:0;overflow:hidden;text-align:left}
+.town-brand-name,#season{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+body.resident-campaign>header #resident-purse{
+  grid-column:2;min-width:0;max-width:48vw;overflow:hidden;text-overflow:ellipsis;
+  white-space:nowrap;justify-self:end;min-height:40px;display:block;
+}
+body.resident-campaign>header .top-actions{grid-column:3;flex-wrap:nowrap;min-width:0;gap:5px}
+body.resident-campaign>header .top-actions>button{min-height:44px;white-space:nowrap}
+body.resident-campaign>header .top-actions>button:not(#resident-walk){min-width:44px;padding:4px 9px}
+body.resident-campaign>header #resident-walk{min-width:0}
+@media(max-width:920px){
+  body.resident-campaign>header #brand{font-size:16px;padding-inline:7px}
+  body.resident-campaign>header #brand img{width:29px;height:29px}
+  body.resident-campaign>header .top-actions>button:not(#resident-walk){width:44px;padding:0;flex:0 0 44px}
+  body.resident-campaign>header .top-actions>button:not(#resident-walk)>span{display:none}
+  body.resident-campaign>header #resident-walk{font-size:14px;padding-inline:10px}
+}
+@media(max-width:650px){
+  body.resident-campaign>header{grid-template-columns:minmax(0,1fr) auto;row-gap:5px}
+  body.resident-campaign>header #brand{grid-column:1;grid-row:1}
+  body.resident-campaign>header #resident-purse{grid-column:2;grid-row:1;font-size:12px;padding:7px 9px}
+  body.resident-campaign>header .top-actions{
+    grid-column:1/-1;grid-row:2;justify-self:stretch;display:grid;
+    grid-template-columns:repeat(4,minmax(40px,44px)) minmax(0,1fr);gap:4px;
+  }
+  body.resident-campaign>header .top-actions>button:not(#resident-walk){width:100%;min-width:0;min-height:44px}
+  #resident-walk .hud-wide{display:none}
+  #resident-walk .hud-short{display:inline}
+  body.resident-campaign>header #resident-walk{padding-inline:4px;font-size:13px}
+  body.resident-campaign>#alerts{top:max(112px,calc(env(safe-area-inset-top) + 104px))}
+}
+/* Keep gold and visit status inside the measured heading, never on top of a guide. */
+#hero-pov{
+  --hud-left:max(8px,env(safe-area-inset-left));
+  --hud-right:max(8px,env(safe-area-inset-right));
+  --hud-next:calc(var(--pov-header-end,55px) + 5px);
+}
+#hero-pov .pov-head{top:max(6px,env(safe-area-inset-top));left:var(--hud-left);right:var(--hud-right);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px;align-items:center}
+#hero-pov .pov-identity{display:flex;min-width:0;align-items:center;gap:5px}
+#hero-pov :is(#pov-name,#guest-location){display:block;min-width:0;max-width:100%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:clamp(12px,2.2vw,17px);line-height:1.2;align-content:center}
+#hero-pov .pov-identity :is(#pov-personal-gold,#coop-visit-note){
+  position:static;inset:auto;max-width:40%;min-height:32px;flex:0 0 auto;
+  display:block;align-content:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  padding:5px 7px;font-size:12px;line-height:1.2;pointer-events:none;
+}
+#hero-pov .pov-identity #coop-visit-note{max-width:32%}
+#hero-pov .pov-actions{min-width:0;gap:5px;justify-content:flex-end}
+#hero-pov .pov-actions button{min-height:44px;min-width:44px;max-width:100%;white-space:nowrap;font-size:14px;padding:5px 9px}
+#hero-pov #pov-fullscreen,#hero-pov #pov-story-journal{width:44px;min-width:44px;padding:0}
+#hero-pov :is(#resident-job-guide,#resident-landing-guide,#pov-lantern-guide,#parcel-guide,#pov-raid-cue,#pov-screen-note,#home-place-hud){
+  top:var(--hud-next);left:auto;right:var(--hud-right);transform:none;translate:none;min-width:0;
+  max-width:min(420px,calc(100% - var(--hud-left) - var(--hud-right)));
+}
+#hero-pov :is(#resident-job-guide,#resident-landing-guide){min-height:25px;white-space:nowrap;font-size:12px}
+#hero-pov #pov-dialogue{top:calc(var(--hud-next) + 35px)}
+#hero-pov #pov-settings{top:var(--hud-next)}
+#hero-pov #home-place-hud{width:max-content}
+#hero-pov:not(.pov-mouse) #pov-stick{left:max(8px,env(safe-area-inset-left));bottom:max(10px,env(safe-area-inset-bottom));width:76px;height:76px}
+#hero-pov:not(.pov-mouse) #pov-jump{right:var(--hud-right);bottom:max(10px,env(safe-area-inset-bottom));min-width:76px;touch-action:none}
+#hero-pov #pov-interact{touch-action:none}
+#hero-pov:not(.pov-mouse) #pov-interact{right:var(--hud-right);bottom:max(66px,calc(env(safe-area-inset-bottom) + 56px))}
+#hero-pov:not(.pov-mouse) :is(.pov-tip,#pov-climb-tip){
+  left:calc(var(--hud-left) + 86px);right:calc(var(--hud-right) + 86px);translate:none;
+  width:auto;max-width:none;bottom:max(9px,env(safe-area-inset-bottom));text-align:center;
+  white-space:normal;overflow-wrap:normal;font-size:11px;padding:4px 5px;pointer-events:none;
+}
+#hero-pov:not(.pov-mouse) #pov-climb-tip{bottom:max(66px,calc(env(safe-area-inset-bottom) + 56px))}
+#hero-pov:has(#pov-climb-tip:not([hidden])) .pov-tip{visibility:hidden}
+#hero-pov.pov-active-touch:not(.pov-sitting):not(.pov-resting):not(.pov-spectator) .pov-tip{visibility:hidden}
+#hero-pov:not(.pov-mouse) #resident-fishing-guide{bottom:max(124px,calc(env(safe-area-inset-bottom) + 114px))}
+@media(max-width:650px){
+  #hero-pov .pov-head{grid-template-columns:minmax(0,1fr);gap:4px}
+  #hero-pov .pov-identity{justify-content:space-between}
+  #hero-pov #pov-name,#hero-pov #guest-location{flex:0 1 auto;min-height:36px}
+  #hero-pov .pov-actions{justify-content:flex-end;flex-wrap:nowrap;gap:4px}
+  #hero-pov .pov-actions button{font-size:13px;min-height:44px;padding-inline:8px}
+  #hero-pov .pov-actions .hud-wide{display:none}
+  #hero-pov .pov-actions .hud-short{display:inline}
+  #hero-pov :is(#resident-job-guide,#resident-landing-guide){font-size:11px}
+}
+@media(max-width:355px){
+  #hero-pov .pov-actions button{padding-inline:5px;font-size:12px}
+  #hero-pov .pov-actions{gap:3px}
+}
+/* Older special-case mobile rules reserved a separate gold/decor row.
+   Those controls are now in the measured header; keep the guide full-width. */
+#hero-pov:has(#resident-home-decor:not([hidden])) :is(#resident-job-guide,#resident-landing-guide){
+  right:var(--hud-right);max-width:min(420px,calc(100% - var(--hud-left) - var(--hud-right)));
+}
+#hero-pov #parcel-guide[hidden]~#pov-dialogue{top:calc(var(--hud-next) + 35px)}
+#hero-pov:not(.pov-mouse):has(#pov-interact:not([hidden])) #pov-climb-tip{
+  bottom:max(116px,calc(env(safe-area-inset-bottom) + 106px));
+}
+@media(max-width:650px){
+  /* Supersede the old third-row Walk button; four icons + primary action
+     fit the same second row, preserving the world view on narrow phones. */
+  body.resident-campaign>header #resident-walk{grid-column:5;grid-row:1;min-height:44px}
+}
+/* A short coaching pill, not a full-width banner across the world. */
+#hero-pov:not(.pov-mouse) :is(.pov-tip,#pov-climb-tip){
+  left:50%;right:auto;translate:-50% 0;width:max-content;
+  max-width:min(320px,calc(100% - var(--hud-left) - var(--hud-right) - 172px));
+}
+
+/* One non-interactive, constant-screen-size marker for the local resident.
+   The pins layer sits underneath the actual HUD controls. */
+#local-resident-star{
+  position:absolute;left:0;top:0;width:22px;height:22px;
+  margin:-11px 0 0 -11px;pointer-events:none;
+  filter:drop-shadow(0 1px 1px #172a23b0);
+}
+#local-resident-star svg{display:block;width:22px;height:22px}

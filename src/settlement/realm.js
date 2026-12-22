@@ -1,3 +1,4 @@
+import {unlockResidentSheep} from './resident-wool.js';
 import {residentLead} from './resident-jobs.js';
 import {personalLotClear} from './resident-home.js';
 import {validLanternFavor,deliverLantern,lanternPost,lanternDay} from './lantern-favor.js';
@@ -760,6 +761,7 @@ export function townLife(s,rng=Math.random) {
         record(s,raidStyles[era].title+' epoch',buildingName(p)+' opened.'+note,[p.x,p.z]);
       }
     }
+    if(isResidentTown(s)&&unlockResidentSheep(s))record(s,'Sunmeadow','Sheep arrived! Gather wool to make cloth.',districts.agriculture.badge);
     village.step(dt);
     if(foreground>0&&r.clock.active>=castleMilestone&&(!r.castle||r.castle.cursor<castleLayout(r.castle).length)&&
         stepCastle(s,village,r.castle?null:battleEra(s),foreground,record,village.wallInaccessible()))village.rebuild();

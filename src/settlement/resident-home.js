@@ -39,9 +39,16 @@ export const homeCatalog=Object.freeze({
   ...zodiacHomeCatalog,
   ...residentStoryRewards,
   [landingKeepsake]:{name:"Riverside sketchbook",side:"interior",slot:"shelf",asset:"openJournal",size:.56,storyReward:true},
+  'built-cedar-table':{name:'Cedar cottage table',side:'interior',slot:'table',asset:'craftTable',size:1.46,w:1.46,d:.85,support:true,floorOnly:true,crafted:true},
+  'built-bookcase':{name:'Cottage bookcase',side:'interior',slot:'shelfFloor',asset:'craftShelf',size:1.46,w:1.17,d:.47,support:true,floorOnly:true,crafted:true},
+  'built-stone-planter':{name:'Stone flower planter',side:'garden',slot:'planter',asset:'craftPlanter',size:1.06,w:1.06,d:1.05,floorOnly:true,crafted:true},
+  'built-keepsake-chest':{name:'Keepsake chest',side:'interior',slot:'chest',asset:'craftChest',size:1.15,w:1.15,d:.66,floorOnly:true,crafted:true},
+  'built-garden-bench':{name:'Handmade garden bench',side:'garden',slot:'seat',asset:'gardenBench',size:1.72,crafted:true},
+  'built-cottage-stool':{name:'Handmade sitting bench',side:'interior',slot:'hearth',asset:'gardenBench',size:1.45,crafted:true},
+  'built-garden-marker':{name:'Carved garden marker',side:'garden',slot:'planter',asset:'waystone',size:.83,crafted:true},
   'garden-flowers':{name:'Sunset flowers',side:'garden',slot:'planter',asset:'flowers',price:20,size:1.5},
   'garden-tree':{name:'Little garden tree',side:'garden',slot:'planter',asset:'treeSmall',price:42,requires:7,size:2.1},
-  'garden-bench':{name:'Garden bench',side:'garden',slot:'seat',asset:'bench',price:30,size:2.0},
+  'garden-bench':{name:'Garden bench',side:'garden',slot:'seat',asset:'gardenBench',price:30,size:2.0},
   'garden-barrel':{name:'Rain barrel',side:'garden',slot:'seat',asset:'barrel',price:25,requires:3,size:1.14},
   'door-blue':{name:'River-blue pennant',side:'garden',slot:'door',asset:'flagBlue',price:28,requires:5,size:1.95},
   'door-yellow':{name:'Harvest pennant',side:'garden',slot:'door',asset:'flagYellow',price:28,requires:5,size:1.95},
@@ -50,8 +57,8 @@ export const homeCatalog=Object.freeze({
   'shelf-mug':{name:'Potter’s mug',side:'interior',slot:'shelf',asset:'mug',price:18,size:.36},
   'shelf-book':{name:'Illustrated storybook',side:'interior',slot:'shelf',asset:'openJournal',price:28,requires:7,size:.63},
   'porch-planter':{name:'Porch flower planter',side:'garden',slot:'planter',asset:'flowers',price:62,requires:5,size:1.6},
-  'garden-seat':{name:'Reading seat',side:'garden',slot:'seat',asset:'bench',price:84,requires:7,size:1.65},
-  'cottage-stool':{name:'Wooden sitting bench',side:'interior',slot:'hearth',asset:'bench',price:68,requires:5,size:.99},
+  'garden-seat':{name:'Reading seat',side:'garden',slot:'seat',asset:'gardenBench',price:84,requires:7,size:1.65},
+  'cottage-stool':{name:'Wooden sitting bench',side:'interior',slot:'hearth',asset:'gardenBench',price:68,requires:5,size:1.45},
   'cottage-flowerpot':{name:'Flowerpot for the shelf',side:'interior',slot:'shelf',asset:'flowers',price:62,requires:7,size:.68},
   'rug-gold':{name:'Harvest gold runner',side:'interior',slot:'rug',paint:'#ab7848',price:95,requires:9},
   'rug-river':{name:'River-blue runner',side:'interior',slot:'rug',paint:'#4f8394',price:38,requires:9},
@@ -61,7 +68,7 @@ const sites=[[8.4,24.8],[17,24.4],[22.6,26],[7.5,28.5],[20.5,47.5],[8,37],[21.4,
 const id='personal-home', axes=[[1,0],[0,1]];
 const box=(x,z,rx,rz)=>({x,z,axes,half:[rx,rz]});
 const sides=new Set(['garden','interior']);
-export const homeRoomSlots=Object.freeze({hearth:[-2.25,.56,-2.25],shelf:[1.75,.89,-1.0],rug:[0,.033,.43]});
+export const homeRoomSlots=Object.freeze({table:[-1.33,0,.16],shelfFloor:[2.13,0,-1.95],chest:[1.22,0,-2.12],hearth:[-2.25,.56,-2.25],shelf:[1.75,.89,-1.0],rug:[0,.033,.43]});
 export const gardenSlots=Object.freeze({planter:[-3.35,1.6],seat:[3.3,2.2],door:[2.85,-.28],flowerWest:[-3.25,3.68],flowerEast:[3.25,3.68],flowerPorch:[-2.55,.34]});
 export function personalLand(state){
   const data=state.realm?.residentHome;
@@ -89,7 +96,7 @@ export function setUpHome(state,extra=[]){
   return false;
 }
 export function purchaseHomeDecoration(state,key){
-  if(!Object.hasOwn(homeCatalog,key)||homeCatalog[key].storyReward||!personalLand(state))return null;
+  if(!Object.hasOwn(homeCatalog,key)||homeCatalog[key].storyReward||homeCatalog[key].crafted||!personalLand(state))return null;
   const home=state.realm.residentHome,item=homeCatalog[key];
   if(!Array.isArray(home.owned))home.owned=[];
   if(home.owned.includes(key))return {paid:0};
@@ -119,7 +126,7 @@ export function restoreChapterKeepsakes(state){
 }
 export function homeHasSurfaceItems(state,key){
   const home=personalLand(state);
-  return Object.values(home?.free??{}).some(p=>p?.surface==='garden:'+key);
+  return Object.values(home?.free??{}).some(p=>p?.surface==='garden:'+key||p?.surface==='cabin:'+key);
 }
 export function placeHomeDecoration(state,key,bed){
   if(!Object.hasOwn(homeCatalog,key)||!personalLand(state)||homeHasSurfaceItems(state,key))return false;
@@ -160,12 +167,32 @@ export function homeDecor(state,side){
     return item?.side===side&&(item.flower?Object.hasOwn(homeFlowerBeds,slot):item.slot===slot)&&home.owned.includes(id)&&!free.some(p=>p.id===id)?[{id,...item,slot}]:[];
   }));
 }
+// Stay out of the main gate and doorway and preserve existing player décor.
+// The first clear spot is shared by art, interaction, pathing and placement.
+export function homeCraftBench(state){
+  const home=personalLand(state),house=homeCottage(state);
+  if(!home||!house)return null;
+  const items=homeDecor(state,'garden').filter(d=>!d.point?.surface).map(d=>[homeDecorPosition(state,d),homeDecorFootprint(d)]);
+  const cottage=footprint(house,.24);
+  for(const [dx,dz] of [[3.87,3.78],[-3.87,3.78],[3.72,1.18],[-3.72,1.18],[2.68,4.0],[-2.68,4.0],[3.66,2.21],[-3.66,2.21]]){
+    const x=home.x+dx,z=home.z+dz,solid=box(x,z,.66,.31),stand={x,z:z-.94};
+    if(footprintsOverlap(cottage,box(x,z-.42,.73,.77)))continue;
+    if(items.some(([p,f])=>Math.abs(p.x-x)<f.w/2+.72&&Math.abs(p.z-(z-.40))<f.d/2+.78))continue;
+    return {x,z,solid,stand};
+  }
+  return null;
+}
+export function craftBenchInReach(state,eye,nav){
+  const bench=homeCraftBench(state);
+  return bench&&eye&&nav&&Math.hypot(eye.x-bench.stand.x,eye.z-bench.stand.z)<1.1&&facingDoor(eye,bench)&&nav.lineClear(eye,bench.stand)?bench:null;
+}
 export function homeBlocks(state){
   const data=personalLand(state),site=homeCottage(state);
   if(!data||!site)return [];
   const {x,z}=data;
   const list=[footprint(site),box(x-5,z,.14,5.1),box(x+5,z,.14,5.1),box(x,z-5,5,.14),
     box(x-3.14,z+5,1.86,.14),box(x+3.14,z+5,1.86,.14)];
+  const station=homeCraftBench(state);if(station)list.push(station.solid);
   for(const item of homeDecor(state,'garden')){
     if(item.point?.surface||item.flower&&!item.point)continue;
     const pos=homeDecorPosition(state,item),size=homeDecorFootprint(item);
@@ -176,12 +203,14 @@ export function homeBlocks(state){
 // Keep save coordinates in world space outside, and room-local space inside.
 const validHomePoint=(home,side,p)=>Number.isFinite(p?.x)&&Number.isFinite(p?.z)&&
   (p.surface===undefined||(Number.isFinite(p.y)&&p.y>-.5&&p.y<5&&
-    (side==='interior'?p.surface==='cabin-flat':['garden:garden-bench','garden:garden-barrel'].includes(p.surface))))&&
+    (side==='interior'?(p.surface==='cabin-flat'||p.surface==='cabin:built-cedar-table'||p.surface==='cabin:built-bookcase'):['garden:garden-bench','garden:garden-barrel'].includes(p.surface))))&&
   (side==='garden'?Math.abs(p.x-home.x)<5&&Math.abs(p.z-home.z)<5:Math.abs(p.x)<2.8&&Math.abs(p.z)<3.2);
 export function homeDecorFootprint(item){
+  if(item.w&&item.d)return {w:item.w,d:item.d};
+  if(item.asset==='gardenBench')return {w:item.size,d:item.size*.375};
   switch(item.slot){
     case 'rug':return {w:1.37,d:2.06};
-    case 'seat':return item.asset==='bench'?{w:1.80,d:.68}:{w:.79,d:.79};
+    case 'seat':return {w:.79,d:.79};
     case 'planter':return item.asset==='treeSmall'?{w:.83,d:.83}:{w:1.12,d:1.12};
     case 'door':return {w:.59,d:.49};
     default:return item.flower?{w:.82,d:.82}:item.asset==='mug'?{w:.24,d:.24}:item.asset==='openJournal'?{w:.49,d:.36}:{w:item.size??.5,d:item.size??.5};
@@ -190,14 +219,15 @@ export function homeDecorFootprint(item){
 export function homeDecorPosition(state,item){
   if(item.point)return {...item.point,y:item.point.surface?item.point.y+.008:(item.paint ? .035 : 0)};
   if(item.side==='interior'){
+    if(item.asset==='gardenBench')return {x:-1.80,y:0,z:1.76};
     const [x,y,z]=homeRoomSlots[item.slot];return {x,y,z};
   }
   const home=personalLand(state),[x,z]=gardenSlots[item.slot];return {x:home.x+x,z:home.z+z};
 }
 export function homeInteriorFixtures(state,omit=''){
   return Object.fromEntries(homeDecor(state,'interior')
-    .filter(item=>item.point&&!item.point.surface&&!item.paint&&item.id!==omit)
-    .map(item=>['decor-'+item.id,{...item.point,...homeDecorFootprint(item)}]));
+    .filter(item=>(item.point&&!item.point.surface||item.asset==='gardenBench'&&!item.point)&&!item.paint&&item.id!==omit)
+    .map(item=>['decor-'+item.id,{...homeDecorPosition(state,item),...homeDecorFootprint(item)}]));
 }
 export function aimHomeGround(eye,elevation,maxRange=8){
   if(!eye||!Number.isFinite(eye.pitch)||eye.pitch>=-.06)return null;
@@ -226,13 +256,16 @@ export function canPlaceHomeDecoration(state,key,point,side,eye,nav,room){
   const {x,z}=point,over=(other,a,b)=>Math.abs(x-other.x)<rx+a+.09&&Math.abs(z-other.z)<rz+b+.09;
   const lifted=Boolean(point.surface);
   if(lifted){
-    if(item.paint||item.slot==='seat'||item.asset==='treeSmall'||item.slot==='door')return false;
+    if(item.floorOnly||item.paint||item.slot==='seat'||item.asset==='treeSmall'||item.slot==='door')return false;
     if(side==='garden'&&!homeDecor(state,side).some(o=>'garden:'+o.id===point.surface))return false;
+    if(side==='interior'&&point.surface!=='cabin-flat'&&!homeDecor(state,side).some(o=>o.support&&'cabin:'+o.id===point.surface))return false;
   }
   if(eye&&!lifted&&(!nav?.lineClear(eye,point)||(!item.paint&&over(eye,.27,.27))))return false;
   if(side==='garden'){
     const px=x-home.x,pz=z-home.z;
     if(Math.abs(px)+rx>4.69||Math.abs(pz)+rz>4.69)return false;
+    const station=homeCraftBench(state);
+    if(station&&footprintsOverlap(box(x,z,rx,rz),box(station.x,station.z-.42,.75,.84)))return false;
     const cf=footprint(homeCottage(state),.12);
     if(footprintsOverlap(box(x,z,rx,rz),cf))return false;
     if(!lifted&&!item.paint&&Math.abs(px)<.85+rx&&pz+rz>0)return false;

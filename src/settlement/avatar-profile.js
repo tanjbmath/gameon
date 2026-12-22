@@ -5,6 +5,10 @@ export const avatarDefaults = Object.freeze({
 });
 
 export const avatarGoods = Object.freeze({
+  'stitched-alder-cap':{slot:'headwear',name:'Stitched alder cap',price:null,crafted:true,color:'#d06741',scale:[.99,.61,1.02],lift:.14,effect:'A rust-orange cap with a soft, wide brim.'},
+  'fern-work-jacket':{slot:'outfit',name:'Fern work jacket',price:null,crafted:true,color:'#517d4e',accent:'#e4bf6d',shape:'courier-jacket',effect:'A leafy green work jacket with warm stitching.'},
+  'copper-trail-trousers':{slot:'bottom',name:'Copper trail trousers',price:null,crafted:true,color:'#bc6b44',shape:'trail-pads',effect:'Warm copper trousers with reinforced knees.'},
+  'river-quilt-pack':{slot:'accessory',name:'River quilt pack',price:null,crafted:true,color:'#528ac0',packSize:.49,trim:'#f0de9e',effect:'A quilt-blue pack with warm straps.'},
   'soup-crown': {slot:'headwear',name:'Soup-Crown',price:0,shape:'soup',effect:'A copper soup pot with a wooden spoon, held at a very official angle.'},
   'canvas-cap': {slot:'headwear',name:'Canvas Cap',price:0,color:'#98734b',scale:[.86,.79,.86],lift:.12,effect:'A canvas cap with a compact brim.'},
   'orchard-hat': {slot:'headwear',name:'Orchard Hat',price:2800,color:'#718750',scale:[1,.72,1],lift:.08,effect:'A wide green brim for sunny walks.'},
@@ -119,7 +123,7 @@ export function chooseAvatarGood(state,id) {
   if(!item || !Number.isFinite(state.gold) || state.gold<0)return null;
   const avatar=restoreAvatar(state.avatar);
   const owned=avatar.owned.includes(id);
-  if(!owned && state.gold<item.price)return null;
+  if(!owned && (item.crafted||state.gold<item.price))return null;
   if(!owned){
     state.gold-=item.price;
     avatar.owned.push(id);
