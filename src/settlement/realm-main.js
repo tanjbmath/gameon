@@ -18,7 +18,7 @@ import {interiorNavigation as personalNavigation,townInteriors as privateRoomLay
 import {residentId,residentLook,residentName,rememberResidentAppearance} from './resident-profile.js';
 import {mountResidentCreator} from './resident-creator.js';
 import {setupResidentTown} from './resident-town.js';
-import {canUseJobTarget,jobRecipient,jobsInDistrict,residentJobUnlocked,residentJobs,residentLead,residentWork,startResidentJob,residentJobTarget,finishResidentStep,abandonResidentJob,finishResidentClass,residentSkill,residentWage,residentDistrictName} from './resident-jobs.js';
+import {canUseJobTarget,jobRecipient,residentJobChoices,residentJobUnlocked,residentJobs,residentLead,residentWork,startResidentJob,residentJobTarget,finishResidentStep,abandonResidentJob,finishResidentClass,residentSkill,residentWage,residentDistrictName} from './resident-jobs.js';
 import './resident.css';
 import {sharedRoomId} from './realm-coop-rooms.js';
 import {campaignExpeditions} from './campaign-features.js';
@@ -343,7 +343,7 @@ function offerJobs(person,name,district){
   if(residentWork(s).job){sayInPOV(name,'Finish your current job first.');return;}
   jobLeadOffer={id:person.id,district};
   sayInPOV(name,'Want to help out in '+residentDistrictName(district)+'?',20000);
-  for(const id of jobsInDistrict(district)){
+  for(const id of residentJobChoices(s,district)){
     const job=residentJobs[id],button=document.createElement('button');
     button.type='button';button.dataset.act='accept-job';button.dataset.id=id;
     button.disabled=!residentJobUnlocked(s,id);
@@ -1048,7 +1048,7 @@ function jobBoard(){
   return '<p>'+esc(intro)+'</p>'+(work.job?'<button class="link" data-act="leave-job">Leave current job</button>':'')+Object.entries(districts).map(([district,info])=>{
     const lead=r.people[residentLead(s,district)],skill=residentSkill(s,district);
     return '<article><h2>'+icon(info.icon)+esc(info.name)+'</h2><p>'+esc(lead?'Lead: '+lead.name+' · Usually by '+districtMeetingName(district):'No lead on duty yet')+
-      '</p><p><strong>'+esc(skill.name)+' · Lv '+skill.level+'</strong>'+(skill.toNext?' · '+skill.toNext+' job'+(skill.toNext===1?'':'s')+' to next level':'')+'</p><small>'+esc(jobsInDistrict(district).map(id=>residentJobs[id].title+' ('+(residentJobUnlocked(s,id)?residentWage(s,id)+' gold':'Lv '+residentJobs[id].level)+')').join(' · '))+
+      '</p><p><strong>'+esc(skill.name)+' · Lv '+skill.level+'</strong>'+(skill.toNext?' · '+skill.toNext+' job'+(skill.toNext===1?'':'s')+' to next level':'')+'</p><small>'+esc(residentJobChoices(s,district).map(id=>residentJobs[id].title+' ('+(residentJobUnlocked(s,id)?residentWage(s,id)+' gold':'Lv '+residentJobs[id].level)+')').join(' · '))+
       '</small> <button class="link" data-act="visit" data-id="'+district+'">Find district ›</button></article>';
   }).join('');
 }

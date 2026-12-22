@@ -30,8 +30,8 @@ export function residentJobCue(id,index){
   if(handin?.handoff)return handoffCue(handin.carry);
   if(residentJobs[id]?.level&&handin){
     const tool=handin.tool;
-    const motion=({handSaw:'saw',mallet:'strike',shovel:'dig',bucket:'pour',flagRed:'hoist',openJournal:'write',berryBasket:'gather'})[tool]??'set';
-    const visual=({handSaw:'planks',mallet:'wood',shovel:'leaves',bucket:'water',flagRed:'bunting',openJournal:'post',berryBasket:'barley'})[tool]??'crate';
+    const motion=({handSaw:'saw',mallet:'strike',shovel:'dig',bucket:'pour',flagRed:'hoist',flagGreen:'hoist',openJournal:'write',berryBasket:'gather'})[tool]??'set';
+    const visual=({handSaw:'planks',mallet:'wood',shovel:'leaves',bucket:'water',flagRed:'bunting',flagGreen:'bunting',openJournal:'post',berryBasket:'barley'})[tool]??'crate';
     return {motion,visual,tool,sound:motion==='strike'?'chop':motion==='pour'?'water':'crate',stage:index+1,complete:index===residentJobs[id].steps.length-2};
   }
   if(!Object.hasOwn(recipes,id))return null;

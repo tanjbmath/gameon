@@ -108,9 +108,67 @@ export const masteryJobs=Object.freeze({
     step('Record the clear route','the Westwatch trail marker',[-35.3,-.9],'openJournal'),
   ]),
 });
-export const residentJobs=Object.freeze({...starterJobs,...masteryJobs});
+// Higher commissions reuse familiar stations but add a distinct planning,
+// quality or delivery step. Every completed commission still earns one credit.
+const masteryTiers={
+  joineryOrder:[
+    ['Square a door frame','Mark the cut lines','Check the frame corners','Tie the finished frame'],
+    ['Build a market stall frame','Read the stall plan','Check all four joints','Bundle the numbered frame'],
+    ['Prepare festival timber frames','Lay out the frame plan','Check the matching braces','Bundle the two frame sets']],
+  porchRepair:[
+    ['Mend a garden gate','Read the hinge list','Test the gate swing','Pack the spare hinge'],
+    ['Restore a cottage entrance','Mark the worn step','Check the step is level','Label the leftover boards'],
+    ['Restore the guesthouse porch','Inspect the porch plan','Check the rails and steps','Pack the care instructions']],
+  seedReserve:[
+    ['Sort next season’s seed','Read the seed chart','Check the dry seed sacks','Label the sowing dates'],
+    ['Prepare a village seed swap','Plan the seed bundles','Compare the seed samples','Label the seed-swap sacks'],
+    ['Stock the town seed reserve','Draw up the reserve plan','Check the batches for damp','Pack the labelled reserve']],
+  stageShow:[
+    ['Prepare the music stage','Read the show list','Check the stage props','Set out the cue flag'],
+    ['Set up a lantern show','Mark the lantern positions','Check the display is ready','Pack the spare fittings'],
+    ['Run the grand fair setup','Plan the fair stages','Check the signs and signals','Raise the opening banner']],
+  readingKit:[
+    ['Prepare a reading lesson','Read the lesson plan','Check the cards in order','Tie the teaching kit'],
+    ['Organize the school archive','Read the shelf map','Check the book labels','Pack the archive guide'],
+    ['Prepare the town learning fair','Sketch the learning stations','Check the activity cards','Bundle the fair materials']],
+  tradeParcel:[
+    ['Fill a market delivery order','Read the order ticket','Check the packed goods','Tag the parcel for delivery'],
+    ['Prepare a double trade order','Compare the two order slips','Check the weights match','Pack the labelled shipment'],
+    ['Prepare the fair’s trade shipment','Plan the loading order','Check the batch tallies','Label the final shipment']],
+  nurseryBeds:[
+    ['Plant the herb garden','Mark the planting row','Check the soil moisture','Pack the spare seed'],
+    ['Replant the nursery beds','Draw the new bed layout','Check the drainage grooves','Label the seed trays'],
+    ['Prepare a town planting day','Read the planting schedule','Check the seedlings by bed','Bundle the garden kits']],
+  clinicKits:[
+    ['Stock the travelling care bag','Read the travel checklist','Check the contents are clean','Secure the care bag'],
+    ['Prepare the clinic’s first-aid sets','Plan the clinic restock','Check the paired kits','Label the spare packs'],
+    ['Plan the town health day','Read the health-day list','Check the marked care bundles','Pack the full health-day sets']],
+  trailCheck:[
+    ['Check the west trail route','Read the trail chart','Check the bridge signal','Set the safe-turn flag'],
+    ['Chart the lantern patrol','Note the lantern points','Check the dusk markers','Raise the return signal'],
+    ['Prepare the festival patrol','Mark the busy route','Check both crossing points','Raise the safe-route pennant']],
+};
+export const skilledCommissions=Object.freeze(Object.fromEntries(Object.entries(masteryTiers).flatMap(([id,tiers])=>{
+  const source=masteryJobs[id], original=source.steps.slice(0,-1),worksite=original[0],finish=original.at(-1),receipt=source.steps.at(-1);
+  return tiers.map(([title,plan,check,pack],i)=>{
+    const level=5+2*i;
+    const steps=[
+      ...(i>0?[step(plan,worksite.spot,worksite.anchor,'openJournal')]:[]),
+      ...original,
+      step(check,finish.spot,finish.anchor,'openJournal',receipt.carry),
+      ...(i===2?[step(pack,worksite.spot,worksite.anchor,source.district==='watch'?'flagGreen':source.district==='industry'?'mallet':receipt.carry,receipt.carry)]:[]),
+    ];
+    return [id+'Lv'+level,commission(level,source.district,title,source.wage+[7,15,25][i],receipt.deliverable,receipt.carry,steps)];
+  });
+})));
+export const residentJobs=Object.freeze({...starterJobs,...masteryJobs,...skilledCommissions});
 export const residentJobUnlocked=(state,id)=>Object.hasOwn(residentJobs,id)&&residentSkill(state,residentJobs[id].district).level>=(residentJobs[id].level??1);
 export const jobsInDistrict=district=>Object.keys(residentJobs).filter(id=>residentJobs[id].district===district);
+export function residentJobChoices(state,district){
+  const choices=jobsInDistrict(district);
+  const firstLocked=choices.find(id=>!residentJobUnlocked(state,id));
+  return choices.filter(id=>id===firstLocked||residentJobUnlocked(state,id));
+}
 export function residentLead(state,district){
   // Keep named starter leads while they still work there; if they change jobs,
   // the next available resident takes the role.

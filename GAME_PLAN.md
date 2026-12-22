@@ -291,6 +291,6 @@ All 11 paid jobs include a clear final handoff. Examples: chop the logs, carry t
 
 ### Resident progression preview
 
-- Level 3 district mastery adds a separate advanced commission in each of the nine districts, with reusable tool props, specialised gestures and a hand-in. Starter jobs remain repeatable; guest jobs retain the existing catalogue.
+- District mastery adds separate commissions at levels 3, 5, 7 and 9 in each of the nine districts. Higher commissions add inspections, plan reading and multi-stop preparations, with reusable tool props, specialised gestures and a hand-in. Starter jobs remain repeatable; guest jobs retain the existing catalogue.
 - The Personal Store offers independent three-step cosmetic cottage and garden upgrades and new furnishings and clothing. Existing prices and the 110-gold Zodiac set are unchanged.
 - River fishing has six species to discover; rods bought with personal gold widen the bite window and unlock additional seasonal fish. The Player panel records catches, including previous River perch.
