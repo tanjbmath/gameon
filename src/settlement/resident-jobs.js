@@ -51,7 +51,7 @@ const starterJobs=Object.freeze({
   ]),
   weeding:{...job('environment','Pull weeds at Fernbank',8,'weed report','openJournal',[
     ...fernWeeds.map((n,i)=>({...step('Pull weed '+(i+1)+'/3','Fernbank weed patch',[n.x,n.z],null),weedId:n.id})),
-    step('Write the weed report','the nursery','fernbank-nursery','openJournal'),
+    {...step('Write the weed report','the report bench',[40.6,1.15],'openJournal'),station:'report'},
   ]),solo:true},
   care:job('healthcare','Prepare care supplies',9,'care bundle','crate',[
     step('Collect clean supplies','Willowrest Clinic','willowrest-clinic','crate'),

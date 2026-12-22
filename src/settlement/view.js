@@ -641,16 +641,23 @@ export async function createSettlementView(container, state, village, {extension
     dirty=true;shadowDirty=true;
   }
   const residentBenchScene=new THREE.Group();scene.add(residentBenchScene);
-  let residentBench,benchStamp='';
+  let residentBench,residentNotebook,benchStamp='';
   function setResidentJobStation(target){
-    const benchAt=target?.tool==='handSaw'?target.focus:null;
-    const key=benchAt?benchAt.x+':'+benchAt.z:'';
+    const report=target?.station==='report';
+    const benchAt=target?.tool==='handSaw'||report?target.focus:null;
+    const key=benchAt?benchAt.x+':'+benchAt.z+':'+report:'';
     if(key===benchStamp)return;
     benchStamp=key;
     if(benchAt){
       residentBench??=object('bench',1.05,residentBenchScene);
-      residentBench.position.set(benchAt.x,walkingHeight(benchAt.x,benchAt.z),benchAt.z);
+      const y=walkingHeight(benchAt.x,benchAt.z);
+      residentBench.position.set(benchAt.x,y,benchAt.z);
+      if(report){
+        residentNotebook??=object('openJournal',.83,residentBenchScene);
+        residentNotebook.position.set(benchAt.x,y+.54,benchAt.z);
+      }
     }
+    if(residentNotebook)residentNotebook.visible=report;
     residentBenchScene.visible=Boolean(benchAt);dirty=true;shadowDirty=true;
   }
   let treeCoverStamp=-1,forageStamp='';

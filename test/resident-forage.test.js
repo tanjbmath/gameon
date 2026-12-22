@@ -57,7 +57,10 @@ test('three actual Fernbank weeds, report and lead hand-in earn one wage; guest 
    assert.equal(finishResidentStep(s,target,eye,nav).wage,0);
    assert.equal(forageStage(s,weed).scale,0);
   }
-  let t=residentJobTarget(s,nav);assert.equal(finishResidentStep(s,t,t.stand,nav).wage,0);
+  let t=residentJobTarget(s,nav);assert.equal(t.station,'report');
+  const approach={x:40.6,z:2.6,yaw:Math.PI};
+  assert.ok(nav.clear(approach));
+  assert.equal(finishResidentStep(s,t,approach,nav).wage,0);
   assert.equal(work.gold,(round-1)*8);
   const lead={id,x:37,z:3,name:'Fern'};t=residentJobTarget(s,nav,lead);
   const paid=finishResidentStep(s,t,t.focus,nav,lead);
