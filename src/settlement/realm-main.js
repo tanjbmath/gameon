@@ -1,3 +1,4 @@
+import {mountCraftPanel} from './resident-craft-panel.js';
 import {walkingHeight as traversalGround} from './resident-traversal.js';
 import {forageInReach,foragePrompt,takeForageAction} from './resident-forage.js';
 import {fitDirectionGuide} from './direction-guide.js';
@@ -13,7 +14,7 @@ import {classroomSeat} from './resident-class.js';
 import {makeClassPanel} from './resident-class-panel.js';
 import {mountResidentPersonalUI} from './resident-personal-store.js';
 import {forageGesture,handoffCue,residentJobCarry,residentJobCue} from './resident-job-art.js';
-import {aimHomeGround,atHomeGarden,canPlaceHomeDecoration,homeCatalog,homeDecorFootprint,homeInteriorFixtures,homeBedInReach,homeBedView,homeDoor,personalLand,relocateHomeDecoration,restoreChapterKeepsakes,restoreLandingKeepsake,setUpHome} from './resident-home.js';
+import {aimHomeGround,atHomeGarden,craftBenchInReach,canPlaceHomeDecoration,homeCatalog,homeDecorFootprint,homeInteriorFixtures,homeBedInReach,homeBedView,homeDoor,personalLand,relocateHomeDecoration,restoreChapterKeepsakes,restoreLandingKeepsake,setUpHome} from './resident-home.js';
 import {mountResidentHomeMenu} from './resident-home-menu.js';
 import {castleObstacles} from './medieval-castle.js';
 import {interiorNavigation as personalNavigation,townInteriors as privateRoomLayouts} from './town-interiors.js';
@@ -186,6 +187,15 @@ document.body.insertAdjacentHTML('beforeend',`<dialog id="resident-creator" aria
     <div class="resident-create-actions"><button type="button" id="resident-dismiss">Cancel</button><button type="submit">Start exploring</button></div>
   </form>
 </dialog>`);
+document.body.insertAdjacentHTML('beforeend',`<dialog id="resident-craft" aria-labelledby="resident-craft-title">
+  <div class="home-heading"><h2 id="resident-craft-title">Crafting bench</h2><button type="button" data-close aria-label="Close crafting">×</button></div>
+  <form><p class="craft-intro">Make things with materials you gathered.</p>
+    <div class="craft-bag" aria-label="Your materials"></div>
+    <label>Choose a recipe<select name="recipe"></select></label>
+    <p class="craft-details"></p><p class="craft-notice" role="status"></p>
+    <button type="submit" data-craft-action>Put materials on bench</button>
+  </form>
+</dialog>`);
 document.body.insertAdjacentHTML('beforeend',`<dialog id="resident-home-menu" aria-labelledby="home-menu-title">
   <div class="home-heading"><h2 id="home-menu-title">Decorate your home</h2><button id="home-close" aria-label="Close decorations">×</button></div>
   <div class="home-menu-content"><p id="home-wallet"></p><nav aria-label="Decoration area"><button data-home-side="garden">Garden & exterior</button><button data-home-side="interior">Interior</button><button data-home-side="zodiac">Flowers</button></nav>
@@ -325,7 +335,7 @@ const obscured=()=>[world,...document.querySelectorAll('body > :is(header,aside,
 const heroPOV=createHeroPOV({surface:$('#pov-surface'),joystick:$('#pov-stick'),state:s,
   canTraverse:()=>!coopHost?.visitActive(),traversalPaused:()=>Boolean(riverLine||homePlacement),
   routeChanged:route=>view.setTraversalRoute(coopHost?.visitActive()?null:route),
-  sensitivity:()=>preferences.sensitivity/100,canControl:()=>!!povHero&&!restingAtHome&&!classSession&&!controlsOpen&&!homeMenuDialog.open&&!personalStoreDialog.open&&!dialog.open&&!document.hidden&&rotatePanel.hidden,lookMode:updateLookMode,changed:()=>view.invalidate(),leave:()=>riverLine?stopResidentFishing():homePlacement?cancelHomePlacement():cottageInside&&!povStatus?dismissPOVDialogue():exitHeroView(),interact:usePOVInteraction});
+  sensitivity:()=>preferences.sensitivity/100,canControl:()=>!!povHero&&!restingAtHome&&!classSession&&!controlsOpen&&!craftDialog.open&&!homeMenuDialog.open&&!personalStoreDialog.open&&!dialog.open&&!document.hidden&&rotatePanel.hidden,lookMode:updateLookMode,changed:()=>view.invalidate(),leave:()=>riverLine?stopResidentFishing():homePlacement?cancelHomePlacement():cottageInside&&!povStatus?dismissPOVDialogue():exitHeroView(),interact:usePOVInteraction});
 
 const parcel=createParcelHUD({state:s,village:game.village,hero:heroPOV,view,$,
   take:id=>{const changed=startParcelFavor(s,id);if(changed)void save();return changed;},
@@ -480,7 +490,7 @@ function updateResidentFishing(dt,now){
 }
 
 function currentPOVTarget(){
-  if(!povHero||povStatus||cottageOpening||controlsOpen||dialog.open||homeMenuDialog.open||personalStoreDialog.open||classSession||!rotatePanel.hidden)return null;
+  if(!povHero||povStatus||cottageOpening||controlsOpen||dialog.open||craftDialog.open||homeMenuDialog.open||personalStoreDialog.open||classSession||!rotatePanel.hidden)return null;
   const eye=heroPOV.pose,nav=heroPOV.navigation;
   if(!eye||!nav||riverLine||eye.climbing||(!cottageInside&&Number.isFinite(eye.footY)&&Math.abs(eye.footY-traversalGround(eye.x,eye.z))>.52))return null;
   const targets=[];
@@ -500,6 +510,8 @@ function currentPOVTarget(){
   }else{
     const door=cottageDoor(s,eye,nav),market=parcel.deliveryPoint();
     if(door)add('enter','Open door',door.focus,1.28);
+    const bench=craftBenchInReach(s,eye,nav);
+    if(bench)add('craft','Use crafting bench',bench,.9,bench);
     const home=homeDoor(s,eye,nav);
     if(home)add('personal-home','Open my door',home.focus,1.28);
     for(const candidate of adjacentTownRooms(s,eye,nav,view.hasTownDoor)){
@@ -717,6 +729,8 @@ function usePOVInteraction(){
       if(result.wage)sayInPOV('Job finished',result.title+' · You earned '+result.wage+' gold.'+(result.levelUp?' '+result.levelUp.name+' reached level '+result.levelUp.level+'.':''));
       updatePocket();void save();
     }
+  }else if(target.kind==='craft'){
+    dismissPOVDialogue();heroPOV.suspend();craftPanel.open();
   }else if(target.kind==='personal-home')void openPersonalHome();
   else if(target.kind==='enter')void openCottage();
   else if(target.kind==='town-interior')void openTownInterior(target.resident);
@@ -850,6 +864,7 @@ function enterResidentView(pointer){
 }
 function exitHeroView(){
   if(!povHero)return;
+  craftPanel.close();
   stopResidentFishing();
   cancelHomePlacement();
   if(classSession)classDialog.close();
@@ -1275,7 +1290,7 @@ function frame(now) {
       syncTownInterior();
       heroWalk=heroPOV.tick(elapsed);
       lastWalking=(heroWalk?.distance??0)>.002;
-      const eye=heroPOV.pose,trail=heroPOV.route,canJump=!cottageInside&&!povStatus&&!riverLine&&!homePlacement&&!controlsOpen&&rotatePanel.hidden&&!dialog.open&&!personalStoreDialog.open&&!homeMenuDialog.open&&!coopHost?.visitActive();
+      const eye=heroPOV.pose,trail=heroPOV.route,canJump=!cottageInside&&!povStatus&&!riverLine&&!homePlacement&&!controlsOpen&&rotatePanel.hidden&&!dialog.open&&!craftDialog.open&&!personalStoreDialog.open&&!homeMenuDialog.open&&!coopHost?.visitActive();
       $('#pov-jump').hidden=!(canJump&&touchPOV);
       const ladder=trail?.ladder;
       const climbTip=$('#pov-climb-tip'),byLadder=ladder&&eye&&Math.hypot(eye.x-ladder.x,eye.z-ladder.z)<2;
@@ -1338,6 +1353,16 @@ const personalUI=mountResidentPersonalUI({store:personalStoreDialog,player:$('#r
     if(equipped){const look=residentLook(s);rememberResidentAppearance(look);view.showResident(look);}
     updatePocket();view.invalidate();void save();
   }});
+const craftDialog=$('#resident-craft');
+const craftPanel=mountCraftPanel({dialog:craftDialog,state:s,
+  allowed:()=>Boolean(povHero&&!povStatus&&!cottageInside&&craftBenchInReach(s,heroPOV.pose,heroPOV.navigation)),
+  preview:work=>view.setCraftPreview(work),
+  gesture(recipe){
+    const eye=heroPOV.pose,point=craftBenchInReach(s,eye,heroPOV.navigation);
+    if(point)view.residentGesture({tool:recipe.motion,motion:recipe.motion==='handSaw'?'saw':'strike',visual:'planks',stage:1,sound:recipe.motion==='handSaw'?'saw':'hammer'},point,eye);
+  },
+  changed(){view.invalidate();updatePocket();void save();},reduced:()=>matchMedia('(prefers-reduced-motion: reduce)').matches,
+});
 const homeMenuDialog=$('#resident-home-menu');
 const homeMenu=mountResidentHomeMenu({dialog:homeMenuDialog,state:s,openStore:side=>personalUI.openStore(side),aimPlacement:aimHomeDecoration,changed(){
   if(personalInside)heroPOV.updateSpaceNavigation(personalRoomNavigation());

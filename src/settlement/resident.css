@@ -171,3 +171,19 @@ button[data-act="find-home"],button[data-act="character"]{min-width:40px;min-hei
 @media(max-width:300px){ .fish-species{grid-template-columns:minmax(0,1fr)} }
 
 .fish-species img{display:block;max-width:100%;object-fit:contain;justify-self:center;background:#e4ead6;border-radius:8px}
+
+/* Side card leaves the real bench, hands and output visible in the world. */
+#resident-craft{position:fixed;inset:auto max(12px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) auto;margin:0;width:min(326px,calc(100vw - 24px));max-height:calc(100dvh - 20px);overflow:auto;padding:0 0 12px;border-radius:17px}
+#resident-craft::backdrop{background:#10271a25}
+#resident-craft form{display:grid;gap:7px;padding:0 13px}
+#resident-craft form p{margin:0}
+#resident-craft .craft-intro{background:#fff8e8;padding:7px 9px;border-radius:8px}
+.craft-bag{display:flex;gap:4px;flex-wrap:wrap;font-size:12px}
+.craft-bag span{background:#f0dfb5;padding:3px 6px;border-radius:6px}
+#resident-craft label{display:grid;gap:4px;font-weight:700}
+#resident-craft select,#resident-craft button[data-craft-action]{min-height:42px;width:100%;text-align:left;padding:5px 10px;color:#382c1d}
+#resident-craft select{background:#e1f0dd;border:1px solid #8aac86;border-radius:8px}
+#resident-craft button[data-craft-action]{background:#f0d48b;border:1px solid #aa8046;border-radius:8px;text-align:center;font-weight:800}
+#resident-craft button[data-craft-action]:disabled{opacity:.66}
+.craft-details{color:#284d42;font-weight:700;font-size:13px}.craft-notice{color:#4b3728;font-size:13px;min-height:1.25em}
+@media(max-width:560px) and (orientation:portrait){#resident-craft{right:12px;left:12px;width:auto}}
