@@ -255,3 +255,10 @@ body.hero-pov-active>:is(header,aside,#alerts,#bottom,#pins){visibility:hidden}
 #pov-fullscreen svg{width:20px;height:20px}
 #pov-fullscreen[aria-pressed="true"]{background:#24483e;color:#fff0cf}
 #pov-screen-note{position:absolute;z-index:5;top:max(60px,calc(env(safe-area-inset-top) + 52px));left:50%;translate:-50% 0;width:max-content;max-width:calc(100vw - 30px);margin:0;padding:8px 13px;text-align:center;background:#24483e;color:#fff2d4;font-size:13px}
+
+/* Touch jumping lives below Interact and to the right of the movement tip. */
+#pov-jump{position:absolute;z-index:2;right:max(18px,calc(env(safe-area-inset-right) + 8px));bottom:max(18px,calc(env(safe-area-inset-bottom) + 8px));min-width:64px;min-height:44px;padding:5px 9px;border-radius:15px;color:#4d311d;background:linear-gradient(#ffe7ad,#e5b575);font-size:14px}
+#pov-jump span{font-size:17px;margin-right:2px}
+#pov-jump:not([hidden])~.pov-tip{right:max(96px,calc(env(safe-area-inset-right) + 86px));max-width:calc(100vw - 217px)}
+#pov-climb-tip{position:absolute;bottom:max(64px,calc(env(safe-area-inset-bottom) + 55px));left:50%;translate:-50% 0;max-width:55vw;padding:4px 8px;background:#26493edb;color:#fff0cb;font-size:12px;text-align:center}
+@media(max-height:440px){#pov-jump{bottom:max(7px,calc(env(safe-area-inset-bottom) + 4px))}}

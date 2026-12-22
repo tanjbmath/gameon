@@ -1,3 +1,4 @@
+import {walkingHeight as traversalGround} from './resident-traversal.js';
 import {forageInReach,foragePrompt,takeForageAction} from './resident-forage.js';
 import {fitDirectionGuide} from './direction-guide.js';
 import {castleStoryAtWestwatch,storyPlace} from './resident-chapters.js';
@@ -135,6 +136,8 @@ document.body.insertAdjacentHTML('beforeend',`
   <div id="parcel-guide" class="plate" hidden><span id="parcel-arrow" aria-hidden="true">↑</span><span id="parcel-guide-text" role="status"></span></div>
   <span id="parcel-pin" aria-hidden="true" hidden>${icon('envelope')}</span>
   <div id="pov-dialogue" class="plate" role="status" hidden><strong></strong><span></span><div class="resident-job-options" hidden></div></div>
+  <button id="pov-jump" class="plate" type="button" data-act="pov-jump" hidden><span aria-hidden="true">↑</span> Jump</button>
+  <p id="pov-climb-tip" class="plate" hidden>Move into the ladder to climb</p>
   <button id="pov-interact" class="plate" type="button" data-act="pov-interact" hidden></button>
   <div id="home-place-hud" class="plate" hidden><span id="home-place-instructions" role="status"></span><button data-act="home-place-cancel" type="button">Cancel</button></div>
   <div id="pov-stick" aria-hidden="true"><i></i></div>
@@ -312,13 +315,16 @@ function updateLookMode(mode){
   }
   $('#pov-tip').textContent={
     touch:'Left joystick to move · Drag right side to look',
-    ready:'Click to capture mouse · WASD move · E interact',
-    locked:'WASD move · Mouse look · E interact · Esc release',
-    drag:'WASD move · Drag to look · E interact',
+    ready:'Click to look · WASD move · Space jump',
+    locked:'WASD move · Space jump · E interact',
+    drag:'WASD move · Drag to look · Space jump',
   }[mode];
 }
+let lastTraversalVisit=false;
 const obscured=()=>[world,...document.querySelectorAll('body > :is(header,aside,#alerts,#bottom,#pins)')];
 const heroPOV=createHeroPOV({surface:$('#pov-surface'),joystick:$('#pov-stick'),state:s,
+  canTraverse:()=>!coopHost?.visitActive(),traversalPaused:()=>Boolean(riverLine||homePlacement),
+  routeChanged:route=>view.setTraversalRoute(coopHost?.visitActive()?null:route),
   sensitivity:()=>preferences.sensitivity/100,canControl:()=>!!povHero&&!restingAtHome&&!classSession&&!controlsOpen&&!homeMenuDialog.open&&!personalStoreDialog.open&&!dialog.open&&!document.hidden&&rotatePanel.hidden,lookMode:updateLookMode,changed:()=>view.invalidate(),leave:()=>riverLine?stopResidentFishing():homePlacement?cancelHomePlacement():cottageInside&&!povStatus?dismissPOVDialogue():exitHeroView(),interact:usePOVInteraction});
 
 const parcel=createParcelHUD({state:s,village:game.village,hero:heroPOV,view,$,
@@ -476,7 +482,7 @@ function updateResidentFishing(dt,now){
 function currentPOVTarget(){
   if(!povHero||povStatus||cottageOpening||controlsOpen||dialog.open||homeMenuDialog.open||personalStoreDialog.open||classSession||!rotatePanel.hidden)return null;
   const eye=heroPOV.pose,nav=heroPOV.navigation;
-  if(!eye||!nav||riverLine)return null;
+  if(!eye||!nav||riverLine||eye.climbing||(!cottageInside&&Number.isFinite(eye.footY)&&Math.abs(eye.footY-traversalGround(eye.x,eye.z))>.52))return null;
   const targets=[];
   const add=(kind,label,point,lift,resident)=>targets.push({kind,label,point,lift,resident});
   if(cottageInside){
@@ -1166,6 +1172,7 @@ document.body.addEventListener('click',e=>{
     case 'pov-settings':showPreferences(!controlsOpen);break;
     case 'pov-portrait':continuedPortrait=true;setPreferences({portrait:true});setRotatePanel();break;
     case 'pov-fullscreen':void togglePOVFullscreen();break;
+    case 'pov-jump':heroPOV.jump();break;
     case 'pov-interact':usePOVInteraction();break;
     case 'home-place-cancel':cancelHomePlacement();updatePOVInteractions();break;
     case 'visit':dialog.close();centre(...districts[id].badge,id==='watch'?16:22);break;
@@ -1268,6 +1275,15 @@ function frame(now) {
       syncTownInterior();
       heroWalk=heroPOV.tick(elapsed);
       lastWalking=(heroWalk?.distance??0)>.002;
+      const eye=heroPOV.pose,trail=heroPOV.route,canJump=!cottageInside&&!povStatus&&!riverLine&&!homePlacement&&!controlsOpen&&rotatePanel.hidden&&!dialog.open&&!personalStoreDialog.open&&!homeMenuDialog.open&&!coopHost?.visitActive();
+      $('#pov-jump').hidden=!(canJump&&touchPOV);
+      const ladder=trail?.ladder;
+      const climbTip=$('#pov-climb-tip'),byLadder=ladder&&eye&&Math.hypot(eye.x-ladder.x,eye.z-ladder.z)<2;
+      climbTip.hidden=!(canJump&&eye&&trail&&Math.hypot(eye.x-trail.x,eye.z-trail.z)<7&&!eye.climbing);
+      if(!climbTip.hidden)setText(climbTip,byLadder?'Move into the ladder to climb':'Timber Lookout · Try the stairs or jump up');
+      if(lastTraversalVisit!==Boolean(coopHost?.visitActive())){
+        lastTraversalVisit=Boolean(coopHost?.visitActive());view.setTraversalRoute(lastTraversalVisit?null:trail);
+      }
     }else{input.flush();view.setResidentJobStation(null);}
     if(now<lanternThanksUntil)view.invalidate();
     if(povHero)updateResidentFishing(elapsed,now);

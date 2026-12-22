@@ -126,6 +126,7 @@ export function mountRealmCoopHost({button,dialog,statusNote,marker,view,state,v
   window.addEventListener('pagehide',()=>session.stop());
   refresh();
   return {
+    visitActive:()=>session.status().stage==='connected',
     draw(eye){
       const point=view.coopPoint();
       const near=remote&&eye&&point&&Math.hypot(eye.x-point.x,eye.z-point.z)<18&&eye.space===point.space&&(eye.space?resolveSharedRoom(state,eye.space)?.nav:navigate(performance.now()))?.lineClear(eye,point);

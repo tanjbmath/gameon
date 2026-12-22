@@ -1,3 +1,4 @@
+import {footHeight,requestJump,traversalRoute,walkVertical} from './resident-traversal.js';
 import {landingBlocks,landingPhase} from './resident-landing.js';
 import {homeBlocks} from './resident-home.js';
 import { canopyObstacles,hasWalkThroughCanopy } from './hero-canopies.js';
@@ -49,9 +50,9 @@ export function heroGround(s){
   return makeNavigation(places,s.ownedPlots,.36,castleObstacles(s).concat(canopies,homeBlocks(s),landingBlocks(s)));
 }
 
-export function createHeroPOV({surface,joystick,state,canControl,changed,leave,interact,sensitivity=()=>1,lookMode=()=>{}}){
+export function createHeroPOV({surface,joystick,state,canControl,changed,leave,interact,canTraverse=()=>false,traversalPaused=()=>false,routeChanged=()=>{},sensitivity=()=>1,lookMode=()=>{}}){
   const saved=new Map(),keys=new Set();
-  let eye=null,nav=null,layout='',remaining=0,look=null,street=null,manual=null;
+  let eye=null,nav=null,layout='',remaining=0,look=null,street=null,manual=null,route=null;
   const allowed=()=>Boolean(eye&&canControl());
   let touchMode=false,lockDenied=false,lockPending=false;
   const locked=()=>document.pointerLockElement===surface;
@@ -123,6 +124,7 @@ export function createHeroPOV({surface,joystick,state,canControl,changed,leave,i
   document.addEventListener('keydown',event=>{
     if(!allowed()||event.altKey||event.ctrlKey||event.metaKey)return;
     if(event.code==='Escape'){event.preventDefault();if(locked()){reset();unlock();}else leave();return;}
+    if(event.code==='Space'&&verticalAllowed()&&!/^(INPUT|TEXTAREA|SELECT)$/.test(event.target?.tagName??'')&& !event.target?.isContentEditable){event.preventDefault();if(!event.repeat)jump();return;}
     if(event.code==='KeyE'&&interact&&!manual){event.preventDefault();if(!event.repeat)interact();return;}
     if(manual&&walkingKeys.includes(event.code)){event.preventDefault();return;}
     if(![...walkingKeys,...turningKeys].includes(event.code))return;
@@ -132,17 +134,23 @@ export function createHeroPOV({surface,joystick,state,canControl,changed,leave,i
   function suspend(){reset();unlock();}
   window.addEventListener('blur',suspend);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)suspend();});
+  const verticalAllowed=()=>allowed()&&!street&&!manual&&canTraverse()&&!traversalPaused();
+  function jump(){return verticalAllowed()&&requestJump(eye);}
+  function publishRoute(next){if(route?.x===next?.x&&route?.z===next?.z)return;route=next;routeChanged(route);}
   function refresh(){
     const signature=heroLayoutKey(state);
     if(signature===layout&&nav)return;
     layout=signature;
     nav=heroGround(state);
+    publishRoute(traversalRoute(nav));
     if(nav.clear(eye))return;
     const p=nav.project(eye);
-    eye.x=p.x;eye.z=p.z;
+    eye.x=p.x;eye.z=p.z;delete eye.footY;delete eye.vy;eye.grounded=true;eye.climbing=false;
     changed();
   }
   return {
+    jump,
+    get route(){return route;},
     get pose(){return eye;},
     get navigation(){return nav;},
     enter(id,{touch=false}={}){
@@ -188,7 +196,22 @@ export function createHeroPOV({surface,joystick,state,canControl,changed,leave,i
       const turned=turnHero(eye,145*dt*(Number(keys.has('ArrowRight'))-Number(keys.has('ArrowLeft'))),
         145*dt*(Number(keys.has('ArrowDown'))-Number(keys.has('ArrowUp'))));
       const {x,z}=eye;
-      const moved=!manual&&moveHero(eye,v,dt,nav);
+      let moved=false;
+      if(verticalAllowed()){
+        const length=Math.hypot(v.x,v.z),a=length<.08?0:speed*dt/Math.max(1,length);
+        const sin=Math.sin(eye.yaw),cos=Math.cos(eye.yaw);
+        const dx=(-v.z*sin-v.x*cos)*a,dz=(-v.z*cos+v.x*sin)*a;
+        const north=dt>0?-dz/(speed*dt):0;
+        const h=footHeight(eye);
+        const steps=Math.ceil(dt/.018);
+        for(let i=0;i<steps;i++)walkVertical(eye,dx/steps,dz/steps,dt/steps,nav,route,north);
+        moved=eye.x!==x||eye.z!==z||Math.abs(footHeight(eye)-h)>.0001;
+      }else if(!manual){
+        if(!street&&Number.isFinite(eye.footY)){
+          delete eye.footY;delete eye.vy;eye.grounded=true;eye.climbing=false;changed();
+        }
+        moved=moveHero(eye,v,dt,nav);
+      }
       if(turned||moved)changed();
       return {distance:Math.hypot(eye.x-x,eye.z-z),dt};
     },
