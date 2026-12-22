@@ -143,17 +143,26 @@ export function makeAvatarVisual(scene,assets,person,cosmetics) {
     group.add(apron);
   }
   if(!cape&&back.color) {
-    const pack=assetObject(assets.sack,cosmetics.accessory==='lodge-pack' ? .47 : .36);
+    const pack=assetObject(assets.sack,back.packSize??(cosmetics.accessory==='lodge-pack' ? .47 : .36));
     pack.name='avatar-pack';
     pack.position.set(.04,cosmetics.accessory==='lodge-pack' ? .56 : .58,-.365);
     pack.rotation.set(1.12,.23,.12);
     pack.traverse(node=>{
       if(!node.isMesh)return;
       node.material=node.material.clone();
-      node.material.color.lerp(new THREE.Color(back.color),.35);
+      node.material.color.lerp(new THREE.Color(back.color),back.crafted?.89:.35);
       node.userData.avatarMaterial=true;
     });
     group.add(pack);
+    if(back.trim){
+      const strapMat=matte(back.trim);
+      for(const x of [-.157,.187]){
+        const band=new THREE.Mesh(new THREE.BoxGeometry(.037,.27,.035),strapMat.clone());
+        band.position.set(x,.62,-.503);band.rotation.z=x<0?-.14:.12;
+        band.userData.avatarMaterial=band.userData.avatarGeometry=true;group.add(band);
+      }
+      strapMat.dispose();
+    }
   }
   const scarf=ribbon(group,top);
   // The crest remains distinct on phone screens without a floating name tag.

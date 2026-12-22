@@ -79,7 +79,7 @@ export function acceptedGuestPose(raw,last,seconds,nav){
 // A door request only changes this visitor's in-memory pose. The host checks
 // the visitor's own accepted location, and never applies a game interaction.
 export function guestDoorTransition(state,remote,townNav,street,request,rendered){
-  if(!remote||!townNav||!request||!finite(request.yaw,-7,7)||!finite(request.pitch,-.62,.62)
+  if(!remote||!townNav||!request||!finite(request.yaw,-7,7)||!finite(request.pitch,-.974,.974)
     ||!sharedRoomLayout(request.space))return null;
   const eye={...remote,yaw:request.yaw,pitch:request.pitch};
   const target=visitDoorTarget(state,eye,townNav,rendered,remote.space,request.space);

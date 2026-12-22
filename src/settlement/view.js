@@ -1,3 +1,4 @@
+import {handmadeDecorAssets} from './handmade-decor.js';
 import {createCraftBenchArt} from './resident-craft-art.js';
 import {historicDoorKinds} from './town-door-catalog.js';
 import {raisedDoor,stepFloorOnDoors} from './raised-doors.js';
@@ -288,6 +289,7 @@ export async function createSettlementView(container, state, village, {extension
   const flowersView=createFlowerWorld(scene,state,loader,elevation,()=>{dirty=true;shadowDirty=true;});
   const assets = Object.fromEntries(await Promise.all([...names].map(async name =>
     [name, prepareAsset(await loader.loadAsync(URLs[name]))])));
+  if(residentScenery)Object.assign(assets,handmadeDecorAssets());
   const renderExtension = await extension?.create({scene,assets,loader,walkingHeight,renderer});
   const laneScenery=new Map(), staticScenery=[], treeBatches=[],resourceBatches=[];
   const fieldNodes=new Map(),resourceCells=new Map(),resourceId=new WeakMap();

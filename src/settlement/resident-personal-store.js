@@ -1,5 +1,5 @@
 import {riverFishPicture} from './river-fish-icons.js';
-import {craftingBag} from './resident-crafting.js';
+import {buyCloth,clothPrice,craftingBag} from './resident-crafting.js';
 import {buyRiverRod,riverFishBook,riverRod,riverRods} from './resident-fishing.js';
 import {avatarDefaults,avatarGoods,restoreAvatar} from './avatar-profile.js';
 import {buyHomeImprovement,homeCatalog,homeImprovementLevel,homeImprovements,personalLand,purchaseHomeDecoration} from './resident-home.js';
@@ -62,7 +62,7 @@ export function mountResidentPersonalUI({store,player,state,preview,changed,cust
       row.append(sel);fields.append(row);
     }
     const bag=craftingBag(state);
-    player.querySelector('.personal-wallet').textContent+=' · '+bag.logs+' logs · '+bag.stone+' stone · '+bag.planks+' planks · '+bag.bricks+' bricks';
+    player.querySelector('.personal-wallet').textContent+=' · '+bag.logs+' logs · '+bag.stone+' stone · '+bag.planks+' planks · '+bag.bricks+' bricks · '+bag.cloth+' cloth';
     skills.replaceChildren();
     for(const district of Object.keys(residentSkills)){
       if(!jobsInDistrict(district).length)continue;
@@ -87,6 +87,21 @@ export function mountResidentPersonalUI({store,player,state,preview,changed,cust
     const purse=residentWork(state).gold,avatar=restoreAvatar(state.avatar);
     wallet.textContent=purse.toLocaleString()+' personal gold';
     catalog.replaceChildren();
+    if(category==='materials'){
+      const row=element('article'),name=element('strong','Sewing cloth'),info=element('small',clothPrice+' gold each · You have '+craftingBag(state).cloth);
+      row.append(name,info);
+      for(const [qty,label] of [[1,'Buy 1 · 2 gold'],[5,'Buy 5 · 10 gold']]){
+        const action=element('button',label);action.type='button';action.disabled=purse<qty*clothPrice;
+        action.onclick=()=>{
+          const result=buyCloth(state,qty);
+          if(result){notice.textContent='Added '+qty+' cloth. Take it to your crafting bench.';changed(false);drawStore();}
+        };
+        row.append(action);
+      }
+      catalog.append(row);
+      for(const tab of tabs)tab.setAttribute('aria-pressed',String(tab.dataset.storeSection===category));
+      return;
+    }
     const home=personalLand(state),rank=residentShopRank(state);
     const gear=category==='equipment';
     const entries=gear?Object.entries(residentGearCatalog).map(([id,offer])=>[id,{...avatarGoods[id],...offer}]):
@@ -142,7 +157,7 @@ export function mountResidentPersonalUI({store,player,state,preview,changed,cust
     if(restoreKey)tabs.forEach(tab=>{if(tab.dataset.storeSection===category)tab.focus({preventScroll:true});});
   }
   function openStore(section='equipment'){
-    category=['equipment','garden','interior','zodiac','upgrades','fishing'].includes(section)?section:'equipment';
+    category=['equipment','garden','interior','zodiac','upgrades','fishing','materials'].includes(section)?section:'equipment';
     notice.textContent='';drawStore();if(!store.open)store.showModal();
   }
   for(const tab of tabs)tab.onclick=()=>openStore(tab.dataset.storeSection);

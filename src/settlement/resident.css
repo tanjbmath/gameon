@@ -187,3 +187,8 @@ button[data-act="find-home"],button[data-act="character"]{min-width:40px;min-hei
 #resident-craft button[data-craft-action]:disabled{opacity:.66}
 .craft-details{color:#284d42;font-weight:700;font-size:13px}.craft-notice{color:#4b3728;font-size:13px;min-height:1.25em}
 @media(max-width:560px) and (orientation:portrait){#resident-craft{right:12px;left:12px;width:auto}}
+.craft-swatch{display:flex;gap:7px;align-items:center;font-size:12px;color:#3c4e43}
+.craft-swatch::before{content:'';background:var(--garment);border:1px solid #685538;box-shadow:inset 0 0 0 2px #fff4;display:block;width:18px;height:18px;border-radius:4px;flex:none}
+#resident-craft button[data-craft-wear]{min-height:40px;border-radius:8px;border:1px solid #8eab81;background:#e0efdb;color:#244e35;font-weight:800}
+
+.craft-swatch:has(img)::before{display:none}.craft-swatch img{width:48px;height:48px;border-radius:8px;flex:none}

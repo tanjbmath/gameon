@@ -12,7 +12,7 @@ import {waterHeight} from './fishing.js';
 import {claimVisitWork,visitWorkKey} from './resident-visit-work.js';
 import {classroomSeat} from './resident-class.js';
 import {makeClassPanel} from './resident-class-panel.js';
-import {mountResidentPersonalUI} from './resident-personal-store.js';
+import {equipResidentGear,mountResidentPersonalUI} from './resident-personal-store.js';
 import {forageGesture,handoffCue,residentJobCarry,residentJobCue} from './resident-job-art.js';
 import {aimHomeGround,atHomeGarden,craftBenchInReach,canPlaceHomeDecoration,homeCatalog,homeDecorFootprint,homeInteriorFixtures,homeBedInReach,homeBedView,homeDoor,personalLand,relocateHomeDecoration,restoreChapterKeepsakes,restoreLandingKeepsake,setUpHome} from './resident-home.js';
 import {mountResidentHomeMenu} from './resident-home-menu.js';
@@ -192,8 +192,9 @@ document.body.insertAdjacentHTML('beforeend',`<dialog id="resident-craft" aria-l
   <form><p class="craft-intro">Make things with materials you gathered.</p>
     <div class="craft-bag" aria-label="Your materials"></div>
     <label>Choose a recipe<select name="recipe"></select></label>
-    <p class="craft-details"></p><p class="craft-notice" role="status"></p>
+    <p class="craft-details"></p><p class="craft-swatch" hidden></p><p class="craft-notice" role="status"></p>
     <button type="submit" data-craft-action>Put materials on bench</button>
+    <button type="button" data-craft-wear hidden>Wear</button>
   </form>
 </dialog>`);
 document.body.insertAdjacentHTML('beforeend',`<dialog id="resident-home-menu" aria-labelledby="home-menu-title">
@@ -205,7 +206,7 @@ document.body.insertAdjacentHTML('beforeend',`<dialog id="resident-home-menu" ar
 document.body.insertAdjacentHTML('beforeend',`<dialog id="personal-store" aria-labelledby="personal-store-title">
   <div class="home-heading"><h2 id="personal-store-title">Personal Store</h2><button type="button" data-close aria-label="Close Store">×</button></div>
   <div class="home-menu-content"><p class="personal-wallet"></p><nav aria-label="Store categories">
-  <button data-store-section="equipment">Equipment</button><button data-store-section="garden">Garden & exterior</button><button data-store-section="interior">Interior</button><button data-store-section="fishing">Fishing</button><button data-store-section="upgrades">Home upgrades</button><button data-store-section="zodiac">Zodiac Flowers</button></nav>
+  <button data-store-section="equipment">Equipment</button><button data-store-section="materials">Materials</button><button data-store-section="garden">Garden & exterior</button><button data-store-section="interior">Interior</button><button data-store-section="fishing">Fishing</button><button data-store-section="upgrades">Home upgrades</button><button data-store-section="zodiac">Zodiac Flowers</button></nav>
   <p role="status"></p><div class="personal-catalog"></div></div>
 </dialog>
 <dialog id="resident-player" aria-labelledby="resident-player-title">
@@ -436,7 +437,7 @@ function homePlacementPoint(fresh=false){
   if(!fresh&&homePlacement.stamp===stamp&&now-(homePlacement.t??0)<450)return homePlacement.hit;
   if(!fresh&&now-(homePlacement.t??0)<75)return homePlacement.hit;
   const ground=aimHomeGround(eye,inside?()=>0:view.homeTerrainHeight),item=homeCatalog[id];
-  const size={...view.homePlacementSize(item,homeDecorFootprint(item)),floorOnly:item.paint||item.slot==='seat'||item.asset==='treeSmall'||item.slot==='door'};
+  const size={...view.homePlacementSize(item,homeDecorFootprint(item)),floorOnly:item.floorOnly||item.paint||item.slot==='seat'||item.asset==='treeSmall'||item.slot==='door'};
   const surface=view.probeHomeSurface(eye,side,ground,size,id);
   const p=surface?.point??ground;
   const hit=p?{p,valid:surface?.ok!==false&&canPlaceHomeDecoration(s,id,p,side,eye,heroPOV.navigation,privateRoomLayouts.cabin)}:null;
@@ -1359,7 +1360,14 @@ const craftPanel=mountCraftPanel({dialog:craftDialog,state:s,
   preview:work=>view.setCraftPreview(work),
   gesture(recipe){
     const eye=heroPOV.pose,point=craftBenchInReach(s,eye,heroPOV.navigation);
-    if(point)view.residentGesture({tool:recipe.motion,motion:recipe.motion==='handSaw'?'saw':'strike',visual:'planks',stage:1,sound:recipe.motion==='handSaw'?'saw':'hammer'},point,eye);
+    if(!point)return;
+    if(recipe.motion==='stitch')view.residentGesture({tool:null,motion:'write',visual:'post',stage:1,sound:'gift'},point,eye);
+    else view.residentGesture({tool:recipe.motion,motion:recipe.motion==='handSaw'?'saw':'strike',visual:'planks',stage:1,sound:recipe.motion==='handSaw'?'saw':'hammer'},point,eye);
+  },
+  wear(id){
+    if(!equipResidentGear(s,id))return false;
+    const look=residentLook(s);rememberResidentAppearance(look);view.showResident(look);view.setHeroPOV(heroPOV.pose);
+    void save();return true;
   },
   changed(){view.invalidate();updatePocket();void save();},reduced:()=>matchMedia('(prefers-reduced-motion: reduce)').matches,
 });

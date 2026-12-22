@@ -1,4 +1,4 @@
-import {raisedDoor} from './raised-doors.js';
+import {facingRaisedDoor,raisedDoor} from './raised-doors.js';
 import {elevation} from './landscape.js';
 import {entrance} from './layout.js';
 import {buildings,sectors,startingBuildings,expansionBuildings,healthClinic} from './definitions.js';
@@ -190,12 +190,13 @@ export function adjacentTownRooms(state,eye,nav,rendered=()=>true){
     const room=townRoomFor(site,state.jobs);
     if(!room||!rendered(site))continue;
     const focus=townDoorPoint(site,0);
-    if(!facingDoor(eye,focus))continue;
     const elevated=raisedDoor(site);
+    if(!(elevated?facingRaisedDoor(eye,focus):facingDoor(eye,focus)))continue;
     if(elevated){
       const {x,z}=elevated.inverse(eye),base=elevated.y-elevation(focus.x,focus.z);
       const outside=townDoorPoint(site,.7);
-      const landing=nav.clear(elevated.access)?elevated.access:outside;
+      const tread=elevated.world(elevated.inverse(elevated.focus).x,elevated.frame+.59);
+      const landing=nav.clear(tread)?tread:outside;
       if(x>elevated.left-.42&&x<elevated.right+.42&&z>elevated.frame&&gap(eye,landing)<2.05&&nav.lineClear(eye,landing))
         result.push({site,room,focus,key:townRoomKey(site),lift:elevated.lift+base,landing});
       continue;

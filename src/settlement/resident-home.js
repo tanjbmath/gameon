@@ -39,6 +39,10 @@ export const homeCatalog=Object.freeze({
   ...zodiacHomeCatalog,
   ...residentStoryRewards,
   [landingKeepsake]:{name:"Riverside sketchbook",side:"interior",slot:"shelf",asset:"openJournal",size:.56,storyReward:true},
+  'built-cedar-table':{name:'Cedar cottage table',side:'interior',slot:'table',asset:'craftTable',size:1.46,w:1.46,d:.85,support:true,floorOnly:true,crafted:true},
+  'built-bookcase':{name:'Cottage bookcase',side:'interior',slot:'shelfFloor',asset:'craftShelf',size:1.46,w:1.17,d:.47,support:true,floorOnly:true,crafted:true},
+  'built-stone-planter':{name:'Stone flower planter',side:'garden',slot:'planter',asset:'craftPlanter',size:1.06,w:1.06,d:1.05,floorOnly:true,crafted:true},
+  'built-keepsake-chest':{name:'Keepsake chest',side:'interior',slot:'chest',asset:'craftChest',size:1.15,w:1.15,d:.66,floorOnly:true,crafted:true},
   'built-garden-bench':{name:'Handmade garden bench',side:'garden',slot:'seat',asset:'bench',size:1.72,crafted:true},
   'built-cottage-stool':{name:'Handmade sitting bench',side:'interior',slot:'hearth',asset:'bench',size:.84,crafted:true},
   'built-garden-marker':{name:'Carved garden marker',side:'garden',slot:'planter',asset:'waystone',size:.83,crafted:true},
@@ -64,7 +68,7 @@ const sites=[[8.4,24.8],[17,24.4],[22.6,26],[7.5,28.5],[20.5,47.5],[8,37],[21.4,
 const id='personal-home', axes=[[1,0],[0,1]];
 const box=(x,z,rx,rz)=>({x,z,axes,half:[rx,rz]});
 const sides=new Set(['garden','interior']);
-export const homeRoomSlots=Object.freeze({hearth:[-2.25,.56,-2.25],shelf:[1.75,.89,-1.0],rug:[0,.033,.43]});
+export const homeRoomSlots=Object.freeze({table:[-1.33,0,.16],shelfFloor:[2.13,0,-1.95],chest:[1.22,0,-2.12],hearth:[-2.25,.56,-2.25],shelf:[1.75,.89,-1.0],rug:[0,.033,.43]});
 export const gardenSlots=Object.freeze({planter:[-3.35,1.6],seat:[3.3,2.2],door:[2.85,-.28],flowerWest:[-3.25,3.68],flowerEast:[3.25,3.68],flowerPorch:[-2.55,.34]});
 export function personalLand(state){
   const data=state.realm?.residentHome;
@@ -122,7 +126,7 @@ export function restoreChapterKeepsakes(state){
 }
 export function homeHasSurfaceItems(state,key){
   const home=personalLand(state);
-  return Object.values(home?.free??{}).some(p=>p?.surface==='garden:'+key);
+  return Object.values(home?.free??{}).some(p=>p?.surface==='garden:'+key||p?.surface==='cabin:'+key);
 }
 export function placeHomeDecoration(state,key,bed){
   if(!Object.hasOwn(homeCatalog,key)||!personalLand(state)||homeHasSurfaceItems(state,key))return false;
@@ -199,9 +203,10 @@ export function homeBlocks(state){
 // Keep save coordinates in world space outside, and room-local space inside.
 const validHomePoint=(home,side,p)=>Number.isFinite(p?.x)&&Number.isFinite(p?.z)&&
   (p.surface===undefined||(Number.isFinite(p.y)&&p.y>-.5&&p.y<5&&
-    (side==='interior'?p.surface==='cabin-flat':['garden:garden-bench','garden:garden-barrel'].includes(p.surface))))&&
+    (side==='interior'?(p.surface==='cabin-flat'||p.surface==='cabin:built-cedar-table'||p.surface==='cabin:built-bookcase'):['garden:garden-bench','garden:garden-barrel'].includes(p.surface))))&&
   (side==='garden'?Math.abs(p.x-home.x)<5&&Math.abs(p.z-home.z)<5:Math.abs(p.x)<2.8&&Math.abs(p.z)<3.2);
 export function homeDecorFootprint(item){
+  if(item.w&&item.d)return {w:item.w,d:item.d};
   switch(item.slot){
     case 'rug':return {w:1.37,d:2.06};
     case 'seat':return item.asset==='bench'?{w:1.80,d:.68}:{w:.79,d:.79};
@@ -249,8 +254,9 @@ export function canPlaceHomeDecoration(state,key,point,side,eye,nav,room){
   const {x,z}=point,over=(other,a,b)=>Math.abs(x-other.x)<rx+a+.09&&Math.abs(z-other.z)<rz+b+.09;
   const lifted=Boolean(point.surface);
   if(lifted){
-    if(item.paint||item.slot==='seat'||item.asset==='treeSmall'||item.slot==='door')return false;
+    if(item.floorOnly||item.paint||item.slot==='seat'||item.asset==='treeSmall'||item.slot==='door')return false;
     if(side==='garden'&&!homeDecor(state,side).some(o=>'garden:'+o.id===point.surface))return false;
+    if(side==='interior'&&point.surface!=='cabin-flat'&&!homeDecor(state,side).some(o=>o.support&&'cabin:'+o.id===point.surface))return false;
   }
   if(eye&&!lifted&&(!nav?.lineClear(eye,point)||(!item.paint&&over(eye,.27,.27))))return false;
   if(side==='garden'){

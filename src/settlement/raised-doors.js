@@ -25,7 +25,7 @@ export function raisedDoor(site){
 export function raisedDoorWalls(door){
   const spec=buildings[door.site.kind],hx=spec.width/2,hz=spec.depth/2;
   const make=(x1,x2,z1,z2)=>({...door.world((x1+x2)/2,(z1+z2)/2),axes:door.axes,half:[(x2-x1)/2,(z2-z1)/2]});
-  return [make(-hx,hx,-hz,door.frame),
+  return [make(-hx,hx,-hz,door.frame+.14),
     make(-hx,door.left,door.frame,hz),make(door.right,hx,door.frame,hz)];
 }
 export function stepFloorOnDoors(doors,p,cap=Infinity){
@@ -40,4 +40,9 @@ export function stepFloorOnDoors(doors,p,cap=Infinity){
     }
   }
   return result;
+}
+
+export function facingRaisedDoor(eye,point){
+  const x=point.x-eye.x,z=point.z-eye.z;
+  return Math.abs(eye.pitch??0)<.974&&(Math.sin(eye.yaw)*x+Math.cos(eye.yaw)*z)>Math.hypot(x,z)*.92;
 }
