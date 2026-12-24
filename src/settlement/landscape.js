@@ -1,3 +1,4 @@
+import {paintedTrail} from './cozy-toon.js';
 import {createRoadDraper} from './road-drape.js';
 import {highlandHeight,summits} from './highlands.js';
 import * as THREE from 'three';
@@ -65,7 +66,7 @@ export function terrainRoadDraper(){
   }
   return roadDraper;
 }
-function groundMesh() {
+function groundMesh(cozyToon=false) {
   const planar=terrainGeometry(),random=randomSource(405);
   // Preserve the original colour stream after the two coordinate jitters per vertex.
   for(let i=0;i<planar.attributes.position.count*2;i++)random();
@@ -81,16 +82,16 @@ function groundMesh() {
     const z = (vertices.getZ(i) + vertices.getZ(i + 1) + vertices.getZ(i + 2)) / 3;
     const bank = waterDistance(x, z);
     const outer = THREE.MathUtils.smoothstep(Math.max(-x-22,x-54,-z-45,z-southEdge(x)+2),0,18);
-    const grass = groundColors.grass.clone().lerp(groundColors.woodland, outer * 0.72);
+    const grass = (cozyToon?new THREE.Color('#588e43'):groundColors.grass.clone()).lerp(groundColors.woodland, outer * 0.72);
     const tint = clearing[sectorAt(x,z)];
-    if (tint) grass.lerp(tint,.53);
+    if (tint) grass.lerp(tint,cozyToon?.17:.53);
     if (bank < 1.8) grass.lerp(bank < -0.4 ? groundColors.riverbed : groundColors.bank, (1 - THREE.MathUtils.smoothstep(bank,-0.1,1.8)) * 0.89);
     const sand = THREE.MathUtils.smoothstep(z,sandLine(x)-2,sandLine(x)+4);
     grass.lerp(groundColors.sand,sand);
     grass.lerp(groundColors.wetSand,sand * THREE.MathUtils.smoothstep(z,shoreline(x)-2,shoreline(x)+1) * .77);
     const ridge=highlandHeight(x,z);
     if(ridge>1.05)grass.lerp(ridge>5.45?groundColors.grass:groundColors.woodland,ridge>5.45?.19:.27);
-    grass.multiplyScalar(0.92 + random() * 0.14 + Math.sin(x * 0.23 + z * 0.39) * 0.055);
+    grass.multiplyScalar(cozyToon ? .97 + random() * .035 : 0.92 + random() * 0.14 + Math.sin(x * 0.23 + z * 0.39) * 0.055);
     for (let corner = 0; corner < 3; corner++) grass.toArray(colors, (i + corner) * 3);
   }
   surface.setAttribute('color', new THREE.BufferAttribute(colors, 3));
@@ -102,7 +103,7 @@ function groundMesh() {
 
 export const dirtRoadColor = '#bd9863', fixedBranchColor = dirtRoadColor;
 
-function pathMesh(points, width, color, lift=.085) {
+function pathMesh(points, width, color, lift=.085,cozyToon=false) {
   const curve = new THREE.CatmullRomCurve3(points.map(([x, z]) => new THREE.Vector3(x, 0, z)));
   const vertices = [], indices = [];
   for (let i = 0; i <= 45; i++) {
@@ -123,10 +124,11 @@ function pathMesh(points, width, color, lift=.085) {
   geo.computeVertexNormals();
   const path = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, side: THREE.DoubleSide, roughness: 1 }));
   path.receiveShadow = true;
+  if(cozyToon)paintedTrail(path);
   return path;
 }
 
-function addRiver(scene) {
+function addRiver(scene,cozyToon=false) {
   const vertices = [], uv = [], indices = [];
   for (let i = 0; i <= 203; i++) {
     const z = -117 + i * 1.05, middle = river(z);
@@ -146,7 +148,23 @@ function addRiver(scene) {
     side: THREE.DoubleSide,
     uniforms: { time: { value: 0 }, light: { value: 1 } },
     vertexShader: 'varying vec2 vUv; void main(){vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);}',
-    fragmentShader: `varying vec2 vUv; uniform float time, light;
+    fragmentShader: cozyToon ? `varying vec2 vUv; uniform float time, light;
+      void main(){
+        float edge=min(vUv.x,1.0-vUv.x);
+        float bend=.027*sin(vUv.y*.77)+.014*cos(vUv.y*1.63);
+        float band=edge+bend;
+        vec3 color=mix(vec3(.17,.37,.58),vec3(.23,.51,.67),smoothstep(.20,.212, .49-band));
+        color=mix(color,vec3(.36,.65,.75),1.0-smoothstep(.12,.135,band));
+        float tide=.025+.008*sin(vUv.y*1.11-time*.48);
+        float foam=1.0-smoothstep(.009,.019,abs(edge-tide));
+        vec2 p=vec2(vUv.x*7.6, (vUv.y-time*.40)*.60);
+        vec2 cell=floor(p);
+        float hash=fract(sin(dot(cell,vec2(127.1,311.7)))*43758.5453);
+        vec2 q=fract(p)-vec2(.32+.23*hash,.31+.38*hash);
+        float dash=(1.0-smoothstep(.60,1.0,length(q*vec2(14.,4.))))*step(.49,hash);
+        color=mix(color,vec3(.78,.89,.86),max(foam*.90,dash*.68));
+        gl_FragColor=vec4(color*light,1.);
+      }` : `varying vec2 vUv; uniform float time, light;
       void main() {
         float bank = 1.0 - smoothstep(.03,.39,min(vUv.x,1.0-vUv.x));
         float ripple = sin(vUv.y*4.1 + 1.6*sin(vUv.x*24.0+vUv.y*.61) - time*1.6);
@@ -196,13 +214,13 @@ function addSea(scene, uniforms) {
 
 export { branchRoadPaths } from './layout.js';
 
-export function addLandscape(scene,dressGround) {
-  const ground=groundMesh();
+export function addLandscape(scene,dressGround,cozyToon=false) {
+  const ground=groundMesh(cozyToon);
   dressGround?.(ground);
   scene.add(ground);
-  for (const path of roadPaths) scene.add(pathMesh(path, 1.23, dirtRoadColor));
-  for (const index of fixedBranchIndices) scene.add(pathMesh(branchRoadPaths[index], 0.63, fixedBranchColor,.078));
-  const water = addRiver(scene);
+  for (const path of roadPaths) scene.add(pathMesh(path, 1.23, dirtRoadColor,.085,cozyToon));
+  for (const index of fixedBranchIndices) scene.add(pathMesh(branchRoadPaths[index], 0.63, fixedBranchColor,.078,cozyToon));
+  const water = addRiver(scene,cozyToon);
   addSea(scene,water);
 
   const patches = new THREE.Group();
@@ -210,6 +228,7 @@ export function addLandscape(scene,dressGround) {
   const plaza = new THREE.Mesh(ring, new THREE.MeshStandardMaterial({color:'#c0a06e'}));
   plaza.position.y = elevation(0,0) + 0.093;
   plaza.receiveShadow = true;
+  if(cozyToon)paintedTrail(plaza);
   patches.add(plaza);
   scene.add(patches);
   return water;

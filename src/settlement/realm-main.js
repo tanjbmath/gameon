@@ -228,7 +228,7 @@ $('#warning').textContent=warning;
 const dialog=$('dialog'),sheet=$('#sheet');
 let dungeonArt;
 const townFrontier=frontier(s,data=>{dungeonArt=data;});
-const view=await createSettlementView(world,s,game.village,{showPlayerAvatar:false,residentScenery:true,extension:townFrontier});
+const view=await createSettlementView(world,s,game.village,{showPlayerAvatar:false,residentScenery:true,extension:townFrontier,cozyToon:new URLSearchParams(location.search).get('look')!=='original'});
 let townTraversalStamp='',townTraversalNext=0;
 function syncTownTraversal(now,visit=false){
   if(now<townTraversalNext)return;
