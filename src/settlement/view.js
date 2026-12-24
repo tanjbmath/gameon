@@ -1,3 +1,4 @@
+import {createCozyToon,paintedGround} from './cozy-toon.js';
 import {jobStageArt} from './resident-job-guidance.js';
 import {residentMarkerScreen} from './resident-marker.js';
 import {woolPickups,sheepRecentlyShorn} from './resident-wool.js';
@@ -116,7 +117,7 @@ const tentPalettes = {
   nursery: ['#bfdc99','#b4dca9','#d1e5ad'],
 };
 
-export async function createSettlementView(container, state, village, {extension,showPlayerAvatar=true,residentScenery=false,visitScenery=false,onWorldSound,onWorldSoundTrack,showReview=false,trafficPreview=null,keepFrame=false,cameraHeadroom=0,dressGround,groundReviewTint,settledSeason=false}={}) {
+export async function createSettlementView(container, state, village, {extension,showPlayerAvatar=true,residentScenery=false,visitScenery=false,onWorldSound,onWorldSoundTrack,showReview=false,trafficPreview=null,keepFrame=false,cameraHeadroom=0,dressGround,groundReviewTint,settledSeason=false,cozyToon=false}={}) {
   // keepFrame keeps the drawing buffer after a frame composites, which is what lets
   // a preview page read back the pixels it just drew. Off by default: the game
   // never reads its own frames.
@@ -130,6 +131,8 @@ export async function createSettlementView(container, state, village, {extension
   container.append(renderer.domElement);
 
   const scene = new THREE.Scene();
+  const toon=cozyToon?createCozyToon():null;
+  let nextToonScan=0;
   const traversalArt=makeTraversalScene(scene);
   const sky = new THREE.Color('#b7cfaa');
   scene.background = sky;
@@ -275,7 +278,7 @@ export async function createSettlementView(container, state, village, {extension
   sun.shadow.bias = -0.00032;
   sun.shadow.normalBias = .055;
   scene.add(sun,sun.target,hemi);
-  const water = addLandscape(scene,dressGround);
+  const water = addLandscape(scene,cozyToon?ground=>{dressGround?.(ground);paintedGround(ground);}:dressGround,cozyToon);
   const roads=installEraRoads(scene);
   if(residentScenery||visitScenery)mountMountainTrail(scene);
   const decor = [...landscapeDecor(),...((residentScenery||visitScenery)?fernWeeds:[])].filter(item=>!extension?.clear(item));
@@ -2508,7 +2511,7 @@ export async function createSettlementView(container, state, village, {extension
   };
   const white = new THREE.Color('#ffffff'), groundBase=new THREE.Color(), sunBase=new THREE.Color(), skyBase=new THREE.Color();
   const groundMaterial = scene.children.find(item => item.isMesh && item.material?.vertexColors)?.material ?? null;
-  const sunDay = new THREE.Color('#ffe0a0'), sunNight = new THREE.Color('#c9d9fe');
+  const sunDay = new THREE.Color(cozyToon?'#fff3d8':'#ffe0a0'), sunNight = new THREE.Color('#c9d9fe');
   const skyDay = new THREE.Color('#b8cfae'), skyNight = new THREE.Color('#4d6385');
   const cameraOffset = new THREE.Vector3();
   const projection = new THREE.Vector3();
@@ -2672,6 +2675,7 @@ export async function createSettlementView(container, state, village, {extension
       roomView.step(eye,animationDt,reduceMotion.matches);
       const point=sharedRoom?roomCoop?.draw():null;
       coopPoint=point?{...point,space:sharedRoom}:null;
+      toon?.apply(roomView.scene);
       renderer.render(roomView.scene,heroCamera);
       if(!eye.resting)heroHands?.draw(renderer,heroCamera,heroWalk,reduceMotion.matches);
       return;
@@ -2717,8 +2721,8 @@ export async function createSettlementView(container, state, village, {extension
     const daylight = THREE.MathUtils.smoothstep(day,-.68,.2);
     sky.copy(skyNight).lerp(skyDay, daylight);
     sun.color.copy(sunNight).lerp(sunDay,daylight);
-    sun.intensity = .66 + daylight * 1.48;
-    hemi.intensity = 1.52 + daylight * .66;
+    sun.intensity = cozyToon?.76 + daylight * 1.68:.66 + daylight * 1.48;
+    hemi.intensity = cozyToon?1.12 + daylight * .64:1.52 + daylight * .66;
     const {from,to,blend,cold,frost}=seasonalView;
     const previous=lookForSeason(from), current=lookForSeason(to);
     const skyTint=(look)=>look.sky?tintOf(look.sky):skyBase;
@@ -2937,6 +2941,7 @@ export async function createSettlementView(container, state, village, {extension
       step={distance,dt:seconds};
     }
     drawResidentFishing();
+    if(toon&&workNow>=nextToonScan){toon.apply(scene);nextToonScan=workNow+750;}
     const drawTown=()=>renderer.render(scene,renderCamera());
     // The controllable hero also has an idle Westwatch rig. Hide the same
     // local body for every eye-camera draw, not just when a raid is tracked.
