@@ -3,14 +3,14 @@ import {landmarkSoundNames,landmarkSoundSamples} from './landmark-sounds.js';
 
 // Deterministic one-shots. No loops or network fetches.
 const sounds=Object.freeze({
-  chop:[.16,175,530,25,.48,.5],
-  mine:[.18,520,1340,23,.59,.26],
-  hammer:[.13,245,720,33,.39,.54],
-  till:[.17,104,268,24,.72,.24],
-  water:[.37,0,0,7.5,.70,.18],
-  saw:[.15,0,0,15,.57,.28],
-  paving:[.15,141,398,29,.58,.38],
-  crate:[.18,108,302,26,.55,.18],
+  chop:[.24,225,510,16,.44,.52],
+  mine:[.28,1360,2245,13,.38,.48],
+  hammer:[.17,248,690,22,.38,.56],
+  till:[.22,96,240,18,.78,.28],
+  water:[.41,0,0,6.2,.74,.24],
+  saw:[.20,0,0,11,.62,.36],
+  paving:[.19,145,365,20,.56,.34],
+  crate:[.21,118,242,19,.48,.22],
   wagon:[.36,454,878,9,.19,.42],
   train:[.38,370,494,8,.10,.30],
   duck:null, // Embedded recorded one-shot; see duck-quack.js.
@@ -18,6 +18,12 @@ const sounds=Object.freeze({
   kite:[.38,0,0,6,.98,.26],
   pollinator:[.38,132,262,9,.18,.24],
   prism:[.41,740,1245,9,.13,.44],
+  splash:[.39,0,0,6.8,.90,.38],
+  bobber:[.31,295,540,9.5,.10,.22],
+  catch:[.42,587,880,6.8,.22,.32],
+  step:[.12,86,185,34,.78,.28],
+  shear:[.22,0,0,14,.94,.62],
+  door:[.25,142,320,14,.46,.34],
 });
 export const soundNames=Object.freeze([...Object.keys(sounds),...landmarkSoundNames]);
 export function soundSamples(kind,rate=22050){
@@ -25,19 +31,174 @@ export function soundSamples(kind,rate=22050){
   if(kind==='duck')return duckQuack(rate);
   const [length,body,accent,decay,grit,damping]=sounds[kind];
   const samples=new Float32Array(Math.round(length*rate));
-  let rng=0x5c011+soundNames.indexOf(kind)*433, low=0, slow=0;
+  const seed=0x5c011+soundNames.indexOf(kind)*433;
+  let rng=seed, low=0, slow=0, mid=0, phaseA=0, phaseB=0;
+  const clampSample=v=>Math.max(-.95,Math.min(.95,v));
+  const rand=()=>{rng=(Math.imul(rng,1664525)+1013904223)>>>0;return rng/2147483648-1;};
+  const addDroplets=(events)=>{
+    for(const [start,dur,f0,f1,amp] of events){
+      const i0=Math.round(start*rate), n=Math.round(dur*rate);
+      let ph=0;
+      for(let k=0;k<n && i0+k<samples.length;k++){
+        const u=k/n, freq=f0+(f1-f0)*u;
+        ph+=2*Math.PI*freq/rate;
+        samples[i0+k]=clampSample(samples[i0+k]+Math.sin(ph)*amp*Math.sin(Math.PI*Math.pow(u,.45))*Math.exp(-u*2.2));
+      }
+    }
+  };
+  const addGrains=(events)=>{
+    let grng=(seed^0x9e3779b)>>>0;
+    for(const [start,dur,amp,bright] of events){
+      const i0=Math.round(start*rate), n=Math.round(dur*rate);
+      let gl=0;
+      for(let k=0;k<n && i0+k<samples.length;k++){
+        grng=(Math.imul(grng,1664525)+1013904223)>>>0;
+        const w=grng/2147483648-1;
+        gl+=(w-gl)*bright;
+        const u=k/n;
+        const env=Math.min(1,u/.08)*Math.exp(-u*4.6);
+        samples[i0+k]=clampSample(samples[i0+k]+(bright>.5?w-gl:gl)*amp*env);
+      }
+    }
+  };
   for(let i=0;i<samples.length;i++){
     const t=i/rate;
-    rng=(Math.imul(rng,1664525)+1013904223)>>>0;
-    const raw=rng/2147483648-1;
+    const raw=rand();
     low+=(raw-low)*damping;
-    slow+=(low-slow)*.095;
-    const air=kind==='water'?(low-slow)*(.73+.27*Math.sin(t*100)):kind==='saw'?
-      (low-slow)*(.75+.25*Math.sin(t*219)):low;
+    mid+=(low-mid)*.24;
+    slow+=(mid-slow)*.095;
+    const high=raw-low;
+    const air=kind==='water'?(low-slow)*(.68+.32*Math.sin(t*86+Math.sin(t*29))):
+      kind==='saw'?(low-mid)*(.68+.32*Math.sin(t*135*2*Math.PI)):
+      kind==='splash'?(low-slow)*(.66+.34*Math.sin(t*58+Math.sin(t*21))):
+      kind==='shear'?high*(.55+.45*Math.sin(t*115)):
+      low;
     const edge=2*Math.PI*t;
     let tone=body?(Math.sin(body*edge)*.67+Math.sin(accent*edge)*.30*Math.exp(-t*18)):0;
     let shape=1;
-    if(kind==='gift'||kind==='prism'){
+    const rise=Math.min(1,t/(kind==='water'?.030:kind==='saw'?.016:.002));
+    const tail=Math.min(1,(length-t)/.028);
+
+    if(kind==='chop'){
+      // Heavy axe bite + hollow pitch-dropping trunk thud + crisp bark crack + wood body tail.
+      const fDrop=body*(.42+.58*Math.exp(-t*38));
+      phaseA+=2*Math.PI*fDrop/rate;
+      phaseB+=2*Math.PI*(accent*(.84+.16*Math.exp(-t*22)))/rate;
+      const thud=.82*Math.sin(phaseA)*Math.exp(-t*19);
+      const hollow=.30*Math.sin(phaseB)*Math.exp(-t*48);
+      const bite=t<.016?high*Math.exp(-t*115)*.92:0;
+      const bodyAir=(low-slow)*Math.exp(-t*26)*.45;
+      samples[i]=clampSample((thud+hollow+bite+bodyAir)*rise*tail);
+      continue;
+    }else if(kind==='mine'){
+      // Hard steel-on-granite strike + detuned forged pickaxe ring + deep rock impact.
+      const ring=.44*Math.sin(body*edge)*Math.exp(-t*12.5)
+        +.30*Math.sin(accent*edge)*Math.exp(-t*19)
+        +.19*Math.sin(3190*edge)*Math.exp(-t*30)
+        +.11*Math.sin(4120*edge)*Math.exp(-t*44);
+      const strike=t<.012?high*Math.exp(-t*140)*.82:0;
+      phaseA+=2*Math.PI*(155*Math.exp(-t*28)+88)/rate;
+      const stoneThud=.28*Math.sin(phaseA)*Math.exp(-t*28);
+      const dust=(low-mid)*Math.exp(-t*17)*.34;
+      samples[i]=clampSample((ring+strike+stoneThud+dust)*rise*tail);
+      continue;
+    }else if(kind==='hammer'){
+      // Punchy mallet knock + hollow wooden plank + tiny nail ping.
+      phaseA+=2*Math.PI*(body*(.62+.38*Math.exp(-t*36)))/rate;
+      const knock=.76*Math.sin(phaseA)*Math.exp(-t*26);
+      const plank=.28*Math.sin(accent*edge)*Math.exp(-t*42);
+      const nail=.14*Math.sin(1680*edge)*Math.exp(-t*34);
+      const snap=t<.012?high*Math.exp(-t*150)*.62:0;
+      samples[i]=clampSample((knock+plank+nail+snap)*rise*tail);
+      continue;
+    }else if(kind==='till'){
+      // Shovel soil entry thud + gritty granular earth scrape.
+      phaseA+=2*Math.PI*(118*Math.exp(-t*18)+64)/rate;
+      const thump=.48*Math.sin(phaseA)*Math.exp(-t*22);
+      const scrape=(mid-slow+high*.35)*Math.min(1,t/.022)*Math.exp(-t*13)*.82;
+      samples[i]=clampSample((thump+scrape)*rise*tail);
+      continue;
+    }else if(kind==='water'){
+      // Natural pouring liquid rush with gentle oscillating stream flow.
+      const pour=(air*.85+(low-mid)*.45)*Math.min(1,t/.032)*Math.exp(-t*5.4);
+      samples[i]=clampSample(pour*rise*tail);
+      continue;
+    }else if(kind==='saw'){
+      // Authentic rhythmic push-stroke teeth rasp + resonant wooden board hum.
+      const stroke=Math.sin(Math.PI*Math.min(1,t/length));
+      const teeth=.62+.38*Math.sin(t*2*Math.PI*48);
+      const rasp=((low-mid)*.82+high*.30)*teeth;
+      const board=.16*Math.sin(285*edge+Math.sin(t*2*Math.PI*48)*.4);
+      samples[i]=clampSample((rasp+board)*stroke*.88*rise*tail);
+      continue;
+    }else if(kind==='paving'){
+      // Heavy stone slab set down + mortar/gravel settle.
+      phaseA+=2*Math.PI*(165*Math.exp(-t*24)+78)/rate;
+      const clunk=.78*Math.sin(phaseA)*Math.exp(-t*22);
+      const gravel=(low-mid+high*.28)*Math.exp(-t*19)*.56;
+      samples[i]=clampSample((clunk+gravel)*rise*tail);
+      continue;
+    }else if(kind==='crate'){
+      // Hollow wooden box thump + subtle bounce.
+      const q=t-.068;
+      phaseA+=2*Math.PI*(body*(.80+.20*Math.exp(-t*22)))/rate;
+      const hit1=(.66*Math.sin(phaseA)+.24*Math.sin(accent*edge))*Math.exp(-t*24);
+      const hit2=q>0?(.28*Math.sin(body*.94*2*Math.PI*q)+.12*Math.sin(accent*1.08*2*Math.PI*q))*Math.exp(-q*30)*Math.min(1,q/.003):0;
+      const dust=(low-slow)*.28*Math.exp(-t*20);
+      samples[i]=clampSample((hit1+hit2+dust)*rise*tail);
+      continue;
+    }else if(kind==='splash'){
+      // Authentic upward-swooping cavity plop + frothy splash spray.
+      const plopFreq=t<.045?130+180*(t/.045):310*Math.exp(-(t-.045)*14)+95;
+      phaseA+=2*Math.PI*plopFreq/rate;
+      const plop=.46*Math.sin(phaseA)*Math.exp(-t*14);
+      const spray=(air*.86+high*.24)*Math.min(1,t/.012)*Math.exp(-t*6.8);
+      samples[i]=clampSample((plop+spray)*rise*tail);
+      continue;
+    }else if(kind==='bobber'){
+      // Realistic double wet hollow bubble bloop.
+      const q=t-.118;
+      phaseA+=2*Math.PI*(body*(1+.92*Math.min(1,t/.07)))/rate;
+      const b1=.60*Math.sin(phaseA)*Math.exp(-t*24)*Math.min(1,t/.005);
+      let b2=0;
+      if(q>0){
+        phaseB+=2*Math.PI*(accent*(1+.74*Math.min(1,q/.065)))/rate;
+        b2=.64*Math.sin(phaseB)*Math.exp(-q*20)*Math.min(1,q/.005);
+      }
+      const ripple=(low-slow)*.20*Math.exp(-t*11);
+      samples[i]=clampSample((b1+b2+ripple)*rise*tail);
+      continue;
+    }else if(kind==='catch'){
+      // Brisk wet splash + warm marimba-like ascending fifth.
+      const q=t-.105;
+      const n1=(.40*Math.sin(body*edge)+.14*Math.sin(body*2*edge)*Math.exp(-t*18))*Math.exp(-12*t);
+      const n2=q>0?(.48*Math.sin(accent*2*Math.PI*q)+.16*Math.sin(accent*4*Math.PI*q)*Math.exp(-q*16))*Math.min(1,q/.006)*Math.exp(-9.5*q):0;
+      const wash=(low-slow)*.46*Math.exp(-t*9.5);
+      samples[i]=clampSample((n1+n2+wash)*rise*tail);
+      continue;
+    }else if(kind==='step'){
+      // Soft heel-toe grass/dirt footstep.
+      const q=t-.028;
+      phaseA+=2*Math.PI*(95*Math.exp(-t*32)+56)/rate;
+      const heel=.48*Math.sin(phaseA)*Math.exp(-t*42);
+      const brush=q>0?(mid-slow+high*.30)*Math.exp(-q*38)*.72:0;
+      samples[i]=clampSample((heel+brush)*rise*tail);
+      continue;
+    }else if(kind==='shear'){
+      // Crisp double steel shear snick + soft wool rustle.
+      const snip1=Math.exp(-((t-.034)**2)/.00028);
+      const snip2=Math.exp(-((t-.122)**2)/.00034);
+      const metal=(high*.9+Math.sin(3420*edge)*.12*snip1+Math.sin(3180*edge)*.10*snip2);
+      samples[i]=clampSample(metal*(.10+snip1*.85+snip2*.76)*rise*tail);
+      continue;
+    }else if(kind==='door'){
+      // Brass latch click + low hollow timber door thud + subtle hinge creak.
+      const latch=t<.024?high*Math.exp(-t*130)*.72:0;
+      const knock=t>.062?(.54*Math.sin(body*2*Math.PI*(t-.062))+.18*Math.sin(accent*2*Math.PI*(t-.062)))*Math.exp(-(t-.062)*26):0;
+      const creak=t>.09&&t<.19?Math.sin(2*Math.PI*(390+50*Math.sin(t*52))*(t-.09))*.07*Math.sin(Math.PI*(t-.09)/.10):0;
+      samples[i]=clampSample((latch+knock+creak+(low-slow)*.26)*rise*tail);
+      continue;
+    }else if(kind==='gift'||kind==='prism'){
       const hop=kind==='gift'?.092:.13, q=t-hop;
       tone=.38*Math.sin(body*edge)*Math.exp(-14*t)+(q>0?
         .54*Math.min(1,q/.008)*Math.sin(accent*2*Math.PI*q)*Math.exp(-12*q):0);
@@ -48,9 +209,28 @@ export function soundSamples(kind,rate=22050){
     }else if(kind==='pollinator'){
       shape=Math.min(1,t/.08)*(.53+.47*Math.sin(t*43)**2);
     }
-    const rise=Math.min(1,t/(kind==='water'?.034:kind==='saw'?.015:.003));
-    const tail=Math.min(1,(length-t)/.02);
-    samples[i]=(air*grit+tone*(1-grit))*shape*rise*tail*Math.exp(-decay*t);
+    samples[i]=clampSample((air*grit+tone*(1-grit))*shape*rise*tail*Math.exp(-decay*t));
+  }
+
+  // Secondary micro-textures give impacts organic physical realism.
+  if(kind==='chop'){
+    addGrains([[.014,.024,.36,.72],[.039,.028,.24,.64],[.078,.020,.14,.58]]);
+  }else if(kind==='mine'){
+    // Scattered falling stone pebbles after pickaxe strike.
+    addGrains([[.042,.016,.28,.80],[.089,.014,.22,.84],[.136,.018,.16,.76],[.184,.014,.11,.82]]);
+  }else if(kind==='till'){
+    addGrains([[.052,.030,.18,.42],[.106,.024,.13,.38]]);
+  }else if(kind==='water'){
+    addDroplets([
+      [.045,.020,560,1040,.13],[.095,.018,740,1260,.11],[.152,.024,520,980,.12],
+      [.212,.019,820,1380,.09],[.274,.022,600,1120,.08],
+    ]);
+  }else if(kind==='splash'){
+    addDroplets([
+      [.085,.022,640,1280,.12],[.148,.018,780,1460,.10],[.215,.024,540,1040,.08],[.285,.016,860,1520,.06],
+    ]);
+  }else if(kind==='paving'){
+    addGrains([[.058,.026,.22,.62],[.104,.022,.14,.58]]);
   }
   return samples;
 }
@@ -75,8 +255,8 @@ export function createMomentCue(){
 
 export function createWorldSounds(getContext,enabled){
   const buffers=new Map(), voices=new Set(), recent=new Map(), scoped=new Map();
-  let context,last=-Infinity;
-  function play(kind,{volume=1,pan=0,tag}={}){
+  let context,last=-Infinity,variation=0;
+  function play(kind,{volume=1,pan=0,tag,rate}={}){
     if(!enabled()||!soundNames.includes(kind)||!Number.isFinite(volume)||volume<=0)return false;
     const next=getContext();
     if(!next||next.state!=='running')return false;
@@ -85,13 +265,18 @@ export function createWorldSounds(getContext,enabled){
     if(tag!=null&&scoped.has(tag))return false;
     if(voices.size>=3||now-last<.095||now-(recent.get(kind)??-Infinity)<(kind==='saw'?.31:.24))return false;
     if(!buffers.has(kind)){
-      const rate=22050,samples=soundSamples(kind,rate);
-      const buffer=context.createBuffer(1,samples.length,rate);
+      const sampleRate=22050,samples=soundSamples(kind,sampleRate);
+      const buffer=context.createBuffer(1,samples.length,sampleRate);
       buffer.getChannelData(0).set(samples);
       buffers.set(kind,buffer);
     }
     const source=context.createBufferSource(),gain=context.createGain();
     source.buffer=buffers.get(kind);
+    if(source.playbackRate){
+      const subtle=['chop','mine','hammer','till','step','saw','paving','crate'].includes(kind);
+      const stepJitter=subtle?1+((variation++%5)-2)*.03:1;
+      source.playbackRate.value=Number.isFinite(rate)?Math.max(.5,Math.min(2,rate)):stepJitter;
+    }
     gain.gain.value=.30*Math.min(1,volume);
     source.connect(gain);
     let panner;

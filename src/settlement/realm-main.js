@@ -57,6 +57,9 @@ import {bindWorldInput} from './input.js';
 import {settlementStorage} from './persistence.js';
 import {buildingName} from './building-eras.js';
 import {carvedSymbol} from './carved-icons.js';
+import {symbol as hudSymbol} from './icons.js';
+import {createWorldSounds} from './world-sounds.js';
+import {createOceanAmbience,createRiverAmbience} from './river-ambience.js';
 import {resources,districts,heroes,studies,gates,resumeTown,newRealm,decodeRealm,townLife,level,share,configureExpeditions,showTownJournalEntry,
   startParcelFavor,finishParcelFavor,finishLanternFavor,hire,research,researchLock,economy,status,stats,canPay,depart,isHero,descend,collectExpedition,retireExpedition} from './realm.js';
 
@@ -105,7 +108,7 @@ document.body.insertAdjacentHTML('beforeend',`
 <header>
   <button id="brand" class="plate" data-act="home" title="Return to town centre"><img src="./icons/epochs-emblem-v1.svg" alt=""><span class="town-brand-copy"><span class="town-brand-name">Alderbrook</span><small id="season"></small></span></button>
   <span id="resident-purse" class="plate"></span>
-  <div class="top-actions"><button id="gameon-coop" class="plate" aria-label="Co-op" title="Co-op">${icon('people')}</button><button class="plate" data-act="player" aria-label="Player" title="Skills and equipment">${icon('crown')}<span>Player</span></button><button class="plate" data-act="personal-store" aria-label="Store" title="Personal store">${icon('shop')}<span>Store</span></button><button class="plate" data-act="find-home" aria-label="Find my home" title="Find my home">${icon('home')}</button><button class="plate" id="resident-walk" data-act="resident-walk" aria-label="Walk in first person"><span class="hud-wide">Walk in first person</span><span class="hud-short" aria-hidden="true">First person</span></button></div>
+  <div class="top-actions"><button id="sound-toggle" class="plate" data-act="sound" aria-label="Sound effects" aria-pressed="true" title="Sound effects">${hudSymbol('speaker')}</button><button id="gameon-coop" class="plate" aria-label="Co-op" title="Co-op">${icon('people')}</button><button class="plate" data-act="player" aria-label="Player" title="Skills and equipment">${icon('crown')}<span>Player</span></button><button class="plate" data-act="personal-store" aria-label="Store" title="Personal store">${icon('shop')}<span>Store</span></button><button class="plate" data-act="find-home" aria-label="Find my home" title="Find my home">${icon('home')}</button><button class="plate" id="resident-walk" data-act="resident-walk" aria-label="Walk in first person"><span class="hud-wide">Walk in first person</span><span class="hud-short" aria-hidden="true">First person</span></button></div>
 </header>
 <div id="warning" role="alert"></div>
 <aside><button data-act="in" aria-label="Zoom in">+</button><button data-act="home" aria-label="Town centre">${icon('home')}</button><button data-act="out" aria-label="Zoom out">−</button></aside>
@@ -120,6 +123,7 @@ document.body.insertAdjacentHTML('beforeend',`
 <section id="hero-pov" aria-label="First-person resident controls" hidden>
   <div id="pov-surface" aria-hidden="true"></div>
   <div class="pov-head"><div class="pov-identity"><span class="plate" id="pov-name" tabindex="-1"></span><span class="plate" id="pov-personal-gold"></span><span class="plate" id="coop-visit-note" role="status" hidden></span></div><div class="pov-actions">
+    <button class="plate" id="pov-sound" data-act="sound" aria-label="Sound effects" aria-pressed="true" title="Sound effects">${hudSymbol('speaker')}</button>
     <button class="plate" id="pov-fullscreen" data-act="pov-fullscreen" aria-label="Full screen" title="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg></button>
     <button class="plate" id="resident-home-decor" data-act="decorate-home" aria-label="Decorate home" hidden><span class="hud-wide">Decorate</span><span class="hud-short" aria-hidden="true">Decor</span></button>
     <button class="plate" id="pov-story-journal" data-act="journal" aria-label="Journal" title="Journal">${icon('envelope')}</button>
@@ -228,7 +232,42 @@ $('#warning').textContent=warning;
 const dialog=$('dialog'),sheet=$('#sheet');
 let dungeonArt;
 const townFrontier=frontier(s,data=>{dungeonArt=data;});
-const view=await createSettlementView(world,s,game.village,{showPlayerAvatar:false,residentScenery:true,extension:townFrontier,cozyToon:new URLSearchParams(location.search).get('look')!=='original'});
+const soundKey='gameon:alderbrook:sound';
+let audioCtx=null,soundMuted=false,lastFishPhase='',stepDistance=0,lastStepAt=0;
+try{soundMuted=localStorage.getItem(soundKey)==='off';}catch{/* optional preference */}
+const sfxActive=()=>!soundMuted&&!document.hidden&&!paused&&!dialog.open&&!craftDialog.open&&!homeMenuDialog.open&&!personalStoreDialog.open;
+const worldSounds=createWorldSounds(()=>audioCtx,sfxActive);
+const riverAmbience=createRiverAmbience(()=>audioCtx,()=>sfxActive()&&!cottageInside&&!expeditionView);
+const oceanAmbience=createOceanAmbience(()=>audioCtx,()=>sfxActive()&&!cottageInside&&!expeditionView);
+function syncSoundButtons(){
+  const markup=hudSymbol(soundMuted?'mute':'speaker');
+  for(const btn of [$('#sound-toggle'),$('#pov-sound')]){
+    if(!btn)continue;
+    btn.setAttribute('aria-pressed',String(!soundMuted));
+    btn.setAttribute('aria-label',soundMuted?'Unmute sound effects':'Mute sound effects');
+    btn.title=soundMuted?'Unmute sound effects':'Mute sound effects';
+    btn.innerHTML=markup;
+  }
+}
+function unlockAudio(){
+  if(soundMuted||!window.AudioContext)return;
+  audioCtx??=new AudioContext();
+  if(audioCtx.state==='suspended')void audioCtx.resume().catch(()=>{});
+}
+function toggleSound(){
+  soundMuted=!soundMuted;
+  try{localStorage.setItem(soundKey,soundMuted?'off':'on');}catch{/* optional preference */}
+  if(soundMuted){worldSounds.stop();riverAmbience.stop();oceanAmbience.stop();}
+  else if(window.AudioContext){
+    audioCtx??=new AudioContext();
+    void audioCtx.resume().then(()=>worldSounds.play('gift',{volume:.5})).catch(()=>{});
+  }
+  syncSoundButtons();
+}
+syncSoundButtons();
+document.addEventListener('pointerdown',e=>{if(e.isTrusted&&!e.target?.closest?.('[data-act="sound"]'))unlockAudio();},{capture:true,passive:true});
+document.addEventListener('keydown',e=>{if(e.isTrusted&&!e.repeat)unlockAudio();},{passive:true});
+const view=await createSettlementView(world,s,game.village,{showPlayerAvatar:false,residentScenery:true,extension:townFrontier,onWorldSound:worldSounds.play,onWorldSoundTrack:worldSounds.track,cozyToon:new URLSearchParams(location.search).get('look')!=='original'});
 let townTraversalStamp='',townTraversalNext=0;
 function syncTownTraversal(now,visit=false){
   if(now<townTraversalNext)return;
@@ -501,13 +540,18 @@ function updateResidentFishing(dt,now){
     return;
   }
   const phase=advanceRiverLine(riverLine,dt,heroPOV.pose);
-  if(phase==='left'||phase==='landed'){stopResidentFishing(phase==='landed'?riverGuide.textContent:'');return;}
-  if(phase==='missed'){stopResidentFishing('It got away. Cast again!');return;}
-  if(phase==='wait')fishMessage('Watch the float…');
+  if(phase==='left'||phase==='landed'){lastFishPhase='';stopResidentFishing(phase==='landed'?riverGuide.textContent:'');return;}
+  if(phase==='missed'){lastFishPhase='';stopResidentFishing('It got away. Cast again!');return;}
+  if(phase==='wait'){
+    if(lastFishPhase!=='wait')worldSounds.play('splash',{volume:.55});
+    fishMessage('Watch the float…');
+  }
   if(phase==='bite'){
+    if(lastFishPhase!=='bite')worldSounds.play('bobber',{volume:.85});
     riverGuide.classList.add('bite');
     fishMessage('Bite! Reel it in!');
   }
+  lastFishPhase=phase;
   view.setResidentFishing(riverLine);
 }
 
@@ -672,6 +716,7 @@ function leaveCottage(){
   cancelHomePlacement();
   if(classSession)classDialog.close();
   restAtHome(false);cottageInside=false;personalInside=false;townInterior=null;dismissPOVDialogue();
+  worldSounds.play('door',{volume:.7});
   view.setCottage(null);
   view.setHeroPOV(heroPOV.leaveSpace());
   cottageHeader();
@@ -706,7 +751,8 @@ function usePOVInteraction(){
     if(!canFishHere()||!reelRiverFish(riverLine))return;
     const catchResult=landRiverCatch(s,riverLine);
     riverGuide.classList.remove('bite');
-    if(catchResult)fishMessage('Caught a '+catchResult.name.toLowerCase()+'! · '+catchResult.count+' caught');
+    if(catchResult){worldSounds.play('catch',{volume:.8});fishMessage('Caught a '+catchResult.name.toLowerCase()+'! · '+catchResult.count+' caught');}
+    lastFishPhase='';
     view.setResidentFishing(riverLine);
     void save();return;
   }
@@ -722,7 +768,7 @@ function usePOVInteraction(){
   if(target.kind==='wool'||target.kind==='shear'){
     const result=useWoolTarget(s,target.resident,eye,heroPOV.navigation);
     if(!result)return;
-    view.residentGesture({prop:'',tool:'',motion:'stitch'},target.point,eye);
+    view.residentGesture({prop:'',tool:'',motion:'stitch',sound:'shear'},target.point,eye);
     sayInPOV(result==='shear'?'Sunmeadow sheep':'Gathered',result==='shear'?'Soft wool is on the ground. The fleece will grow back.':woolCount(s)+' wool in your bag.',1600);
     view.invalidate();void save();
   }else if(target.kind==='forage'){
@@ -738,7 +784,9 @@ function usePOVInteraction(){
     if(!canFishHere())return;
     dismissPOVDialogue();
     riverLine=castRiverLine(eye,target.point,Math.random,s);
+    lastFishPhase='cast';
     riverNoticeUntil=0;
+    worldSounds.play('splash',{volume:.45});
     fishMessage('Casting…');
     view.setResidentFishing(riverLine);
   }else if(target.kind==='landing-step'){
@@ -836,6 +884,7 @@ async function openPersonalHome(){
     const next=heroPOV.enterSpace(cottage.spawn,personalRoomNavigation());
     if(!next)return;
     personalInside=cottageInside=true;dismissPOVDialogue();
+    worldSounds.play('door',{volume:.7});
     view.setCottage(room,'host-home');view.setHeroPOV(next);
     cottageHeader();
   }catch{if(cottageOpening===pending)sayInPOV('My home','The door didn’t open. Try again.');}
@@ -851,6 +900,7 @@ async function openCottage(){
     const localEye=heroPOV.enterSpace(cottageRoom.spawn,cottageNavigation);
     if(!localEye)return;
     cottageInside=true;dismissPOVDialogue();
+    worldSounds.play('door',{volume:.7});
     parcel.reset();
     view.setCottage(room,'cottage');view.setHeroPOV(localEye);
     cottageHeader();
@@ -874,6 +924,7 @@ async function openTownInterior(candidate){
     const localEye=heroPOV.enterSpace(valid.room.spawn,interiorNavigation(valid.room));
     if(!localEye)return;
     townInterior=valid;cottageInside=true;dismissPOVDialogue();parcel.reset();
+    worldSounds.play('door',{volume:.7});
     view.setCottage(scene,sharedRoomId(valid.site,valid.key));view.setHeroPOV(localEye);
     cottageHeader();$('#pov-name').focus({preventScroll:true});
   }catch(error){
@@ -1281,6 +1332,7 @@ document.body.addEventListener('click',e=>{
       else if(r.raid)centre(-43.9,0,raidStyles[r.raid.era].reach>3?15:11);
       break;
     case 'home':centre(0,0,31);break;
+    case 'sound':toggleSound();break;
     case 'in':view.zoom(.76);break;
     case 'out':view.zoom(1.32);break;
   }
@@ -1369,7 +1421,26 @@ function frame(now) {
     view.setResidentCarry(povHero&&!heroPOV.seated&&!cottageInside&&!riverLine?(storyCarry||residentJobCarry(work)):null);
     view.render(delta,!!povHero||input.active(),Math.min(.25,delta),heroWalk);
     updateResidentStar(!povHero?view.residentMarkerPoint():null);
-    if(povHero){if(!cottageInside&&!povStatus)parcel.sync(now);updateLanternGuide(now);updateJobGuide();updateLandingGuide(now);updatePOVInteractions(now);$('#resident-home-decor').hidden=Boolean(homePlacement)||restingAtHome||heroPOV.seated||!(personalInside||(!cottageInside&&atHomeGarden(s,heroPOV.pose)));}
+    if(povHero){
+      if(!cottageInside&&!povStatus)parcel.sync(now);
+      updateLanternGuide(now);updateJobGuide();updateLandingGuide(now);updatePOVInteractions(now);
+      $('#resident-home-decor').hidden=Boolean(homePlacement)||restingAtHome||heroPOV.seated||!(personalInside||(!cottageInside&&atHomeGarden(s,heroPOV.pose)));
+      if(heroWalk?.distance>0&&!heroPOV.seated&&!heroPOV.pose?.climbing){
+        stepDistance+=heroWalk.distance;
+        if(stepDistance>=1.35&&now-lastStepAt>=330){
+          stepDistance=0;lastStepAt=now;
+          worldSounds.play('step',{volume:.22});
+        }
+      }else if(!lastWalking){
+        stepDistance=0;
+      }
+      riverAmbience.update(heroPOV.pose,{pov:true});
+      oceanAmbience.update(heroPOV.pose,{pov:true});
+    }else{
+      const focus=view.cameraFocus();
+      riverAmbience.update(focus,{pov:false});
+      oceanAmbience.update(focus,{pov:false});
+    }
     coopHost?.draw(coopEye());
     const pin=$('#portal'),g=campaignExpeditions&&gates[r.gate?.index];
     const spot=!povHero&&g&&view.project(g.x,g.z,4);
@@ -1380,7 +1451,7 @@ function frame(now) {
   if(now>=nextSave){save();nextSave=now+3500;}
   requestAnimationFrame(frame);
 }
-document.addEventListener('visibilitychange',()=>{if(document.hidden)stopResidentFishing();last=performance.now();presence(document.hidden);});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){stopResidentFishing();worldSounds.stop();riverAmbience.stop();oceanAmbience.stop();}last=performance.now();presence(document.hidden);});
 window.addEventListener('pagehide',()=>presence(true));
 window.addEventListener('pageshow',()=>{last=performance.now();presence(document.hidden);});
 

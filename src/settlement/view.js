@@ -3203,6 +3203,7 @@ export async function createSettlementView(container, state, village, {extension
     resetMiningVisual:()=>jobArt.resetMine(),homeTerrainHeight:walkingHeight,homePlacementMarker,homePlacementSize,probeHomeSurface, prepareCottage, prepareInterior, preparePersonalHome, hasTownDoor, setCottage, setSelection, setBuildableAreas, setPreview, touchesPreview, buildingAt, previewAnchor, reveal,
     playerAvatar:()=>playerWalk?.person, setVisitorAvatar, santaVisitor:()=>santaWalk?.person, santaGiftVisual,
     lostDuckling:()=>duckActor?duck:null, travellingFiddler:()=>fiddleActor?fiddler:null, fiddlerInFocus:()=>followed===fiddler,
+    cameraFocus:()=>({x:target.x,z:target.z,yaw,span}),
     cancelEventCamera:(restore=true)=>{if(followed===duck||followed===fiddler)stopFollowing(restore);} };
 }
 
