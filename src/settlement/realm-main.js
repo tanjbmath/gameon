@@ -55,6 +55,7 @@ import {createSettlementView} from './view.js';
 import {frontier} from './realm-view.js';
 import {bindWorldInput} from './input.js';
 import {settlementStorage} from './persistence.js';
+import {encodeResidentSave,parseResidentSave,replaceResidentSave,readResidentSaveBackup,residentSaveMaxBytes} from './resident-save-transfer.js';
 import {buildingName} from './building-eras.js';
 import {carvedSymbol} from './carved-icons.js';
 import {symbol as hudSymbol} from './icons.js';
@@ -81,11 +82,12 @@ const tabs={jobs:['Jobs','map'],people:['People','people'],journal:['Journal','e
 let warning='';
 const storage=settlementStorage(msg=>{ warning=msg;if($('#warning'))$('#warning').textContent=msg; },{key:'gameon:alderbrook:1',decode:decodeRealm,create:newRealm});
 const s=configureExpeditions(storage.state,campaignExpeditions),r=s.realm,makeTownDecisions=setupResidentTown(s),game=townLife(s);
-let away=document.hidden;
+let away=document.hidden,transferringSave=false;
 function catchUp(){
   resumeTown(s);
 }
 const save=()=>{
+  if(transferringSave)return Promise.resolve();
   if(!away)checkpoint(r.clock,Date.now());
   return storage.transact(game.village.snapshot);
 };
@@ -124,6 +126,7 @@ document.body.insertAdjacentHTML('beforeend',`
   <div id="pov-surface" aria-hidden="true"></div>
   <div class="pov-head"><div class="pov-identity"><span class="plate" id="pov-name" tabindex="-1"></span><span class="plate" id="pov-personal-gold"></span><span class="plate" id="coop-visit-note" role="status" hidden></span></div><div class="pov-actions">
     <button class="plate" id="pov-sound" data-act="sound" aria-label="Sound effects" aria-pressed="true" title="Sound effects">${hudSymbol('speaker')}</button>
+    <button class="plate" id="pov-coop" aria-label="Co-op" title="Co-op">${icon('people')}</button>
     <button class="plate" id="pov-fullscreen" data-act="pov-fullscreen" aria-label="Full screen" title="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg></button>
     <button class="plate" id="resident-home-decor" data-act="decorate-home" aria-label="Decorate home" hidden><span class="hud-wide">Decorate</span><span class="hud-short" aria-hidden="true">Decor</span></button>
     <button class="plate" id="pov-story-journal" data-act="journal" aria-label="Journal" title="Journal">${icon('envelope')}</button>
@@ -225,6 +228,16 @@ document.body.insertAdjacentHTML('beforeend',`<dialog id="personal-store" aria-l
   <figure class="resident-portrait"><canvas width="168" height="198" aria-label="Your equipped character"></canvas></figure>
   <div><h3>Equipment</h3><div class="equipment-fields"></div></div></div>
   <div class="player-actions"><button data-customize>Customize character</button><button data-shop>Open Store</button></div>
+  <details class="resident-save-transfer"><summary>Save &amp; transfer</summary>
+    <p>Save locally. Download a save file to move your town and character to another device.</p>
+    <div class="player-actions"><button type="button" id="resident-save-export">Download save</button><label class="save-file-label" for="resident-save-file">Choose save file</label><input id="resident-save-file" type="file" accept=".json,application/json" aria-label="Choose GameOn save file"></div>
+    <button type="button" id="resident-save-backup" hidden>Download previous save backup</button>
+    <p id="resident-save-status" role="status" aria-live="polite"></p>
+    <div id="resident-save-confirm" hidden>
+      <p>This will replace your current local town and reload the game. A backup of your existing save will be kept.</p>
+      <div class="player-actions"><button type="button" id="resident-save-replace">Replace local save</button><button type="button" id="resident-save-cancel">Cancel</button></div>
+    </div>
+  </details>
   <h3>District skills</h3><ul class="player-skills"></ul></div>
 </dialog>`);
 bindTownControls($('#town-controls-toggle'),$('#town-controls'));
@@ -235,7 +248,7 @@ const townFrontier=frontier(s,data=>{dungeonArt=data;});
 const soundKey='gameon:alderbrook:sound';
 let audioCtx=null,soundMuted=false,lastFishPhase='',stepDistance=0,lastStepAt=0;
 try{soundMuted=localStorage.getItem(soundKey)==='off';}catch{/* optional preference */}
-const sfxActive=()=>!soundMuted&&!document.hidden&&!paused&&!dialog.open&&!craftDialog.open&&!homeMenuDialog.open&&!personalStoreDialog.open;
+const sfxActive=()=>!soundMuted&&!document.hidden&&!paused&&!document.querySelector('dialog[open]');
 const worldSounds=createWorldSounds(()=>audioCtx,sfxActive);
 const riverAmbience=createRiverAmbience(()=>audioCtx,()=>sfxActive()&&!cottageInside&&!expeditionView);
 const oceanAmbience=createOceanAmbience(()=>audioCtx,()=>sfxActive()&&!cottageInside&&!expeditionView);
@@ -281,21 +294,23 @@ syncTownTraversal(performance.now());
 let sheetMarkup='',footMarkup='',report=null;
 let panel='',party=[],following='',speed=1,paused=false,news,gateIndex;
 let coopHost=null,coopStarting=false,lastWalking=false;
-const coopButton=$('#gameon-coop'),coopDialog=$('#gameon-coop-dialog');
-coopButton.addEventListener('click',async()=>{
+const coopButton=$('#gameon-coop'),povCoopButton=$('#pov-coop'),coopDialog=$('#gameon-coop-dialog');
+async function openCoop(){
+  if(povHero){heroPOV.suspend();dismissPOVDialogue();}
   if(coopHost||coopStarting)return;
   coopStarting=true;
   if(!coopDialog.open)coopDialog.showModal();
   $('#coop-close').onclick=()=>coopDialog.close();
   try{
     const {mountRealmCoopHost}=await import('./realm-coop-host.js');
-    coopHost=mountRealmCoopHost({button:coopButton,dialog:coopDialog,statusNote:$('#coop-visit-note'),marker:$('#coop-guest-tag'),
+    coopHost=mountRealmCoopHost({button:coopButton,additionalButtons:[povCoopButton],dialog:coopDialog,statusNote:$('#coop-visit-note'),marker:$('#coop-guest-tag'),
       view,state:s,village:game.village,isRunning:()=>!paused&&!expeditionView,
       hostHero:()=>residentId,
       hostEye:()=>coopEye()});
   }catch{$('#coop-state').textContent='Co-op could not open. Reload the game to try again.';}
   finally{coopStarting=false;}
-});
+}
+for(const control of [coopButton,povCoopButton])control.addEventListener('click',openCoop);
 let povHero='',povRestoreFocus=null,cottageInside=false,personalInside=false,homePlacement=null,restingAtHome=false,classSession=null,townInterior=null,cottageOpening=null,talkUntil=0,povStatus='',povLookMode='touch';
 const rotatePanel=$('#pov-rotate'),povRoot=$('#hero-pov'),portrait=matchMedia('(orientation: portrait)');
 const coarsePointer=matchMedia('(pointer: coarse)');
@@ -394,7 +409,7 @@ const obscured=()=>[world,...document.querySelectorAll('body > :is(header,aside,
 const heroPOV=createHeroPOV({surface:$('#pov-surface'),joystick:$('#pov-stick'),state:s,
   canTraverse:()=>true,traversalPaused:()=>Boolean(riverLine||homePlacement),
   routeChanged:route=>view.setTraversalRoute(route),
-  sensitivity:()=>preferences.sensitivity/100,canControl:()=>!!povHero&&!cottageOpening&&!restingAtHome&&!classSession&&!controlsOpen&&!craftDialog.open&&!homeMenuDialog.open&&!personalStoreDialog.open&&!dialog.open&&!document.hidden&&rotatePanel.hidden,lookMode:updateLookMode,changed:()=>view.invalidate(),leave:()=>heroPOV.seated?standFromSeat():riverLine?stopResidentFishing():homePlacement?cancelHomePlacement():cottageInside&&!povStatus?dismissPOVDialogue():exitHeroView(),interact:usePOVInteraction});
+  sensitivity:()=>preferences.sensitivity/100,canControl:()=>!!povHero&&!cottageOpening&&!restingAtHome&&!classSession&&!controlsOpen&&!craftDialog.open&&!homeMenuDialog.open&&!personalStoreDialog.open&&!dialog.open&&!coopDialog.open&&!document.hidden&&rotatePanel.hidden,lookMode:updateLookMode,changed:()=>view.invalidate(),leave:()=>heroPOV.seated?standFromSeat():riverLine?stopResidentFishing():homePlacement?cancelHomePlacement():cottageInside&&!povStatus?dismissPOVDialogue():exitHeroView(),interact:usePOVInteraction});
 
 const parcel=createParcelHUD({state:s,village:game.village,hero:heroPOV,view,$,
   take:id=>{const changed=startParcelFavor(s,id);if(changed)void save();return changed;},
@@ -556,7 +571,7 @@ function updateResidentFishing(dt,now){
 }
 
 function currentPOVTarget(){
-  if(!povHero||povStatus||cottageOpening||controlsOpen||dialog.open||craftDialog.open||homeMenuDialog.open||personalStoreDialog.open||classSession||!rotatePanel.hidden)return null;
+  if(!povHero||povStatus||cottageOpening||controlsOpen||dialog.open||coopDialog.open||craftDialog.open||homeMenuDialog.open||personalStoreDialog.open||classSession||!rotatePanel.hidden)return null;
   const eye=heroPOV.pose,nav=heroPOV.navigation;
   if(!eye||!nav||riverLine||eye.climbing||(!cottageInside&&Number.isFinite(eye.footY)&&Math.abs(eye.footY-Math.max(traversalGround(eye.x,eye.z),nav.stepFloor?.(eye)??-Infinity))>.52))return null;
   const targets=[];
@@ -1402,7 +1417,7 @@ function frame(now) {
       syncTownInterior();
       heroWalk=heroPOV.tick(elapsed);
       lastWalking=(heroWalk?.distance??0)>.002;
-      const eye=heroPOV.pose,trail=heroPOV.route,canJump=!heroPOV.seated&&!cottageInside&&!povStatus&&!riverLine&&!homePlacement&&!controlsOpen&&rotatePanel.hidden&&!dialog.open&&!craftDialog.open&&!personalStoreDialog.open&&!homeMenuDialog.open;
+      const eye=heroPOV.pose,trail=heroPOV.route,canJump=!heroPOV.seated&&!cottageInside&&!povStatus&&!riverLine&&!homePlacement&&!controlsOpen&&rotatePanel.hidden&&!dialog.open&&!coopDialog.open&&!craftDialog.open&&!personalStoreDialog.open&&!homeMenuDialog.open;
       $('#pov-jump').hidden=!(canJump&&touchPOV);
       const ladder=nearestTraversalLadder(trail,eye);
       const climbTip=$('#pov-climb-tip'),byLadder=ladder&&eye&&Math.hypot(eye.x-ladder.x,eye.z-ladder.z)<2;
@@ -1485,6 +1500,67 @@ const personalUI=mountResidentPersonalUI({store:personalStoreDialog,player:$('#r
     if(equipped){const look=residentLook(s);rememberResidentAppearance(look);view.showResident(look);}
     updatePocket();view.invalidate();void save();
   }});
+const savePlayerDialog=$('#resident-player'),saveFile=$('#resident-save-file'),saveStatus=$('#resident-save-status'),saveConfirm=$('#resident-save-confirm');
+const saveExport=$('#resident-save-export'),saveReplace=$('#resident-save-replace'),saveCancel=$('#resident-save-cancel'),saveBackup=$('#resident-save-backup');
+let selectedSave=null,saveSelection=0;
+function downloadResidentFile(text,label='save'){
+  const blob=new Blob([text],{type:'application/json'}),url=URL.createObjectURL(blob);
+  const link=document.createElement('a');
+  link.href=url;link.download='gameon-alderbrook-'+label+'-'+new Date().toISOString().slice(0,10)+'.json';
+  document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
+}
+function resetSaveSelection(){
+  saveSelection++;selectedSave=null;saveFile.value='';saveConfirm.hidden=true;saveStatus.textContent='';
+}
+savePlayerDialog.addEventListener('close',resetSaveSelection);
+function updateSaveBackup(){try{saveBackup.hidden=!readResidentSaveBackup();}catch{saveBackup.hidden=true;}}
+updateSaveBackup();
+saveBackup.addEventListener('click',()=>{
+  try{
+    const text=readResidentSaveBackup();
+    if(text)downloadResidentFile(text,'previous-backup');
+    else saveStatus.textContent='No previous save backup is available.';
+  }catch{saveStatus.textContent='Could not download the previous save backup.';}
+});
+saveCancel.addEventListener('click',resetSaveSelection);
+saveExport.addEventListener('click',async()=>{
+  if(transferringSave)return;
+  saveExport.disabled=true;
+  try{
+    await save();
+    downloadResidentFile(encodeResidentSave(s));
+    saveStatus.textContent='Save prepared for download. Send this file to your other device and choose it here.';
+  }catch(error){saveStatus.textContent=error?.message||'Could not download the save. Please try again.';}
+  finally{saveExport.disabled=false;}
+});
+saveFile.addEventListener('change',async()=>{
+  const attempt=++saveSelection;selectedSave=null;saveConfirm.hidden=true;saveStatus.textContent='';
+  const file=saveFile.files?.[0];if(!file)return;
+  if(file.size>residentSaveMaxBytes){saveStatus.textContent='This file is too large to be a GameOn save.';saveFile.value='';return;}
+  try{
+    const parsed=parseResidentSave(await file.text());
+    if(attempt!==saveSelection)return;
+    selectedSave=parsed;saveConfirm.hidden=false;
+    saveStatus.textContent='Save file checked: '+file.name;
+  }catch(error){if(attempt===saveSelection){saveFile.value='';saveStatus.textContent=error?.message||'This is not a valid GameOn save.';}}
+});
+saveReplace.addEventListener('click',async()=>{
+  if(!selectedSave||transferringSave)return;
+  if(coopHost?.visitActive()){saveStatus.textContent='End your co-op visit before replacing the save.';return;}
+  const imported=selectedSave,latestSave=save();
+  transferringSave=true;saveReplace.disabled=true;saveFile.disabled=true;saveCancel.disabled=true;saveExport.disabled=true;
+  try{
+    await latestSave;
+    await replaceResidentSave(storage,imported,backup=>downloadResidentFile(backup,'backup'));
+    updateSaveBackup();
+    saveStatus.textContent='Save restored. Reloading Alderbrook…';
+    location.reload();
+  }catch(error){
+    transferringSave=false;saveReplace.disabled=false;saveFile.disabled=false;saveCancel.disabled=false;saveExport.disabled=false;
+    saveStatus.textContent=error?.message||'The save could not be imported. Your current save was not replaced.';
+  }
+});
 const craftDialog=$('#resident-craft');
 const craftPanel=mountCraftPanel({dialog:craftDialog,state:s,
   allowed:()=>Boolean(povHero&&!povStatus&&!cottageInside&&craftBenchInReach(s,heroPOV.pose,heroPOV.navigation)),

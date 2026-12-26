@@ -6,8 +6,8 @@ import {heroGround,heroLayoutKey} from './hero-pov.js';
 import {createRealmCoop} from './realm-coop-network.js';
 import {acceptedGuestPose,guestDoorTransition,guestHero,playerPose,readWalkPose,returnGuestToStreet,sharedTownFrame,spawnWalkGuest} from './realm-coop-protocol.js';
 
-export function mountRealmCoopHost({button,dialog,statusNote,marker,view,state,village,hostEye,hostHero,isRunning}){
-  const el=id=>dialog.querySelector('#'+id);
+export function mountRealmCoopHost({button,additionalButtons=[],dialog,statusNote,marker,view,state,village,hostEye,hostHero,isRunning}){
+  const el=id=>dialog.querySelector('#'+id),buttons=[button,...additionalButtons];
   let remote=null,guest=null,nav=null,lastGuest=0,lastCorrect=0,lastHost='',lastHostSent=0;
   let hostName=readVisitName(),guestName='',guestLook=residentLookDefaults;
   const guestAvatar=pose=>({...pose,hero:guest,...(guest==='resident'?{look:guestLook}:{})});
@@ -36,9 +36,11 @@ export function mountRealmCoopHost({button,dialog,statusNote,marker,view,state,v
     el('coop-join').hidden=stage!=='idle';
     el('coop-copy').hidden=el('coop-code').hidden;
     el('coop-approve').hidden=stage!=='approval';
-    button.classList.toggle('coop-pending',stage==='approval');
-    button.setAttribute('aria-label',stage==='approval'?'Co-op: visit request waiting':'Co-op');
-    button.title=stage==='approval'?'A friend wants to visit':'Co-op';
+    for(const control of buttons){
+      control.classList.toggle('coop-pending',stage==='approval');
+      control.setAttribute('aria-label',stage==='approval'?'Co-op: visit request waiting':'Co-op');
+      control.title=stage==='approval'?'A friend wants to visit':'Co-op';
+    }
     statusNote.textContent=stage==='approval'?'A friend wants to visit':stage==='connected'?'Guest visiting':'';
     statusNote.hidden=!statusNote.textContent;
   }
@@ -109,7 +111,7 @@ export function mountRealmCoopHost({button,dialog,statusNote,marker,view,state,v
       session.adjust({pose:remote,request:payload.request,opened:!!next});
     },
   });
-  button.addEventListener('click',()=>{
+  for(const control of buttons)control.addEventListener('click',()=>{
     if(!dialog.open)dialog.showModal();
     refresh();
   });

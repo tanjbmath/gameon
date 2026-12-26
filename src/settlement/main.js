@@ -30,7 +30,7 @@ import { districtIndustrialProgress, districtModernProgress, districtSpaceProgre
 import { buildingName, industrialEra, medievalEra, spaceEra, isModernOrLater, isIndustrialOrLater } from './building-eras.js';
 import { settlementStorage } from './persistence.js';
 import { activeTownIncident } from './town-incidents.js';
-import { buyPlot, buyStoreItem, canReachPlot, canUpgrade, energize, languages, newSettlement, plotPrice,
+import { buyPlot, buyStoreItem, canReachPlot, canUpgrade, energize, languages, plotPrice,
   editBuildingPose, placeStoreItem, restoreStoredBuilding, settleLesson, startPlotBuilding, stepSettlement,
   storageBlockReason, storeBuilding, storeBuildSites, storedBuildSites, upgradeCost, validateStoredPlacement } from './simulation.js';
 import { cartPosition, marketCapacity, marketOpen, collectionReady, railServiceOpen, requestCollection } from './trade.js';
@@ -88,85 +88,29 @@ const storageDomains={
   industry:'Industry', residential:'Housing', agriculture:'Farming', entertainment:'Recreation',
   education:'Education', commerce:'Commerce', environment:'Environment', healthcare:'Healthcare',
 };
-let leavingForFamily = false, allowUnsyncedExit = false, avatarPurchasePending=false;
+let avatarPurchasePending=false;
 
 fillSymbols();
 const townVisitControls=createTownVisitControls(root);
-let lastCloudSavedAt = null;
-let currentSaveStatus = 'local';
-function relativeSaveTime(timestamp) {
-  const elapsed = Math.max(0,Date.now() - Number(timestamp));
-  if (!Number.isFinite(elapsed)) return 'time unavailable';
-  if (elapsed < 60_000) return 'just now';
-  const minutes = Math.floor(elapsed / 60_000);
-  if (minutes < 60) return `${minutes} ${minutes === 1 ? 'min' : 'mins'} ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} ${hours === 1 ? 'hour' : 'hours'} ago`;
-  const days = Math.floor(hours / 24);
-  return `${days} ${days === 1 ? 'day' : 'days'} ago`;
-}
-function renderSaveStatus(status, savedAt = lastCloudSavedAt) {
-  currentSaveStatus = status;
+// Classic retains its own original device-save namespace. The former Family
+// Lodge network entry is retired; opening a village never accesses the cloud.
+let localSaveIssue = false;
+function renderSaveStatus(status) {
   const label = el('save-label');
-  const icon = status === 'saved' || status === 'local' ? 'check'
-    : status === 'saving' ? 'spark' : status === 'pending' ? 'check' : 'close';
-  const lastSaved = savedAt ? `Last saved ${relativeSaveTime(savedAt)}` : 'Not saved yet';
-  const copy = {
-    local: 'Local saved', pending: lastSaved, saving: 'Saving…',
-    saved: lastSaved,
-    offline: 'Offline', conflict: 'Save conflict', issue: 'Save paused',
-  };
+  const issue = status === 'issue';
   label.dataset.state = status;
-  label.classList.toggle('issue',status === 'offline' || status === 'conflict' || status === 'issue');
-  label.firstElementChild.innerHTML = symbol(icon);
-  label.lastElementChild.textContent = copy[status] ?? 'Save status';
-  label.title = status === 'local' ? 'Progress is saved on this device only'
-    : savedAt ? `Last confirmed cloud save: ${new Date(savedAt).toLocaleString()}`
-    : status === 'saved' || status === 'pending' ? 'No cloud save has been confirmed yet' : 'Cloud save status';
+  label.classList.toggle('issue',issue);
+  label.firstElementChild.innerHTML = symbol(issue ? 'close' : 'check');
+  label.lastElementChild.textContent = issue ? 'Save paused' : 'Local saved';
+  if (!issue) label.title = 'Progress is saved on this device only';
 }
-setInterval(() => {
-  if (currentSaveStatus === 'saved' || currentSaveStatus === 'pending') {
-    renderSaveStatus(currentSaveStatus,lastCloudSavedAt);
-  }
-},30_000);
-function showSaveIssue(message, statusText) {
-  if (statusText === 'Temporary session') renderSaveStatus('issue');
+function showSaveIssue(message) {
+  localSaveIssue = true;
+  renderSaveStatus('issue');
   el('save-label').title = message;
   notice(message,8500);
 }
-function showCloudSave(name,hasCloudSave) {
-  renderSaveStatus(!navigator.onLine ? 'offline' : hasCloudSave ? 'saved' : 'pending',lastCloudSavedAt);
-}
-
-async function loadStorage() {
-  const params = new URLSearchParams(location.search);
-  if (!params.has('slot') && !params.has('profile')) {
-    return settlementStorage(message => showSaveIssue(message,'Temporary session'));
-  }
-  el('loading-text').textContent = 'Opening your saved village…';
-  const [{ openVillage, observeParent },{ profileStorage }] = await Promise.all([
-    import('../family/profiles.js'),
-    import('../family/checkpoints.js'),
-  ]);
-  const villageSource = await openVillage(params.get('slot'),params.get('profile'));
-  lastCloudSavedAt = villageSource.savedAt;
-  const cloud = profileStorage(villageSource,message => showSaveIssue(message,'Save paused'),(status,savedAt) => {
-    if (savedAt) lastCloudSavedAt = savedAt;
-    renderSaveStatus(status,savedAt ?? lastCloudSavedAt);
-  });
-  showCloudSave(cloud.name,villageSource.encoded !== null);
-  el('family-link').title = `Family lodge · ${cloud.name}`;
-  observeParent(user => {
-    if (user?.uid !== villageSource.uid) location.replace('./family.html');
-  });
-  return cloud;
-}
-
-const storage = await loadStorage().catch(error => {
-  showMapLoadError(error.code ? 'This village could not be opened. Return to Family Lodge to try again.'
-    : error.message, 'load-family');
-  return { state:newSettlement(), unavailable:true };
-});
+const storage = settlementStorage(showSaveIssue);
 const { state } = storage;
 const village = createCitizens(state);
 let progress = forestProgress(state);
@@ -176,7 +120,7 @@ try { deviceStorage = window.localStorage; } catch { /* private storage can be u
 const soundtrack = createSoundtrack({getEra:()=>soundtrackEra(state), storage:deviceStorage});
 let fiddlerPlaying = false;
 function syncSoundtrack() {
-  soundtrack.suspend(Boolean(document.hidden || visits?.visiting || dialog.classList.contains('quiz-frame') || leavingForFamily || fiddlerPlaying));
+  soundtrack.suspend(Boolean(document.hidden || visits?.visiting || dialog.classList.contains('quiz-frame') || fiddlerPlaying));
 }
 
 const areaMarkers = Object.entries(buildAreas).map(([id,spec]) => {
@@ -217,7 +161,7 @@ const areaMarkers = Object.entries(buildAreas).map(([id,spec]) => {
     storageFull.hidden = true;
     storageFull.addEventListener('click',event => {
       event.stopPropagation();
-      if (design || dialog.open || leavingForFamily || !requestCollection(state)) return;
+      if (design || dialog.open || !requestCollection(state)) return;
       // Hide synchronously, before the next simulation/HUD update.
       storageFull.hidden = true;
       wakeDistrict('commerce');
@@ -318,18 +262,12 @@ function chime(notes) {
 function save() {
   if (pendingSave) return pendingSave;
   pendingSave = storage.transact(village.snapshot).then(() => {
-    if (!storage.flush) renderSaveStatus('local');
+    if (!localSaveIssue) renderSaveStatus('local');
   }).catch(() => {
     renderSaveStatus('issue');
     notice('Alderbrook could not be saved. Keep this tab open to try again.');
   }).finally(() => { pendingSave = null; });
   return pendingSave;
-}
-
-async function syncProfile() {
-  await save();
-  if (!storage.flush) return true;
-  return await storage.flush() && await storage.flush();
 }
 
 function wakeDistrict(id) {
@@ -1451,7 +1389,7 @@ function coachPoint({ x,z }) {
 
 function updateFirstPlay() {
   const stage = firstPlayStage(state);
-  const quiet = !design && !dialog.open && !leavingForFamily && !visits?.visiting;
+  const quiet = !design && !dialog.open && !visits?.visiting;
   coachDistrict = quiet && stage === 'quiz'
     ? firstReadyDistrict(Object.keys(sectors),id => canUpgrade(state,id),watchedDistrict) : null;
   coachCart = quiet ? firstShipmentCart(state, coachDistrict) : null;
@@ -1562,7 +1500,7 @@ function updateStats() {
 
 function updateIncident() {
   const incident = activeTownIncident(state);
-  incidentCard.hidden = !incident || design || dialog.open || leavingForFamily || Boolean(visits?.visiting);
+  incidentCard.hidden = !incident || design || dialog.open || Boolean(visits?.visiting);
   if (incidentCard.hidden) return;
   const {active,spec,recovering} = incident;
   const key = `${active.startedAt}-${recovering}`;
@@ -1581,7 +1519,7 @@ function updateIncident() {
 
 async function claimSanta(){
   const visit=activeSantaVisit(state);
-  if(santaPending||!visit||visit.claimedAt!=null||design||dialog.open||visits?.visiting||document.hidden||leavingForFamily)return;
+  if(santaPending||!visit||visit.claimedAt!=null||design||dialog.open||visits?.visiting||document.hidden)return;
   santaPending=true;
   try{
     const result=await storage.transact(village.snapshot,()=>acceptSantaGift(state,visit.startedAt));
@@ -1600,7 +1538,7 @@ let settlingVisit=null;
 async function settleVisit(kind,choice=null){
   const visit=activeTownVisit(state);
   if(settlingVisit||!visit||visit.kind!==kind||visit.settledAt!=null)return;
-  if(design||dialog.open||visits?.visiting||document.hidden||leavingForFamily)return;
+  if(design||dialog.open||visits?.visiting||document.hidden)return;
   settlingVisit=visit.startedAt;
   try{
     const result=await storage.transact(village.snapshot,()=>settleTownVisit(state,kind,visit.startedAt,choice));
@@ -1617,7 +1555,7 @@ async function settleVisit(kind,choice=null){
   }finally{settlingVisit=null;}
 }
 function currentVisitor(){
-  if(design||dialog.open||visits?.visiting||leavingForFamily||document.hidden)return null;
+  if(design||dialog.open||visits?.visiting||document.hidden)return null;
   const visit=activeTownVisit(state);
   if(visit&&visit.settledAt==null)return {...visit,lift:1.35};
   const santa=activeSantaVisit(state)?.claimedAt===null?view.santaVisitor():null;
@@ -1650,7 +1588,7 @@ function locateTownVisitor(){
 let watchingDuckling=null;
 function guideDuckling(){
   const visit=activeDucklingVisit(state),person=view.lostDuckling();
-  if(!visit||!person||design||dialog.open||visits?.visiting||document.hidden||leavingForFamily)return;
+  if(!visit||!person||design||dialog.open||visits?.visiting||document.hidden)return;
   if(!helpDuckling(state,visit.startedAt))return;
   watchingDuckling=visit.startedAt;
   clearCitizen(false);
@@ -1674,7 +1612,7 @@ function checkDucklingReunion(){
 
 let playedFiddlerAt=null;
 function actOnTownMoment(kind){
-  if(design||dialog.open||visits?.visiting||document.hidden||leavingForFamily)return;
+  if(design||dialog.open||visits?.visiting||document.hidden)return;
   const event=activeTownMoment(state);
   const actor=kind==='fiddler'?view.travellingFiddler():null;
   if(event?.kind!==kind||(kind==='fiddler'&&!actor))return;
@@ -1703,7 +1641,7 @@ function closeSkyNote(focus=false){
 }
 
 function positionTownMoments(){
-  const event=activeTownMoment(state),available=!design&&!dialog.open&&!visits?.visiting&&!leavingForFamily;
+  const event=activeTownMoment(state),available=!design&&!dialog.open&&!visits?.visiting;
   const fiddler=el('invite-fiddler'),star=el('watch-star');
   const actor=event?.kind==='fiddler'?view.travellingFiddler():null;
   const fiddlePoint=actor?view.project(actor.x,actor.z,2.2):null;
@@ -1835,10 +1773,10 @@ async function start() {
   bind('welcome-gardener',()=>{void settleVisit('travellers','gardener');});
   bind('close-owlcrest-fact',()=>closeSkyNote(true));
   visits=bindVisits({root,view,state,village,dialog,setDialog,notice,getAvatar:()=>avatarLook(state.avatar),
-    canAct:()=>!design&&!dialog.open&&!leavingForFamily&&!visits?.visiting&&!document.hidden,
+    canAct:()=>!design&&!dialog.open&&!visits?.visiting&&!document.hidden,
     wakeSector:sector=>{if(energize(state,sector))village.wakeDistrict(sector);},
     wakeCitizen:person=>village.tapCitizen(person),
-    onVisit:active=>{syncSoundtrack();if(active){clearCitizen(false);clearDistrict();closeSkyNote();stopFiddlerTune();void syncProfile();}else{view.invalidate();updateStats();}}
+    onVisit:active=>{syncSoundtrack();if(active){clearCitizen(false);clearDistrict();closeSkyNote();stopFiddlerTune();void save();}else{view.invalidate();updateStats();}}
   });
   updateStats();
   viewLabels();
@@ -1959,25 +1897,6 @@ async function start() {
     el('show-hud').hidden = true;
     el('hide-hud').focus();
   });
-  if (storage.flush) {
-    bind('family-link',async event => {
-      if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-      event.preventDefault();
-      if (leavingForFamily) return;
-      leavingForFamily = true;
-      syncSoundtrack();
-      if (!await syncProfile() && !allowUnsyncedExit) {
-        leavingForFamily = false;
-        syncSoundtrack();
-        allowUnsyncedExit = true;
-        notice('This child’s cloud save could not sync. Select Family lodge again to leave.',8500);
-        return;
-      }
-      location.assign('./family.html');
-    });
-    window.addEventListener('online',() => { void syncProfile(); });
-    window.addEventListener('offline',() => renderSaveStatus('offline',lastCloudSavedAt));
-  }
   bind('sound',() => {
     if (!window.AudioContext) return;
     audio ??= new AudioContext();
@@ -2001,10 +1920,10 @@ async function start() {
   document.addEventListener('keydown', unlockMusic);
   document.addEventListener('visibilitychange',() => {
     syncSoundtrack();
-    if (document.hidden) {stopFiddlerTune();void syncProfile();}
+    if (document.hidden) {stopFiddlerTune();void save();}
   });
-  window.addEventListener('pagehide',() => { soundtrack.suspend(true); void syncProfile(); });
-  window.addEventListener('pageshow',() => { leavingForFamily = allowUnsyncedExit = false; syncSoundtrack(); });
+  window.addEventListener('pagehide',() => { soundtrack.suspend(true); void save(); });
+  window.addEventListener('pageshow',syncSoundtrack);
   syncSoundtrack();
   window.addEventListener('keydown',event => {
     if (dialog.open || event.key !== 'Escape') return;
@@ -2023,7 +1942,7 @@ async function start() {
     const dt = Math.min(.24,Math.max(0,(now - previous) / 1000));
     previous = now;
     if (!document.hidden) {
-      const moving = !design && !dialog.open && !leavingForFamily && !visits?.visiting;
+      const moving = !design && !dialog.open && !visits?.visiting;
       if (moving) {
         const beforeTask = citizen?.phase;
         const plantingBefore=state.garden?.beds.filter(p=>p.plantedAt!==null).length??0;
@@ -2109,7 +2028,7 @@ async function start() {
   el('loading').hidden = true;
 }
 
-if (!storage.unavailable) start().catch(error => {
+start().catch(error => {
   console.error(error);
   showMapLoadError('Alderbrook could not load. Check that WebGL is available and reload to try again.', 'load-retry');
 });

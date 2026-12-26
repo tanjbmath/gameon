@@ -1,5 +1,8 @@
-const query=new URLSearchParams(location.search);
-const classic=['classic','slot','profile'].some(k=>query.has(k));
+import {localEntryRoute} from './entry-routing.js';
+
+const route=localEntryRoute(location.search);
+if(route.retiredProfile) history.replaceState(history.state,'',`${location.pathname}?${route.search}${location.hash}`);
+const classic=route.mode==='classic';
 if(classic){
   const brand=document.querySelector('.map-loader-brand');
   document.title='Lumvee: Epochs · Alderbrook';
@@ -10,7 +13,7 @@ if(classic){
   picture.querySelector('source').srcset=new URL('../assets/settlement/alderbrook-arrival-wide.webp',import.meta.url).href;
   picture.querySelector('img').src=new URL('../assets/settlement/alderbrook-arrival.webp',import.meta.url).href;
 }
-(query.get('coop')==='visit'?import('./realm-coop-guest.js'):classic?import('./main.js'):import('./realm-main.js')).catch(error=>{
+(route.mode==='guest'?import('./realm-coop-guest.js'):classic?import('./main.js'):import('./realm-main.js')).catch(error=>{
   console.error(error);
   document.getElementById('loading-text').textContent='Alderbrook could not load. Please try again.';
   const retry=document.getElementById('load-retry');
