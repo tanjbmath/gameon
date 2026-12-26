@@ -373,7 +373,9 @@ export function createTownIncidentScene(scene, object, makeWorker, dressWorker, 
   let currentKind, currentEffect;
 
   function updateWorkers(incident, state, getPlacements, layout, medievalDistricts, dt) {
-    for (const actor of crew) actor.group.visible = false;
+    // A blocked route can leave the first worker slot unallocated. Skipping
+    // sparse slots keeps the next animation frame (and save) running.
+    for (const actor of crew) if (actor) actor.group.visible = false;
     sprays.count = 0;
     if (!incident) return;
     if (incident.active !== lastIncident || lastLayout !== layout) {
