@@ -55,7 +55,7 @@ body.resident-campaign>header #resident-walk{min-width:0}
 #hero-pov .pov-identity #coop-visit-note{max-width:32%}
 #hero-pov .pov-actions{min-width:0;gap:5px;justify-content:flex-end}
 #hero-pov .pov-actions button{min-height:44px;min-width:44px;max-width:100%;white-space:nowrap;font-size:14px;padding:5px 9px}
-#hero-pov #pov-fullscreen,#hero-pov #pov-story-journal,#hero-pov #pov-sound{width:44px;min-width:44px;padding:0}
+#hero-pov :is(#pov-fullscreen,#pov-story-journal,#pov-sound,#pov-coop,#guest-sound){width:44px;min-width:44px;padding:0}
 #hero-pov :is(#resident-job-guide,#resident-landing-guide,#pov-lantern-guide,#parcel-guide,#pov-raid-cue,#pov-screen-note,#home-place-hud){
   top:var(--hud-next);left:auto;right:var(--hud-right);transform:none;translate:none;min-width:0;
   max-width:min(420px,calc(100% - var(--hud-left) - var(--hud-right)));
@@ -81,7 +81,7 @@ body.resident-campaign>header #resident-walk{min-width:0}
   #hero-pov .pov-head{grid-template-columns:minmax(0,1fr);gap:4px}
   #hero-pov .pov-identity{justify-content:space-between}
   #hero-pov #pov-name,#hero-pov #guest-location{flex:0 1 auto;min-height:36px}
-  #hero-pov .pov-actions{justify-content:flex-end;flex-wrap:nowrap;gap:4px}
+  #hero-pov .pov-actions{justify-content:flex-end;flex-wrap:wrap;gap:4px}
   #hero-pov .pov-actions button{font-size:13px;min-height:44px;padding-inline:8px}
   #hero-pov .pov-actions .hud-wide{display:none}
   #hero-pov .pov-actions .hud-short{display:inline}
@@ -101,9 +101,9 @@ body.resident-campaign>header #resident-walk{min-width:0}
   bottom:max(116px,calc(env(safe-area-inset-bottom) + 106px));
 }
 @media(max-width:650px){
-  /* Supersede the old third-row Walk button; four icons + primary action
+  /* Supersede the old third-row Walk button; five icons + primary action
      fit the same second row, preserving the world view on narrow phones. */
-  body.resident-campaign>header #resident-walk{grid-column:5;grid-row:1;min-height:44px}
+  body.resident-campaign>header #resident-walk{grid-column:6;grid-row:1;min-height:44px}
 }
 /* A short coaching pill, not a full-width banner across the world. */
 #hero-pov:not(.pov-mouse) :is(.pov-tip,#pov-climb-tip){
@@ -124,3 +124,14 @@ body.resident-campaign>header #resident-walk{min-width:0}
 #resident-job-pin::after{content:'';position:absolute;top:100%;left:50%;transform:translateX(-50%);border:5px solid transparent;border-top:7px solid #f5d27f}
 #hero-pov.pov-settings-open #resident-job-pin,#hero-pov.home-placing #resident-job-pin,#hero-pov:has(#pov-rotate:not([hidden])) #resident-job-pin{visibility:hidden}
 @media(max-width:480px){#resident-job-pin{font-size:11px;padding:3px 5px}}
+
+/* Save-transfer controls reuse the existing Player panel; the native file picker stays accessible. */
+.resident-save-transfer{border:1px solid #c2ab79;border-radius:10px;padding:9px 11px;background:#fff3d7;min-width:0;display:grid;gap:7px}
+.resident-save-transfer summary{font:var(--round);cursor:pointer;min-height:36px;align-content:center;color:#244b3d}
+.resident-save-transfer[open]>p,.resident-save-transfer[open]>.player-actions{margin:6px 0}
+.resident-save-transfer .save-file-label{background:#ead091;color:#4c3524;border-radius:9px;padding:8px 10px;min-height:44px;align-content:center;font:var(--round);cursor:pointer}
+.resident-save-transfer #resident-save-file{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.resident-save-transfer .player-actions:focus-within .save-file-label{outline:2px solid #34665a;outline-offset:2px}
+.resident-save-transfer #resident-save-status{overflow-wrap:anywhere}
+.resident-save-transfer #resident-save-confirm{padding:8px;border-radius:9px;background:#f6dfa8}
+.resident-save-transfer #resident-save-confirm:not([hidden]){display:grid;gap:7px}

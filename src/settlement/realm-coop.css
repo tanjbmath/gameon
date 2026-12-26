@@ -1,5 +1,5 @@
 #gameon-coop{width:44px;height:44px;flex:0 0 44px;border-radius:14px}
-#gameon-coop.coop-pending{outline:3px solid #ffdd8e;outline-offset:3px;background:#734730}
+:is(#gameon-coop,#pov-coop).coop-pending{outline:3px solid #ffdd8e;outline-offset:3px;background:#734730}
 .coop-title{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 15px;background:#254e43;color:#fff0bf}
 .coop-title button{min-width:44px;min-height:44px;border:1px solid #f2cd81;border-radius:14px;font-size:26px}
 .coop-content{padding:15px 17px 17px;overflow:auto;min-width:0}

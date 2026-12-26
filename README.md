@@ -80,20 +80,11 @@ In Design mode, choose a district and one of its buildings. Drag the 3D preview,
 
 Alderbrook keeps guest progress in this browser. Days advance while you actively play. The expanded map adds space in each original district and includes building areas to the north and east, with Willowrest on the southern road. Existing layouts, progress and already-paid construction carry forward. The Space Era starts in Owlcrest after 36 distinct ordinary Modern sites, including three per district. Use the usual MiniSTEP challenge; completed rebuilds open the existing district pathway without moving buildings or retiring Modern discoveries. Rowan explains the pathway and Village Milestones tracks rebuilding. Rebuilt districts can also discover two optional Space landmarks each through ordinary challenges. MiniSTEP runs within its published embed and keeps its authoritative questions in the original service.
 
-## Family Lodge in the imported version
+## Local saves and retired Family Lodge
 
-For local work use guest mode. The inherited production configuration points to the original project. Keep cloud profiles, private visits and external challenges disconnected until the isolation checklist in the game plan passes.
+The standalone GameOn campaign saves progress in this browser. The Family Lodge and its cloud profile flow are retired for GameOn; no Firebase account is needed. The resident campaign keeps its existing save namespace and supports manual save-file transfer between devices. In the resident campaign, open **Player → Save & transfer → Download save**, send the JSON file to your other device, and choose it in the same panel. Confirm replacement after validation; the receiving device keeps a downloadable rollback backup. This is a manual transfer, not live synchronization. Classic (`?classic`) continues to use its separate original local village save. Old Family Lodge bookmarks and profile links fall back to local Classic play, not to the previous cloud profile.
 
-In the original game, parents sign in with Google to create, rename, select or delete up to four child profiles. Each child needs only a nickname and starts with their own village. Guest saves stay separate. Only the active village loads its full save. Cloud progress is checkpointed about once a minute during play and is synced when leaving for the Family lodge. An older session cannot overwrite a newer revision.
-
-The login uses original Alderbrook artwork with visual inspiration from [Vektora’s Snout Scouts login illustration](https://dribbble.com/shots/25184536-Snout-Scouts-Login-Page-Illustration).
-
-### Optional emulator testing
-
-Use a demo project locally. The emulator flag only applies to Vite development on localhost or 127.0.0.1. Never deploy this checkout to Lumvee2 services.
-
-- The optional Firestore document `epochSettings/family` accepts an integer `profileLimit` from one to four. It defaults to four. Reducing it preserves existing profiles and limits new additions.
-- For local verification, start the emulators with `firebase emulators:start --project demo-lumvee-epochs --only auth,firestore`, then run `VITE_FIREBASE_EMULATORS=true npm run dev`. For the access-rule tests, run `FIRESTORE_EMULATOR_HOST=127.0.0.1:8086 node --test test/family-rules.test.js`.
+The former Family Lodge source, Firestore rules and emulator tests remain in the repository for archival purposes. GameOn no longer loads the Family Lodge or its cloud save modules; no cloud profile or data has been deleted or migrated. The imported Lumvee2 deployment is unaffected.
 
 ## Develop
 
@@ -103,10 +94,10 @@ Use Node.js 20.19+ within the 20.x release line or Node.js 22.12+.
 npm ci
 npm test
 npm run build
-VITE_FIREBASE_EMULATORS=true npm run dev
+npm run dev
 ```
 
-`src/settlement/` contains the simulation, citizen schedules, navigation, layout, MiniSTEP bridge and Three.js presentation. The [settlement asset manifest](src/assets/settlement/ATTRIBUTION.md) documents the KayKit artwork. The production build serves Alderbrook, the Family Lodge and private village visits. GameOn CI runs tests and builds the browser bundle. Publishing requires a separate decision.
+`src/settlement/` contains the simulation, citizen schedules, navigation, layout, MiniSTEP bridge and Three.js presentation. The [settlement asset manifest](src/assets/settlement/ATTRIBUTION.md) documents the KayKit artwork. The production build serves Alderbrook and private village visits; the old Family Lodge URL is a local-play redirect. GameOn CI runs tests and builds the browser bundle. Publishing requires a separate decision.
 
 ## Retired mode
 

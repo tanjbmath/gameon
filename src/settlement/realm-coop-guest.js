@@ -30,6 +30,8 @@ import {createRealmCoop} from './realm-coop-network.js';
 import {decodeSharedTown,normalizeCode,playerPose,readGuestHero,readHostAvatar,readWalkPose} from './realm-coop-protocol.js';
 import {loadPOVControls,storePOVControls,povControlPreferences} from './pov-focus.js';
 import {usesTouchPOV,showRotatePrompt} from './pov-device.js';
+import {symbol as hudSymbol} from './icons.js';
+import {createGuestAudio,guestSoundKey} from './realm-guest-audio.js';
 
 // Visits never open the host's save or tick its production. Guest wages
 // are recorded separately on the guest's device and applied to their own town.
@@ -62,7 +64,7 @@ document.body.insertAdjacentHTML('beforeend',`
   <section id="hero-pov" aria-label="Guest first-person controls" hidden>
     <div id="pov-surface" aria-hidden="true"></div>
     <div class="pov-head"><div class="pov-identity"><span id="guest-location" class="plate">Guest · First person</span><span class="plate" id="coop-visit-note" role="status" hidden></span></div>
-      <div class="pov-actions"><button class="plate" id="guest-work">Work</button><button class="plate" id="guest-settings" aria-controls="pov-settings" aria-expanded="false">Look settings</button>
+      <div class="pov-actions"><button class="plate" id="guest-sound" type="button" aria-label="Mute sound effects" title="Mute sound effects" aria-pressed="true">${hudSymbol('speaker')}</button><button class="plate" id="guest-work">Work</button><button class="plate" id="guest-settings" aria-controls="pov-settings" aria-expanded="false">Look settings</button>
       <button class="plate" id="guest-exit">Leave visit</button></div></div>
     <div class="plate" id="pov-settings" hidden>
       <label for="guest-speed">Look speed <output id="guest-speed-value" for="guest-speed"></output></label>
@@ -172,6 +174,24 @@ const classPanel=makeClassPanel({
     return finishResidentClass(localWorkState(),result);
   },
 });
+const guestAudio=createGuestAudio({allowed:()=>active&&running&&!document.hidden&&!settings&&!workDialog.open&&!classPanel.dialog.open&&rotate.hidden,
+  outdoors:()=>!inside});
+function syncGuestSound(){
+  const btn=el('guest-sound'),muted=guestAudio.isMuted(),label=muted?'Unmute sound effects':'Mute sound effects';
+  btn.setAttribute('aria-pressed',String(!muted));btn.setAttribute('aria-label',label);btn.title=label;
+  btn.innerHTML=hudSymbol(muted?'mute':'speaker');
+}
+syncGuestSound();
+el('guest-sound').onclick=()=>{
+  const muted=guestAudio.setMuted(!guestAudio.isMuted(),true);syncGuestSound();
+  if(!muted)void guestAudio.unlock();
+};
+// Unlock only in response to an actual gesture. The preference survives
+// returning home and subsequent visits, and matches the host's local key.
+document.addEventListener('pointerdown',e=>{if(e.isTrusted&&!e.target?.closest?.('#guest-sound'))void guestAudio.unlock();},{capture:true,passive:true});
+document.addEventListener('keydown',e=>{if(e.isTrusted&&!e.repeat)void guestAudio.unlock();},{passive:true});
+window.addEventListener('storage',e=>{if(e.key===guestSoundKey){guestAudio.setMuted(e.newValue==='off');syncGuestSound();}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)guestAudio.stop();});
 async function payVisit(id){
   workBusy=true;
   try{
@@ -201,9 +221,9 @@ function seatTarget(){
   return pickPOVTarget(eye,reachableSeats(seats,eye,nav).map(p=>({label:'Sit down · '+p.name,point:p,lift:p.h,seat:p})),view.projectPOV);
 }
 function standVisit(){if(controller?.seated){view.setHeroPOV(controller.stand());return true;}return false;}
-let visitLine=null,fishNoticeUntil=0;
+let visitLine=null,fishNoticeUntil=0,lastFishPhase='';
 function fishNotice(copy){const guide=el('resident-fishing-guide');guide.hidden=false;if(guide.textContent!==copy)guide.textContent=copy;}
-function stopVisitFishing(copy=''){if(visitLine)view?.setResidentFishing(null);visitLine=null;const guide=el('resident-fishing-guide');guide.classList.remove('bite');guide.hidden=!copy;fishNoticeUntil=copy?performance.now()+3600:0;if(copy)fishNotice(copy);}
+function stopVisitFishing(copy=''){if(visitLine)view?.setResidentFishing(null);visitLine=null;lastFishPhase='';const guide=el('resident-fishing-guide');guide.classList.remove('bite');guide.hidden=!copy;fishNoticeUntil=copy?performance.now()+3600:0;if(copy)fishNotice(copy);}
 function canFishVisit(){return active&&!inside&&!settings&&!doorPending&&!workDialog.open&&!classPanel.dialog.open&&rotate.hidden&&!controller?.seated&&controller?.pose?.grounded!==false&&!controller?.pose?.climbing&&!visitorAboveGround()&&!document.hidden;}
 function fishTarget(){if(visitLine||!canFishVisit())return null;const eye=controller.pose,water=riverCastTarget(eye,controller.navigation);return water?pickPOVTarget(eye,[{label:'Cast line',point:water,lift:waterHeight-view.homeTerrainHeight(water.x,water.z)+.12}],view.projectPOV):null;}
 function updateVisitFish(dt,now){
@@ -212,9 +232,9 @@ function updateVisitFish(dt,now){
   const phase=advanceRiverLine(visitLine,dt,controller.pose);
   if(phase==='left'||phase==='landed'){stopVisitFishing(phase==='landed'?el('resident-fishing-guide').textContent:'');return;}
   if(phase==='missed'){stopVisitFishing('It got away. Cast again!');return;}
-  if(phase==='wait')fishNotice('Watch the float…');
-  if(phase==='bite'){el('resident-fishing-guide').classList.add('bite');fishNotice('Bite! Reel it in!');}
-  view.setResidentFishing(visitLine);
+  if(phase==='wait'){if(lastFishPhase!=='wait')guestAudio.play('splash',{volume:.55});fishNotice('Watch the float…');}
+  if(phase==='bite'){if(lastFishPhase!=='bite')guestAudio.play('bobber',{volume:.85});el('resident-fishing-guide').classList.add('bite');fishNotice('Bite! Reel it in!');}
+  lastFishPhase=phase;view.setResidentFishing(visitLine);
 }
 function gatherTarget(){
   if(visitLine||!canFishVisit())return null;const eye=controller.pose,nav=controller.navigation,local=localWorkState(),candidates=[];
@@ -239,7 +259,7 @@ function visitorInteract(){
   if(stopVisitRest()||standVisit())return;
   if(visitLine){
     if(!canFishVisit()||!reelRiverFish(visitLine))return;
-    const line=visitLine;if(!line.counted){line.counted=true;el('resident-fishing-guide').classList.remove('bite');fishNotice('Reeling in…');void recordVisitFish(line.fish).then(p=>{if(visitLine===line||!visitLine)fishNotice(p?'Caught a '+p.name.toLowerCase()+' for your own collection!':'Could not save this catch.');});}
+    const line=visitLine;if(!line.counted){line.counted=true;el('resident-fishing-guide').classList.remove('bite');fishNotice('Reeling in…');void recordVisitFish(line.fish).then(p=>{if(active&&(visitLine===line||!visitLine)){if(p)guestAudio.play('catch',{volume:.8});fishNotice(p?'Caught a '+p.name.toLowerCase()+' for your own collection!':'Could not save this catch.');}});}
     view.setResidentFishing(line);return;
   }
   const work=workTarget();
@@ -251,10 +271,10 @@ function visitorInteract(){
       const now=performance.now();if(now-lastWorkAt<380)return;
       const eye=controller.pose,nav=controller.navigation,local=localWorkState();
       if(gathering.node){const n=gathering.node;visitGatherKinds.set(n.id,n.type);const result=takeForageAction(local,n,eye,nav);if(result){lastWorkAt=now;view.residentGesture(forageGesture(result),gathering.point,eye);paintVisitWeeds();if(result.kind==='collect')collectVisitMaterial(result.item,n.id);}}
-      else if(gathering.wool){const result=useWoolTarget(local,gathering.wool,eye,nav);if(result){lastWorkAt=now;visitWool.rows=local.realm.sheepWool??{};visitWool.count=local.realm.craftMaterials?.wool??0;paintVisitWeeds();view.residentGesture({prop:'',tool:'',motion:'stitch'},gathering.point,eye);if(result==='wool')collectVisitMaterial('wool','sheep:'+gathering.wool.i);}}
+      else if(gathering.wool){const result=useWoolTarget(local,gathering.wool,eye,nav);if(result){lastWorkAt=now;visitWool.rows=local.realm.sheepWool??{};visitWool.count=local.realm.craftMaterials?.wool??0;paintVisitWeeds();view.residentGesture({prop:'',tool:'',motion:'stitch',sound:result==='shear'?'shear':'crate'},gathering.point,eye);if(result==='wool')collectVisitMaterial('wool','sheep:'+gathering.wool.i);}}
       return;
     }
-    const fishing=fishTarget();if(fishing){visitLine=castRiverLine(controller.pose,fishing.point,Math.random,localWorkState());fishNoticeUntil=0;fishNotice('Casting…');view.setResidentFishing(visitLine);return;}
+    const fishing=fishTarget();if(fishing){visitLine=castRiverLine(controller.pose,fishing.point,Math.random,localWorkState());lastFishPhase='cast';guestAudio.play('splash',{volume:.45});fishNoticeUntil=0;fishNotice('Casting…');view.setResidentFishing(visitLine);return;}
     void openDoor();return;
   }
   if(work.seat){
@@ -288,7 +308,7 @@ function updateWorkGuide(eye,nav){
   paintJobMarker(pin,target,eye,nav,view.projectPOV,next,guide);
 }
 function leave(){
-  leaving=true;clearTimeout(autoHome);
+  leaving=true;clearTimeout(autoHome);guestAudio.stop();
   session.stop();location.assign(path);
 }
 function doorTarget(){
@@ -384,7 +404,7 @@ async function load(frame){
     village=createCitizens(state,()=>.45);
     roster(frame,true);
     const front=frontier(state);
-    view=await createSettlementView(world,state,village,{extension:front,showPlayerAvatar:false,visitScenery:true,cozyToon:new URLSearchParams(location.search).get('look')!=='original'});
+    view=await createSettlementView(world,state,village,{extension:front,showPlayerAvatar:false,visitScenery:true,onWorldSound:guestAudio.scenePlay,onWorldSoundTrack:guestAudio.sceneTrack,cozyToon:new URLSearchParams(location.search).get('look')!=='original'});
     if(session.status().stage!=='connected')return;
     if(latest!==frame)roster(latest);
     view.setCoopAvatar(remote);
@@ -415,6 +435,8 @@ function render(now){
   controller&&(!document.hidden||controller.suspend());
   const step=controller.tick(dt);
   walking=(step?.distance??0)>.002;
+  guestAudio.update(controller.pose,{distance:step?.distance??0,grounded:controller.pose?.grounded!==false,
+    seated:controller.seated,climbing:controller.pose?.climbing,resting:visitResting,now});
   if(running)state.time=Math.min(state.time+dt,targetClock+1.2);
   updateVisitFish(dt,now);
   view.setResidentCarry(!inside&&!visitLine?residentJobCarry(visitPurse.job):null);
@@ -453,6 +475,7 @@ const session=createRealmCoop({
     if(stage==='waiting')message('Waiting for your host to let you in…');
   },
   ended(role,reason){
+    guestAudio.stop();
     if(leaving)return;
     const completed=Boolean(state||spawn);
     stopVisitRest();stopVisitFishing();clearTimeout(doorTimer);doorPending=null;inside=false;view?.setCottage(null);
@@ -514,6 +537,8 @@ const session=createRealmCoop({
         view.setCottage(null);
         if(!opened){clearTimeout(doorTimer);doorPending=null;doorNotice('That room changed. You’re back on the street.');}
       }
+      guestAudio.stopBeds();
+      if(opened)guestAudio.play('door',{volume:.7});
       view.setHeroPOV(pose);
       el('guest-location').textContent=(ownName||'Guest')+(inside?' · '+inside.name:' · First person');
       updateVisitNote();
@@ -543,6 +568,7 @@ el('guest-start').onclick=e=>{
   touch=usesTouchPOV({pointer:e.pointerType,coarse:matchMedia('(pointer:coarse)').matches,
     touchPoints:navigator.maxTouchPoints,mobile:navigator.userAgentData?.mobile,agent:navigator.userAgent,platform:navigator.platform});
   active=true;shell.hidden=true;hud.hidden=false;
+  if(e.isTrusted)void guestAudio.unlock();
   el('guest-location').textContent=(ownName||'Guest')+' · First person';
   const pose=controller.enter(avatar,{touch});
   Object.assign(pose,{x:spawn.x,z:spawn.z,yaw:spawn.yaw,pitch:-.08,look:ownLook});
@@ -568,6 +594,6 @@ el('pov-jump').onclick=()=>controller?.jump();
 el('guest-work').onclick=showWork;
 el('guest-exit').onclick=leave;
 el('guest-home').onclick=e=>{e.preventDefault();leave();};
-window.addEventListener('pagehide',()=>{leaving=true;session.stop();});
+window.addEventListener('pagehide',()=>{leaving=true;guestAudio.stop();session.stop();});
 
 document.addEventListener('keydown',event=>{if(visitResting&&!event.repeat&&(event.code==='KeyE'||event.code==='Escape')){event.preventDefault();stopVisitRest();}});
