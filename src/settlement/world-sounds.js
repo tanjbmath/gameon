@@ -25,8 +25,110 @@ const sounds=Object.freeze({
   shear:[.22,0,0,14,.94,.62],
   door:[.25,142,320,14,.46,.34],
 });
-export const soundNames=Object.freeze([...Object.keys(sounds),...landmarkSoundNames]);
+// Original restaurant foley: all short, lazy-generated one-shots. Separate
+// seed bank keeps every existing cue waveform byte-for-byte unchanged.
+const restaurantLengths=Object.freeze({
+  foodFlour:.31,foodPour:.35,foodEggCrack:.26,foodCarrot:.19,
+  foodSizzle:.43,foodReady:.43,foodPlate:.23,cropPlant:.24,
+  cropHarvest:.32,eggCollect:.21,millGrind:.40,foodWaterFill:.41,
+});
+export const restaurantSoundNames=Object.freeze(Object.keys(restaurantLengths));
+export const soundNames=Object.freeze([...Object.keys(sounds),...landmarkSoundNames,...restaurantSoundNames]);
+
+function restaurantSoundSamples(kind,rate){
+  const duration=restaurantLengths[kind],samples=new Float32Array(Math.round(duration*rate));
+  let seed=0xa41de52b+restaurantSoundNames.indexOf(kind)*1723,lo=0,mid=0,superLow=0;
+  const attack=(q,d)=>Math.max(0,Math.min(1,q/d));
+  const hit=(t,start,decay,rise=.002)=>{
+    const q=t-start;return q<0?0:attack(q,rise)*Math.exp(-q*decay);
+  };
+  const bump=(t,start,dur)=>t>start&&t<start+dur?Math.sin(Math.PI*(t-start)/dur)**2:0;
+  const bell=(t,start,hz,decay,amplitude)=>t<start?0:
+    Math.sin(2*Math.PI*hz*(t-start))*hit(t,start,decay,.003)*amplitude;
+  for(let i=0;i<samples.length;i++){
+    const t=i/rate;
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    const white=seed/2147483648-1;
+    lo+=(white-lo)*Math.min(.8,3000/rate);
+    mid+=(lo-mid)*Math.min(.62,1250/rate);
+    superLow+=(mid-superLow)*Math.min(.5,440/rate);
+    const high=white-lo,rustle=lo-mid,scrape=mid-superLow;
+    let v=0;
+    switch(kind){
+      case 'foodFlour':
+        // Soft powder falling in two puffs, with a quiet bag shake.
+        v=(rustle*.72+scrape*.56+high*.07)*(bump(t,0,.27)*.83+bump(t,.12,.17)*.42)
+          +scrape*hit(t,.014,36,.015)*.42;
+        break;
+      case 'foodPour':
+        // Fluid rush + rounded droplets landing in the pan.
+        v=(rustle*.56+scrape*.7)*bump(t,0,.32)*(.74+.26*Math.sin(t*93))
+          +bell(t,.037,535,36,.14)+bell(t,.121,711,38,.11)+bell(t,.238,421,26,.10);
+        break;
+      case 'foodEggCrack':
+        // A nutshell snap split into two small taps, then the yolk slip.
+        v=(high*.57+rustle*.44)*hit(t,.004,103)
+          +(high*.30+lo*.20)*hit(t,.056,84)
+          +bell(t,.006,810,90,.15)+bell(t,.057,570,75,.11)
+          +bell(t,.101,166,26,.29)+bell(t,.115,284,32,.16)
+          +(scrape*.43+rustle*.20)*bump(t,.093,.13);
+        break;
+      case 'foodCarrot':
+        // Firm, soft vegetable knock against the pan and a little bounce.
+        v=bell(t,.009,145,36,.37)+bell(t,.012,410,48,.18)
+          +bell(t,.079,226,45,.20)+rustle*hit(t,.008,64)*.38;
+        break;
+      case 'foodSizzle':
+        // One airy, finite stir/simmer with sparse tiny bubbly pops.
+        v=(rustle*.73+high*.22+scrape*.25)*bump(t,0,.41)*(.66+.34*Math.sin(t*94+Math.sin(t*30))**2)
+          +(high*.31+rustle*.18)*(hit(t,.062,185)+hit(t,.144,160)+hit(t,.271,185)+hit(t,.337,165))
+          +bell(t,.036,440,22,.10)+bell(t,.29,337,30,.08);
+        break;
+      case 'foodReady':
+        // Short single, warm utensil bell with inharmonic resonances.
+        v=bell(t,.004,960,10.7,.40)+bell(t,.004,1424,17,.12)
+          +bell(t,.004,2138,23,.075)+rustle*hit(t,.004,64)*.11;
+        break;
+      case 'foodPlate':
+        // Ceramic ring and a muted wooden-counter contact.
+        v=bell(t,.003,1320,23,.24)+bell(t,.003,1877,31,.12)
+          +bell(t,.003,238,35,.29)+rustle*hit(t,.004,72)*.18;
+        break;
+      case 'cropPlant':
+        // Finger/shovel soil movement and a muted seed tap.
+        v=bell(t,.015,109,30,.29)+bell(t,.107,167,44,.15)
+          +(scrape*.61+rustle*.43)*bump(t,0,.21);
+        break;
+      case 'cropHarvest':
+        // Roots lifting from earth, leaves brushing together at release.
+        v=(rustle*.79+scrape*.48+high*.17)*(bump(t,.004,.20)+.64*bump(t,.125,.17))
+          +bell(t,.055,118,34,.24)+bell(t,.159,192,41,.11);
+        break;
+      case 'eggCollect':
+        // A quiet straw nest shuffle and light hollow egg tap.
+        v=(rustle*.60+high*.16)*bump(t,0,.19)
+          +bell(t,.047,620,47,.20)+bell(t,.089,374,44,.13);
+        break;
+      case 'millGrind':
+        // Rounded stone rasp, two crank strokes, faint wooden tick.
+        v=(scrape*.89+rustle*.51)*(.78*bump(t,0,.23)+.84*bump(t,.17,.22))
+          +bell(t,.03,159,32,.15)+bell(t,.22,144,31,.15)
+          +rustle*hit(t,.195,47)*.18;
+        break;
+      case 'foodWaterFill':
+        // Jug filling: lower hollow stream, three short rising bubbles.
+        v=(scrape*.77+rustle*.49)*bump(t,0,.39)*(.75+.25*Math.sin(t*73))
+          +bell(t,.037,255,25,.20)+bell(t,.138,336,27,.14)+bell(t,.268,420,29,.11);
+        break;
+    }
+    // No clicks from either edge; maintain a gentle margin below clipping.
+    const fade=attack(t,.003)*attack(duration-t,.024);
+    samples[i]=Math.max(-.75,Math.min(.75,v*fade));
+  }
+  return samples;
+}
 export function soundSamples(kind,rate=22050){
+  if(Object.hasOwn(restaurantLengths,kind))return restaurantSoundSamples(kind,rate);
   if(!Object.hasOwn(sounds,kind))return landmarkSoundSamples(kind,rate);
   if(kind==='duck')return duckQuack(rate);
   const [length,body,accent,decay,grit,damping]=sounds[kind];

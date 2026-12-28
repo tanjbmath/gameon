@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createLandmarkPerformance,landmarkSoundMix,landmarkSoundNames} from '../src/settlement/landmark-sounds.js';
-import {createMomentCue,createWorldSounds,screenSound,soundNames,soundSamples} from '../src/settlement/world-sounds.js';
+import {createMomentCue,createWorldSounds,screenSound,soundNames,soundSamples,restaurantSoundNames} from '../src/settlement/world-sounds.js';
 
 test('all world cues are deterministic, short, bounded one-shots',()=>{
   const waveforms=soundNames.map(kind=>{
@@ -128,4 +128,22 @@ test('an instrument voice changes level with the camera and stops when the landm
   assert.equal(pans[0].pan.value,-.4);
   world.track(tag,null);
   assert.ok(voices[0].stopped);
+});
+
+test('restaurant foley includes a distinct bounded cue for each cooking and gathering action',()=>{
+  assert.deepEqual(restaurantSoundNames,[
+    'foodFlour','foodPour','foodEggCrack','foodCarrot','foodSizzle','foodReady',
+    'foodPlate','cropPlant','cropHarvest','eggCollect','millGrind','foodWaterFill',
+  ]);
+  for(const id of restaurantSoundNames){
+    assert.ok(soundNames.includes(id),id);
+    const at22=soundSamples(id,22050),at48=soundSamples(id,48000);
+    assert.ok(Math.abs(at22.length/22050-at48.length/48000)<.0001,id);
+    for(const cue of [at22,at48]){
+      assert.ok(cue.every(n=>Number.isFinite(n)&&Math.abs(n)<=.75),id);
+      const rms=Math.sqrt(cue.reduce((sum,v)=>sum+v*v,0)/cue.length);
+      assert.ok(rms>.02&&rms<.18,id+' should be comfortably audible but gentle');
+      assert.ok(Math.abs(cue.at(-1))<.001,id+' should fade out without a click');
+    }
+  }
 });

@@ -75,3 +75,54 @@ test('guest waiter receives public meals, must approach counter/table, cannot cl
  assert.equal(residentWork(s).gold,0);assert.deepEqual(readRestaurantPublic(restaurantPublic(c)),restaurantPublic(c));
  c.leaveWaiter(13);assert.equal(c.waiter,false);
 });
+
+test('permanent produce hand mill remains usable even with a blocked medieval city mill',async()=>{
+ const fs=await import('node:fs/promises');
+ const s=decodeRealm(await fs.readFile(new URL('./fixtures/castle-tight-town.json',import.meta.url),'utf8'));
+ const {restaurantStation,supplyGoal}=await import('../src/settlement/resident-restaurant.js');
+ const l=restaurantLayout(s),nav=heroGround(s),c=createRestaurant(s,()=>0);
+ assert(l);assert.equal(l.hasMill,false);
+ assert(gatherFood(s,'grain'));s.time+=growthSeconds;assert(gatherFood(s,'grain'));
+ const mill=restaurantStation(l,'mill');assert(nav.clear(mill.stand));assert(nav.route(nav.project({x:3.8,z:-.48}),mill.stand));
+ assert.equal(supplyGoal(s,l,'flatbread','flour').id,'mill');
+ assert(c.targets(mill.stand,nav).some(p=>p.id==='mill'));
+ assert(gatherFood(s,'mill'));assert.equal(foodBag(s).flour,1);
+});
+
+test('missing-ingredient guide chains plant, grow, harvest, mill, water and back to kitchen',async()=>{
+ const {supplyGoal}=await import('../src/settlement/resident-restaurant.js');
+ const s=newRealm(()=>.2),l=restaurantLayout(s);
+ const next=()=>supplyGoal(s,l,'flatbread','flour');
+ assert.equal(next().id,'grain');assert.match(next().label,/Plant/);
+ gatherFood(s,'grain');assert.match(next().label,/Growing/);assert.equal(next().wait,growthSeconds);
+ s.time+=growthSeconds;assert.match(next().label,/Harvest/);
+ gatherFood(s,'grain');assert.equal(next().id,'mill');gatherFood(s,'mill');
+ assert.equal(next().id,'water');gatherFood(s,'water');
+ assert.equal(next().id,'help');assert.match(next().label,/Back to kitchen/);
+ assert.equal(foodBag(s).flour,1);assert.equal(residentWork(s).gold,0);
+});
+
+test('an empty pan offers ingredient guidance and leaves the NPC shift and personal inventory intact',async()=>{
+ const {restaurantStation}=await import('../src/settlement/resident-restaurant.js');
+ const s=newRealm(()=>.2),l=restaurantLayout(s),nav=heroGround(s),c=createRestaurant(s,()=>0);
+ c.help(s.time);const p=restaurantStation(l,'pan');
+ assert.equal(c.targets(p.stand,nav).find(v=>v.id==='insert').label,'Find flour');
+ c.stop(s.time);assert.equal(c.chef,false);assert.equal(c.phase,null);assert.deepEqual(foodBag(s),{grain:0,flour:0,carrot:0,egg:0,water:0});
+});
+
+test('all three recipes can be prepared from renewable supplies without seeded inventory',()=>{
+ const s=newRealm(()=>.2);for(let i=0;i<2;i++){gatherFood(s,'grain');if(!i)gatherFood(s,'carrot');s.time+=growthSeconds;gatherFood(s,'grain');if(!i)gatherFood(s,'carrot');}
+ for(const k of ['mill','mill','eggs','water'])assert(gatherFood(s,k));
+ for(const [i,id]of Object.keys(menu).entries()){const c=createRestaurant(s,()=>i/3+.02);c.help(s.time);assert.equal(c.phase.food,id);assert.deepEqual(missingIngredients(s,id),[]);while(c.nextIngredient())assert(c.perform('insert',s.time));s.time+=menu[id].seconds;c.tick(s.time);assert(c.perform('pickup',s.time));assert.equal(c.perform('serve',s.time).gold,menu[id].gold);}
+ assert.equal(residentWork(s).gold,44);assert.equal(s.realm.residentFood.served,3);
+});
+
+test('guest cooking presentation shares only validated visible pan ingredients and a local insert cue',()=>{
+ const s=newRealm(()=>.2),c=createRestaurant(s,()=>0);foodSave(s).bag={flour:1,water:1};c.help(s.time);
+ c.perform('insert',s.time);c.setGesture('insert','flour',s.time);
+ const frame=restaurantPublic(c);assert.deepEqual(frame.phase.loaded,{flour:1});assert.deepEqual(frame.gesture,{kind:'insert',ingredient:'flour',at:s.time});
+ assert.equal(frame.bag,undefined);assert.equal(frame.crops,undefined);assert.deepEqual(readRestaurantPublic(frame),frame);
+ assert.equal(readRestaurantPublic({...frame,phase:{...frame.phase,loaded:{flour:999}}}),null);
+ assert.equal(readRestaurantPublic({...frame,gesture:{kind:'insert',ingredient:'egg',at:s.time}}),null);
+ const older={...frame,phase:{id:frame.phase.id,food:frame.phase.food,stage:frame.phase.stage,readyAt:0}};delete older.gesture;assert(readRestaurantPublic(older));
+});
