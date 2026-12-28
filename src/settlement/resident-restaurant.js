@@ -1,11 +1,12 @@
 // Resident-only farm-to-table gameplay. No changes to town economy or existing job IDs.
-import {footprint,footprintsOverlap,roadDistance,entrance} from './layout.js';
+import {footprint,footprintsOverlap,roadDistance} from './layout.js';
 import {sectors} from './definitions.js';
 import {castleObstacles} from './medieval-castle.js';
 import {homeBlocks} from './resident-home.js';
 import {sceneryTop} from './scenery-collision.js';
 import {residentWork} from './resident-jobs.js';
 export const ingredients=Object.freeze({grain:'Grain',flour:'Flour',carrot:'Carrots',egg:'Eggs',water:'Water'});
+export const ingredientIcons=Object.freeze({grain:'🌾',flour:'🥣',carrot:'🥕',egg:'🥚',water:'💧'});
 export const menu=Object.freeze({
   flatbread:{name:'Golden flatbread',icon:'🥖',ingredients:{flour:1,water:1},gold:12,seconds:5},
   soup:{name:'Garden carrot soup',icon:'🥣',ingredients:{carrot:2,water:1},gold:14,seconds:6},
@@ -82,8 +83,10 @@ export function restaurantLayout(s){
   const dining=site? [{x:kitchen.x-1.3,z:kitchen.z+3.35},{x:kitchen.x+1.3,z:kitchen.z+3.35}]:
     kitchen?[{x:kitchen.x-2.15,z:kitchen.z+.4},{x:kitchen.x+2.15,z:kitchen.z+.7}]:[];
   const farm=candidate(s,'agriculture',[[-18,4.5],[-15.8,3.9],[-4.6,18.4],[-18.2,19.2]],5.1,3.3,occupied);
-  const mill=s.buildings.find(p=>p.sector==='agriculture'&&['mill','cloverMill'].includes(p.kind));
-  const layout=kitchen&&farm?{kitchen,farm,dining,compact:!site,mill:mill?entrance(mill,1.3):{x:farm.x+.25,z:farm.z+1.16},hasMill:!!mill}:null;
+  // Always keep the personal hand mill at the produce patch. The town's
+  // autonomous mill may be fenced in or have a blocked entrance after expansion.
+  // The personal station is never replaced by that building.
+  const layout=kitchen&&farm?{kitchen,farm,dining,compact:!site,mill:{x:farm.x+.25,z:farm.z+1.16},hasMill:false}:null;
   cache.set(s,{key,layout});return layout;
 }
 export function restaurantObstacles(s){
@@ -92,11 +95,41 @@ export function restaurantObstacles(s){
   return [box(k.x,k.z-1.52,4.7,.8),box(k.x-2.15,k.z+.4,.65,1.6),box(k.x+2.15,k.z+.7,.65,1.5),...(!l.compact?l.dining.map(p=>box(p.x,p.z,1.02,.82)):[]),
     box(f.x-1.5,f.z-.7,1.2,1.1),box(f.x,f.z-.7,1.2,1.1),box(f.x+1.65,f.z-.8,1.15,.8)];
 }
+// Separate the safe standing position from the physical object so the arrow
+// points at the crop, nest, urn or handle, not an arbitrary patch of ground.
+export function restaurantStation(l,id){
+  if(!l)return null;const {farm:f,kitchen:k}=l;
+  const station=(x,z,lift,standX=x,standZ=z)=>({id,point:{x,z},stand:{x:standX,z:standZ},lift});
+  if(id==='grain'||id==='carrot'){const x=f.x+(id==='grain'?-1.5:0);return station(x,f.z-.7,.55,x,f.z+.24);}
+  if(id==='eggs')return station(f.x+1.65,f.z-.33,.65,f.x+1.65,f.z+.24);
+  if(id==='mill')return station(l.mill.x,l.mill.z,.9,l.mill.x,l.mill.z-.1);
+  if(id==='water')return station(k.x-2.15,k.z+.45,1.25,k.x-1.38,k.z+.55);
+  if(id==='help')return station(k.x,k.z+.95,1);
+  if(id==='pan')return station(k.x,k.z-1.37,1.43,k.x,k.z-.62);
+  if(id==='serve')return station(k.x+1.42,k.z-1.37,1.15,k.x+1.42,k.z-.62);
+  return null;
+}
+export function supplyGoal(s,l,food,preferred){
+  const need=missingIngredients(s,food),bag=foodBag(s),data=foodSave(s);
+  if(!l||!Object.hasOwn(menu,food))return null;
+  if(!need.length)return {...restaurantStation(l,'help'),label:'Ingredients ready! Back to kitchen',ingredient:null,remaining:0};
+  const [ingredient,remaining]=need.find(([k])=>k===preferred)??need[0];
+  const id=ingredient==='flour'?(bag.grain>=2?'mill':'grain'):ingredient==='egg'?'eggs':ingredient;
+  let label,wait=0;
+  if(cropKinds.includes(id)){const phase=cropPhase(s,id);label=(phase==='empty'?'Plant ':phase==='ripe'?'Harvest ':'Growing ')+ingredients[id].toLowerCase();if(phase==='growing')wait=Math.max(1,Math.ceil(data.crops[id]-s.time));}
+  else if(id==='mill')label='Grind grain into flour';
+  else if(id==='eggs'){label='Collect eggs';wait=Math.max(0,Math.ceil(data.eggAt-s.time));}
+  else {label='Fill water jug';wait=Math.max(0,Math.ceil(data.waterAt-s.time));}
+  return {...restaurantStation(l,id),ingredient,remaining,wait,label:wait?label+' · '+wait+'s':label};
+}
 const orderNames=['Milo','Clover','Robin','Pip','Hazel','Ivy','Juniper','Fern'];
 export const waiterWage=4;
 const serviceStages=['waiting','pass','guest','npc','eating'];
 export function restaurantPublic(controller){
-  return {chef:controller.chef,waiter:controller.waiter,orders:controller.orders.map(({id,food,customer,arrives,slot,service,serviceAt})=>({id,food,customer,arrives,slot,service,serviceAt})),phase:controller.phase?{id:controller.phase.id,food:controller.phase.food,stage:controller.phase.stage,readyAt:controller.phase.readyAt??0}:null};
+  const phase=controller.phase,gesture=controller.gesture;
+  return {chef:controller.chef,waiter:controller.waiter,orders:controller.orders.map(({id,food,customer,arrives,slot,service,serviceAt})=>({id,food,customer,arrives,slot,service,serviceAt})),
+    phase:phase?{id:phase.id,food:phase.food,stage:phase.stage,readyAt:phase.readyAt??0,...(phase.stage==='loading'?{loaded:{...phase.loaded}}:{})}:null,
+    ...(phase&&['loading','cooking'].includes(phase.stage)&&gesture?.kind==='insert'&&Object.hasOwn(menu[phase.food].ingredients,gesture.ingredient)?{gesture:{kind:'insert',ingredient:gesture.ingredient,at:gesture.at}}:{})};
 }
 export function readRestaurantPublic(raw){
   if(!plain(raw)||typeof raw.chef!=='boolean'||typeof raw.waiter!=='boolean'||!Array.isArray(raw.orders)||raw.orders.length>3)return null;
@@ -107,7 +140,12 @@ export function readRestaurantPublic(raw){
   }
   const p=raw.phase;
   if(p!=null&&(!plain(p)||!ids.has(p.id)||orders.find(o=>o.id===p.id)?.food!==p.food||!['selected','loading','cooking','ready','carrying'].includes(p.stage)||!timer(p.readyAt)))return null;
-  return {chef:raw.chef,waiter:raw.waiter,orders,phase:p?{id:p.id,food:p.food,stage:p.stage,readyAt:p.readyAt}:null};
+  // Optional visual-only fields; old guests ignore them. Never expose bag,
+  // crop saves, or an arbitrary gesture payload to the visitor.
+  let loaded,gesture;
+  if(p?.loaded!==undefined){if(p.stage!=='loading'||!plain(p.loaded)||Object.entries(p.loaded).some(([k,n])=>!Object.hasOwn(menu[p.food].ingredients,k)||!Number.isInteger(n)||n<0||n>menu[p.food].ingredients[k]))return null;loaded={...p.loaded};}
+  if(raw.gesture!==undefined){const g=raw.gesture;if(!p||!['loading','cooking'].includes(p.stage)||!plain(g)||g.kind!=='insert'||!Object.hasOwn(menu[p.food].ingredients,g.ingredient)||!timer(g.at))return null;gesture={kind:'insert',ingredient:g.ingredient,at:g.at};}
+  return {chef:raw.chef,waiter:raw.waiter,orders,phase:p?{id:p.id,food:p.food,stage:p.stage,readyAt:p.readyAt,...(loaded?{loaded}:{})}:null,...(gesture?{gesture}:{})};
 }
 export function diningPoint(l,slot){
   const p=l.dining[slot===2?1:0];
@@ -125,14 +163,14 @@ export function serviceTargets(s,frame,eye,nav){
   return out;
 }
 export function createRestaurant(s,random=Math.random){
-  let chef=false,waiter=false,orders=[],serial=0,next=0,phase=null,notice='';
+  let chef=false,waiter=false,orders=[],serial=0,next=0,phase=null,notice='',gesture=null;
   const nextFood=()=>Object.keys(menu)[Math.min(2,Math.floor(random()*3))];
   function addOrder(now){const slot=[0,1,2].find(i=>!orders.some(o=>o.slot===i));const o={id:++serial,food:nextFood(),customer:orderNames[(serial-1)%orderNames.length],arrives:now,autoAt:now+9,slot,service:'waiting',serviceAt:now};orders.push(o);next=now+5+random()*7;return o;}
   const waiting=()=>orders.filter(o=>o.service==='waiting');
   function autoSelect(){if(chef&&!phase&&waiting().length)select(waiting().find(o=>!missingIngredients(s,o.food).length)?.id??waiting()[0].id);}
   function tick(now,enabled=true){
     if(!enabled){chef=false;waiter=false;phase=null;orders=[];next=now+2;return;}
-    orders=orders.filter(o=>o.service!=='eating'||now-o.serviceAt<5);
+    orders=orders.filter(o=>o.service!=='eating'||now-o.serviceAt<8);
     if(orders.length<3&&now>=next)addOrder(now);
     if(!chef){const o=waiting()[0];if(o&&now>=o.autoAt&&!orders.some(o=>o.service==='pass')){o.service='pass';o.serviceAt=now;if(waiting()[0])waiting()[0].autoAt=now+7;}}
     if(phase?.stage==='cooking'&&now>=phase.readyAt)phase={...phase,stage:'ready'};
@@ -159,7 +197,7 @@ export function createRestaurant(s,random=Math.random){
     }
     if(stage==='pickup'&&phase.stage==='ready'){phase={...phase,stage:'carrying'};notice='Carry the meal to the serving counter.';return {motion:'pickup',message:notice};}
     if(stage==='serve'&&phase.stage==='carrying'){
-      if(orders.some(o=>o.service==='pass'))return {message:'Wait for the waiter to clear the serving counter.'};
+      if(orders.some(o=>o.service==='pass')){notice='Wait for the waiter to clear the serving counter.';return {message:notice};}
       const gold=serveFood(s,phase.food);if(gold===null){notice='Missing ingredients. Gather more first.';return {message:notice};}
       const order=orders.find(o=>o.id===phase.id);order.service='pass';order.serviceAt=now;
       phase=null;notice='Meal ready for waiter! +'+gold+' gold';const result=notice;autoSelect();return {motion:'serve',message:result,gold};
@@ -179,18 +217,18 @@ export function createRestaurant(s,random=Math.random){
   }
   function targets(eye,nav){
     const l=restaurantLayout(s);if(!l||!eye||!nav)return [];
-    const {kitchen:k,farm:f,mill}=l,food=foodSave(s),bag=foodBag(s),out=[];
-    const add=(id,label,x,z,lift=.65,stand=null)=>{const p={x,z},reach=stand??p;if(Math.hypot(eye.x-reach.x,eye.z-reach.z)<=1.8&&nav.lineClear(eye,reach))out.push({id,label,point:p,lift});};
-    for(const [i,id] of cropKinds.entries()){const p=cropPhase(s,id);if(p!=='growing')add(id,(p==='empty'?'Plant ':'Harvest ')+ingredients[id].toLowerCase(),f.x-1.5+i*1.5,f.z+.24,.5);}
-    if(s.time>=food.eggAt)add('eggs','Collect eggs',f.x+1.65,f.z+.24,.65);
-    if(bag.grain>=2)add('mill','Grind grain',mill.x,mill.z+(l.hasMill?0:-.1),.8);
-    if(s.time>=food.waterAt)add('water','Fill water jug',k.x-1.38,k.z+.55,.72);
-    if(!chef)add('help','Help out · Chef',k.x,k.z+.95,1);
-    else if(nextIngredient())add('insert','Add '+ingredients[nextIngredient()].toLowerCase(),k.x,k.z-1.37,1.43,{x:k.x,z:k.z-.62});
-    else if(phase?.stage==='ready')add('pickup','Pick up '+menu[phase.food].name.toLowerCase(),k.x,k.z-1.37,1.43,{x:k.x,z:k.z-.62});
-    else if(phase?.stage==='carrying')add('serve','Place meal on serving counter',k.x+1.42,k.z-.62,1.15);
+    const food=foodSave(s),bag=foodBag(s),out=[];
+    const add=(id,label,stationId=id)=>{const p=restaurantStation(l,stationId);if(p&&Math.hypot(eye.x-p.stand.x,eye.z-p.stand.z)<=1.8&&nav.lineClear(eye,p.stand))out.push({...p,id,label});};
+    for(const id of cropKinds){const p=cropPhase(s,id);if(p!=='growing')add(id,(p==='empty'?'Plant ':'Harvest ')+ingredients[id].toLowerCase());}
+    if(s.time>=food.eggAt)add('eggs','Collect eggs');
+    if(bag.grain>=2)add('mill','Grind grain');
+    if(s.time>=food.waterAt)add('water','Fill water jug');
+    if(!chef)add('help','Help out · Chef');
+    else if(nextIngredient()){const ingredient=nextIngredient(),available=bag[ingredient]>(phase.loaded[ingredient]??0);add('insert',(available?'Add ':'Find ')+ingredients[ingredient].toLowerCase(),'pan');}
+    else if(phase?.stage==='ready')add('pickup','Pick up '+menu[phase.food].name.toLowerCase(),'pan');
+    else if(phase?.stage==='carrying')add('serve','Place meal on serving counter');
     return out;
   }
-  return {tick,help,stop,select,perform,targets,nextIngredient,waiterAction,leaveWaiter,cancel(){if(phase){phase=null;notice='Order released. Choose another.';return true;}return false;},
+  return {tick,help,stop,select,perform,targets,nextIngredient,waiterAction,leaveWaiter,setGesture(kind,ingredient,at){gesture={kind,ingredient,at};},get gesture(){return gesture;},cancel(){if(phase){phase=null;notice='Order released. Choose another.';return true;}return false;},
     get chef(){return chef;},get waiter(){return waiter;},get orders(){return orders;},get phase(){return phase;},get notice(){return notice;}};
 }
