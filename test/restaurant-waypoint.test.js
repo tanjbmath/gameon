@@ -26,3 +26,14 @@ test('visible targets point down, offscreen target gives a turn cue, and mobile 
   const overlap=waiterArrowPosition(eye,target,()=>({x:750,y:130,nx:.75}),screen);
   assert(overlap.x+30<screen.panel.left);
 });
+
+test('green arrow is a real bevel extruded world mesh, scales, descends and hides without altering town geometry',async()=>{
+  const THREE=await import('three');const {createWaiterWaypointArt}=await import('../src/settlement/restaurant-waypoint-art.js');
+  const scene=new THREE.Scene(),art=createWaiterWaypointArt(scene,()=>.2);
+  assert.equal(art.arrow.visible,false);assert.equal(art.arrow.geometry.type,'ExtrudeGeometry');assert(art.arrow.geometry.parameters.options.bevelEnabled);
+  assert.equal(art.arrow.material[0].color.getHexString(),'59dc3f');
+  const far=waiterWaypoint(layout,frame,{x:1,z:-10,yaw:0});art.set(far,{x:1,z:-10});assert(art.arrow.visible);const farY=art.arrow.position.y,farScale=art.arrow.scale.x;
+  const near=waiterWaypoint(layout,frame,{x:1,z:2.3,yaw:0});art.set(near,{x:1,z:2.3});assert(art.arrow.position.y<farY);assert(art.arrow.scale.x<farScale);
+  assert.equal(art.arrow.position.x,layout.dining[1].x);assert.equal(art.arrow.position.z,layout.dining[1].z);assert.equal(art.ghost.material.depthFunc,THREE.GreaterDepth);
+  art.set(null);assert(!art.arrow.visible&&!art.ghost.visible);
+});

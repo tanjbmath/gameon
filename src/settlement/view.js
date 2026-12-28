@@ -1,3 +1,4 @@
+import {createWaiterWaypointArt} from './restaurant-waypoint-art.js';
 import {makeRestaurantArt} from './resident-restaurant-art.js';
 import {createCozyToon,paintedGround} from './cozy-toon.js';
 import {jobStageArt} from './resident-job-guidance.js';
@@ -304,6 +305,7 @@ export async function createSettlementView(container, state, village, {extension
   const renderExtension = await extension?.create({scene,assets,loader,walkingHeight,renderer});
   const restaurantArt=(residentScenery||visitScenery)?makeRestaurantArt(scene,state,walkingHeight,p=>makeActor(scene,p,assets),object):null;
   let restaurantController=null;
+  const waiterWaypointArt=visitScenery?createWaiterWaypointArt(scene,walkingHeight):null;
   const laneScenery=new Map(), staticScenery=[], treeBatches=[],resourceBatches=[];
   const fieldNodes=new Map(),resourceCells=new Map(),resourceId=new WeakMap();
   const cell=(x,z)=>Math.floor(x/4)+':'+Math.floor(z/4);
@@ -3194,7 +3196,7 @@ export async function createSettlementView(container, state, village, {extension
     return (blossomPlanSnapshot||[]).map(entry=>({x:entry.item.x,z:entry.item.z,radius:entry.radius,size:entry.size,points:entry.points.length,near:!!entry.near}))
       .sort((a,b)=>b.radius-a.radius);
   }
-  return { restaurantGesture:(cue,point)=>{heroHands?.swingWork(cue.tool,cue.motion);if(point)worldSound(cue.sound,point.x,point.z);dirty=true;}, setRestaurantController:controller=>{restaurantController=controller;dirty=true;}, setCraftPreview:preview=>{craftPreview=preview;dirty=true;}, setTraversalRoute:route=>{traversalArt(route);dirty=true;shadowDirty=true;}, nearbyForage, nearbyPublicSeats, setLandingStory, setChapterDecor, setResidentJobStation, flowerPreview:flowersView.preview, blossomCrowns, loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, projectPOV, setCoopAvatar, coopPoint:()=>coopPoint, blossomAudit:()=>({...blossomAudit}), citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
+  return { restaurantGesture:(cue,point)=>{heroHands?.swingWork(cue.tool,cue.motion);if(point)worldSound(cue.sound,point.x,point.z);dirty=true;}, setRestaurantController:controller=>{restaurantController=controller;dirty=true;}, setWaiterWaypoint:(target,pose)=>{if(waiterWaypointArt?.set(target,pose))dirty=true;}, setCraftPreview:preview=>{craftPreview=preview;dirty=true;}, setTraversalRoute:route=>{traversalArt(route);dirty=true;shadowDirty=true;}, nearbyForage, nearbyPublicSeats, setLandingStory, setChapterDecor, setResidentJobStation, flowerPreview:flowersView.preview, blossomCrowns, loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, projectPOV, setCoopAvatar, coopPoint:()=>coopPoint, blossomAudit:()=>({...blossomAudit}), citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
     resetCamera, lookToOwlcrest, setHeroPOV, setResidentFishing, showResident, residentMarkerPoint, residentPortrait, residentGesture:(cue,point,viewEye)=>{
       heroHands?.swingWork(cue.tool,cue.motion);
       if(cue.visual==='wood')lastChop=performance.now();

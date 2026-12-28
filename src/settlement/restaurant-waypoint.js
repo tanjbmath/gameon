@@ -1,5 +1,4 @@
-// Child-friendly, screen-space marker anchored to the actual restaurant
-// station. No compass, numbers or extra world mesh/draw call is necessary.
+// Child-friendly world-space target and a small offscreen turn cue.
 const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
 export function waiterWaypoint(layout,frame,eye){
   if(!layout||!frame?.waiter||!eye)return null;
@@ -30,7 +29,7 @@ export function waiterArrowPosition(eye,target,project,viewport){
   }else{
     x=clamp(at.x,edge,width-edge);y=clamp(at.y,topLimit,bottomLimit);
   }
-  // Keep the marker readable beside, rather than behind, the queue panel.
+  // Keep the turn cue readable beside, rather than behind, the queue panel.
   if(panel&&x+30>panel.left&&y>panel.top&&y-58<panel.bottom){
     if(rotation===0)x=Math.max(edge,panel.left-35),rotation=-90;
     else y=clamp(panel.bottom+64,topLimit,bottomLimit);
