@@ -220,3 +220,11 @@ button[data-act="find-home"],button[data-act="character"]{min-width:40px;min-hei
 .quest-job-notice button{min-height:44px;border-radius:9px;background:#fff8df;padding:6px 9px;color:#234536;font-weight:700}
 #sheet .quest-empty{background:#fff8e5;padding:15px;border:1px solid #d6b77d;border-radius:13px}
 @media (orientation:landscape) and (max-height:480px){.quest-active .landing-choices{grid-template-columns:repeat(3,minmax(0,1fr))}.quest-active .landing-choices button{text-align:center;font-size:15px;padding:5px 7px}.quest-follow{min-height:44px!important}}
+#personal-store .personal-catalog article.luxury-row{grid-template-columns:76px minmax(0,1fr) auto;grid-template-rows:auto auto auto;gap:4px 9px;padding:8px;border:1px solid #d8c398;border-radius:11px;margin:5px 0}
+#personal-store .luxury-preview{width:76px;height:64px;border-radius:8px;grid-column:1;grid-row:1/span 3;background:#dae6cf}
+#personal-store .luxury-row>strong{grid-row:1;grid-column:2}
+#personal-store .luxury-row>small:not(.luxury-detail){grid-row:2;grid-column:2}
+#personal-store .luxury-row>small.luxury-detail{grid-row:3;grid-column:2/-1}
+#personal-store .luxury-row>button{grid-row:1/span 2;grid-column:3;min-height:36px;white-space:normal}
+#personal-store .luxury-row .luxury-confirm{grid-row:4;grid-column:1/-1}
+@media(max-width:430px){#personal-store .personal-catalog article.luxury-row{grid-template-columns:60px minmax(0,1fr) 90px;gap:3px 6px;padding:6px}#personal-store .luxury-preview{width:60px;height:52px}#personal-store .luxury-row>button{font-size:11px;padding:4px}#personal-store .luxury-row>strong{font-size:13px}#personal-store .luxury-row>small{font-size:11px}}

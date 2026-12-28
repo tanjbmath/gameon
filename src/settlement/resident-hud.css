@@ -135,3 +135,15 @@ body.resident-campaign>header #resident-walk{min-width:0}
 .resident-save-transfer #resident-save-status{overflow-wrap:anywhere}
 .resident-save-transfer #resident-save-confirm{padding:8px;border-radius:9px;background:#f6dfa8}
 .resident-save-transfer #resident-save-confirm:not([hidden]){display:grid;gap:7px}
+
+/* Luxury mount action lives above the movement stick, away from Jump and
+   the queue. The player can always dismount before entering or working. */
+#hero-pov #resident-ride{position:absolute;z-index:3;left:var(--hud-left);bottom:max(100px,calc(env(safe-area-inset-bottom) + 90px));min-height:42px;min-width:76px;padding:5px 10px;color:#fff2cd;background:linear-gradient(#315e44,#1b3b30);border:2px solid #e6bc77;border-radius:14px;font-size:13px;touch-action:none}
+#hero-pov.pov-mouse #resident-ride{bottom:max(20px,env(safe-area-inset-bottom))}
+#hero-pov #resident-ride[hidden],#hero-pov:has(#pov-rotate:not([hidden])) #resident-ride{display:none!important}
+#hero-pov.pov-settings-open #resident-ride{visibility:hidden}
+.personal-catalog article.luxury-active{border-color:#7aa46b;background:#ecf3d8}
+.personal-catalog article .luxury-detail{grid-column:1/-1;line-height:1.35;white-space:normal}
+.personal-catalog article .luxury-confirm{grid-column:1/-1;border:2px solid #ceaa6b;border-radius:10px;padding:9px;background:#fff1c8;display:flex;flex-wrap:wrap;gap:8px}
+.luxury-confirm strong,.luxury-confirm p{width:100%;margin:0}
+.luxury-confirm button{min-height:36px}

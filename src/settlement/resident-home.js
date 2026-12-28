@@ -4,7 +4,104 @@ import {zodiacCatalogue} from './flower-catalog.js';
 import {footprint,footprintsOverlap,makeNavigation,roadDistance,entrance} from './layout.js';
 import {facingDoor} from './cottage-visit.js';
 import {residentShopRank,residentWork} from './resident-jobs.js';
+import {townInteriors} from './town-interiors.js';
 
+// House deeds are separate from the decorating inventory and the existing
+// cottage/garden improvement tracks. The lot and navigation never move.
+const houseEras=['forest','medieval','industrial','modern','space'];
+export const houseCatalog=Object.freeze({
+  cottage:{name:'Greenroof Cottage',price:0,era:'forest',description:'The cozy original cottage.'},
+  woodland:{name:'Goldenleaf Lodge',price:2500,era:'forest',description:'A woodland retreat with honey timber and a moss-green roof.'},
+  manor:{name:'Rosecourt Manor',price:6000,era:'medieval',description:'A noble stone home with rose-red roofs and gilded arches.'},
+  townhouse:{name:'Clockwork Residence',price:15000,era:'industrial',description:'A brick townhouse with brass trim and a slate roof.'},
+  villa:{name:'Azure Glass Villa',price:35000,era:'modern',description:'A luminous modern villa with glass walls and pale stone.'},
+  orbital:{name:'Starlight Residence',price:70000,era:'space',description:'An elegant lunar home with glowing blue accents.'},
+});
+// The start cottage retains every original coordinate. Luxury homes use
+// progressively larger shells and genuine walkable floorplans; fixtures keep
+// human-scale widths rather than stretching along with the room.
+const houseDimensions={
+  cottage:[4.1,4.3,5.6,6.4,3.25],
+  woodland:[4.65,4.55,6.8,7.4,3.55],
+  manor:[5.25,4.85,8.0,8.2,3.95],
+  townhouse:[5.8,5.15,9.0,9.0,4.25],
+  villa:[6.65,5.6,10.4,10.0,4.65],
+  orbital:[7.4,6.0,11.6,10.8,5.05],
+};
+const houseRooms=Object.freeze(Object.fromEntries(Object.entries(houseDimensions).filter(([id])=>id!=='cottage').map(([id,[,,width,depth,height]])=>{
+  const x=width/2,z=depth/2;
+  // Each era has a different layout with functional circulation and at
+  // least one free central decorating zone. Fixed pieces are real obstacles.
+  const bed={x:-x+.83,z:-z+2.13,w:1.35,d:2.02};
+  const hearth={x:-.70,z:-z+.60,w:1.6,d:.72};
+  const seedBench={x:x-.65,z:-.60,w:.98,d:2.10};
+  const rack={x:x-1.10,z:-z+.35,w:1.50,d:.43};
+  const extra={};
+  if(id==='woodland'){
+    extra.reading={x:x-.75,z:z-1.40,w:.95,d:1.15};
+  }else if(id==='manor'){
+    bed.z=-z+1.5;hearth.x=x-1.15;seedBench.z=z-1.55;rack.x=-.5;
+    extra.feast={x:-x+1.30,z:1.25,w:1.45,d:2.2};
+  }else if(id==='townhouse'){
+    bed.z=-z+1.6;hearth.x=1.25;seedBench.z=-z+2.65;rack.x=-.7;
+    extra.factoryDesk={x:-x+1.0,z:1.35,w:1.60,d:1.10};
+  }else if(id==='villa'){
+    bed.z=-z+2;hearth.x=-.10;seedBench.x=x-1.15;seedBench.z=-z+1.65;seedBench.d=1.28;seedBench.w=1.95;
+    extra.sofa={x:x-1.25,z:1.25,w:1.05,d:2.50};
+    extra.coffee={x:x-2.85,z:1.25,w:.85,d:1.42};
+  }else{
+    bed.z=-z+1.65;hearth.x=0;seedBench.x=x-1.25;seedBench.z=-z+1.55;seedBench.w=2.1;seedBench.d=1.18;
+    extra.command={x:x-1.4,z:1.35,w:2.05,d:1.25};
+    extra.bio={x:-x+.72,z:1.45,w:1.05,d:2.1};
+  }
+  const f=Object.freeze({bed,hearth,seedBench,rack,...extra});
+  return [id,Object.freeze({name:houseCatalog[id].name,width,depth,height,fixtures:f,
+    spawn:{x:0,z:z-.75,yaw:Math.PI,pitch:-.075},door:{x:0,z:z-.08}})];
+})));
+export const houseSize=id=>houseDimensions[Object.hasOwn(houseDimensions,id)?id:'cottage'];
+export const houseRoom=id=>Object.hasOwn(houseRooms,id)?houseRooms[id]:townInteriors.cabin;
+export function personalHomeRoom(state){return houseRoom(residentHouse(state));}
+const houseId=id=>typeof id==='string'&&Object.hasOwn(houseCatalog,id);
+export function residentHouse(state){
+  const id=state.realm?.residentHome?.houseStyle;
+  return houseId(id)?id:'cottage';
+}
+export function ownedHouses(state){
+  const deeds=state.realm?.residentHome?.ownedHouses;
+  return ['cottage',...new Set(Array.isArray(deeds)?deeds.filter(id=>houseId(id)&&id!=='cottage'):[])];
+}
+export function residentHouseUnlocked(state,id){
+  if(!houseId(id))return false;
+  if(ownedHouses(state).includes(id))return true;
+  const era=(state.buildings??[]).reduce((best,b)=>Math.max(best,houseEras.indexOf(b.era)),0);
+  return era>=houseEras.indexOf(houseCatalog[id].era);
+}
+export function validResidentHouses(home){
+  if(!home||typeof home!=='object'||Array.isArray(home))return false;
+  const style=home.houseStyle??'cottage',deeds=home.ownedHouses??[];
+  return (!Object.hasOwn(home,'houseStyle')||houseId(home.houseStyle))&&
+    (!Object.hasOwn(home,'ownedHouses')||Array.isArray(home.ownedHouses))&&
+    Array.isArray(deeds)&&deeds.every(houseId)&&new Set(deeds).size===deeds.length&&
+    (style==='cottage'||deeds.includes(style));
+}
+export function buyResidentHouse(state,id){
+  if(!houseId(id)||!personalLand(state)||!residentHouseUnlocked(state,id))return null;
+  const home=state.realm.residentHome,offer=houseCatalog[id];
+  if(id===residentHouse(state))return {paid:0,returned:0,name:offer.name};
+  const deeds=ownedHouses(state),paid=deeds.includes(id)?0:offer.price;
+  const wallet=state.realm.residentWork;
+  if(paid&&(!Number.isSafeInteger(wallet?.gold)||wallet.gold<paid))return null;
+  const returned=new Set([...Object.values(home.placed??{}),...Object.keys(home.free??{})]
+    .filter(id=>home.owned?.includes(id)&&Object.hasOwn(homeCatalog,id))).size;
+  // Only placement mappings are removed. Owned, crafted and rewarded items
+  // remain in their existing inventory, including objects supported by others.
+  if(paid)wallet.gold-=paid;
+  home.houseStyle=id;
+  home.ownedHouses=deeds.includes(id)?deeds:[...deeds,id];
+  home.placed={};
+  home.free={};
+  return {paid,returned,name:offer.name};
+}
 export const homeImprovements=Object.freeze({
   cottage:[
     {name:'Warm cottage',price:120,requires:3},
@@ -77,7 +174,12 @@ export function personalLand(state){
 }
 export function homeCottage(state){
   const l=personalLand(state);
-  return l?{id,kind:'cabin',sector:'residential',x:l.x,z:l.z-1.67,angle:0,level:1}:null;
+  if(!l)return null;
+  const style=residentHouse(state),[width,depth]=houseSize(style);
+  // Keep rear facade safely ahead of the back fence; the entry and collision
+  // follow the actual enlarged facade. The initial home is byte-for-byte unchanged.
+  return {id,kind:'cabin',sector:'residential',x:l.x,z:style==='cottage'?l.z-1.67:l.z-1.48,angle:0,level:1,
+    ...(style==='cottage'?{}:{width,depth})};
 }
 export function setUpHome(state,extra=[]){
   if(personalLand(state))return true;
@@ -204,7 +306,7 @@ export function homeBlocks(state){
 const validHomePoint=(home,side,p)=>Number.isFinite(p?.x)&&Number.isFinite(p?.z)&&
   (p.surface===undefined||(Number.isFinite(p.y)&&p.y>-.5&&p.y<5&&
     (side==='interior'?(p.surface==='cabin-flat'||p.surface==='cabin:built-cedar-table'||p.surface==='cabin:built-bookcase'):['garden:garden-bench','garden:garden-barrel'].includes(p.surface))))&&
-  (side==='garden'?Math.abs(p.x-home.x)<5&&Math.abs(p.z-home.z)<5:Math.abs(p.x)<2.8&&Math.abs(p.z)<3.2);
+  (side==='garden'?Math.abs(p.x-home.x)<5&&Math.abs(p.z-home.z)<5:Math.abs(p.x)<houseRoom(home.houseStyle).width*.5&&Math.abs(p.z)<houseRoom(home.houseStyle).depth*.5);
 export function homeDecorFootprint(item){
   if(item.w&&item.d)return {w:item.w,d:item.d};
   if(item.asset==='gardenBench')return {w:item.size,d:item.size*.375};
@@ -219,10 +321,27 @@ export function homeDecorFootprint(item){
 export function homeDecorPosition(state,item){
   if(item.point)return {...item.point,y:item.point.surface?item.point.y+.008:(item.paint ? .035 : 0)};
   if(item.side==='interior'){
-    if(item.asset==='gardenBench')return {x:-1.80,y:0,z:1.76};
-    const [x,y,z]=homeRoomSlots[item.slot];return {x,y,z};
+    const room=personalHomeRoom(state),style=residentHouse(state);
+    if(style==='cottage'){
+      if(item.asset==='gardenBench')return {x:-1.80,y:0,z:1.76};
+      const [x,y,z]=homeRoomSlots[item.slot];return {x,y,z};
+    }
+    const {width:w,depth:d,fixtures:f}=room;
+    if(item.asset==='gardenBench')return {x:-w/2+1.02,y:0,z:d/2-1.35};
+    // Slot decorations stay readable and clear of the enlarged room's open
+    // walkway; shelf and hearth items use the fixture's actual support surface.
+    const slots={table:[-1.33,0,.16],shelfFloor:[w/2-.75,0,d/2-1.35],chest:[1.22,0,-d/2+1.32],
+      hearth:[f.hearth.x,1.30,f.hearth.z],shelf:[f.seedBench.x,.80,f.seedBench.z],rug:[0,.033,.43]};
+    const [x,y,z]=slots[item.slot]??homeRoomSlots[item.slot];return {x,y,z};
   }
-  const home=personalLand(state),[x,z]=gardenSlots[item.slot];return {x:home.x+x,z:home.z+z};
+  const home=personalLand(state),[x,z]=gardenSlots[item.slot],site=homeCottage(state);
+  if(residentHouse(state)==='cottage')return {x:home.x+x,z:home.z+z};
+  const front=site.z-home.z+site.depth/2;
+  const clearance=homeDecorFootprint(item).d/2+.18;
+  // Move predefined garden slots forward when the dwelling grows, rather
+  // than replacing a valid decoration inside its enlarged collision shell.
+  const nz=Math.max(z,front+clearance);
+  return {x:home.x+x,z:home.z+nz};
 }
 export function homeInteriorFixtures(state,omit=''){
   return Object.fromEntries(homeDecor(state,'interior')

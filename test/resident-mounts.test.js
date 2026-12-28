@@ -1,0 +1,50 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {newRealm,decodeRealm} from '../src/settlement/realm.js';
+import {residentWork} from '../src/settlement/resident-jobs.js';
+import {mountCatalog,buyResidentMount,ownedResidentMounts,selectedResidentMount,residentMountUnlocked,mountSpeed,equipResidentMount,validResidentMounts,readVisitMount} from '../src/settlement/resident-mounts.js';
+import {parseResidentSave,encodeResidentSave} from '../src/settlement/resident-save-transfer.js';
+import {readWalkPose,playerPose,acceptedGuestPose} from '../src/settlement/realm-coop-protocol.js';
+const fresh=()=>{const s=newRealm(()=>.3);s.realm.residentCreated=true;return s};
+test('personal luxury mounts cost earned gold, unlock by era, and owned rides switch for free',()=>{
+ const s=fresh(),w=residentWork(s);w.gold=100000;
+ assert.deepEqual(ownedResidentMounts(s),[]);assert.equal(selectedResidentMount(s),null);
+ assert(residentMountUnlocked(s,'trailPony'));assert(!residentMountUnlocked(s,'hoverboard'));
+ assert.equal(buyResidentMount(s,'hoverboard'),null);
+ assert.equal(buyResidentMount(s,'trailPony').paid,1800);assert.equal(w.gold,98200);
+ assert.equal(buyResidentMount(s,'trailPony').paid,0);assert.equal(w.gold,98200);
+ assert.equal(selectedResidentMount(s),'trailPony');
+ const school=s.buildings.find(x=>x.kind==='school');school.era='space';
+ assert.equal(buyResidentMount(s,'hoverboard').paid,50000);assert.equal(w.gold,48200);
+ assert(equipResidentMount(s,'trailPony'));assert.equal(w.gold,48200);
+ assert(!equipResidentMount(s,'scooter'));assert.equal(selectedResidentMount(s),'trailPony');
+ assert(Object.values(mountCatalog).every(m=>m.price>=1000&&m.speed>1));
+ const copy=decodeRealm(JSON.stringify(s));assert.deepEqual(ownedResidentMounts(copy),['trailPony','hoverboard']);assert.equal(selectedResidentMount(copy),'trailPony');
+ assert.equal(mountSpeed('hoverboard'),2.15);assert.equal(mountSpeed('unknown'),1);
+});
+test('invalid, unowned, unaffordable and malformed mount attempts cannot change purse or inventory',()=>{
+ const s=fresh(),w=residentWork(s);w.gold=1799;assert.equal(buyResidentMount(s,'trailPony'),null);assert.equal(buyResidentMount(s,'constructor'),null);
+ assert.equal(w.gold,1799);assert.deepEqual(ownedResidentMounts(s),[]);
+ assert(validResidentMounts(undefined));for(const o of [{owned:['trailPony','trailPony'],selected:'trailPony'},{owned:[],selected:'trailPony'},{owned:['constructor'],selected:null}])assert(!validResidentMounts(o));
+ s.realm.residentMounts={owned:[],selected:'trailPony'};assert.throws(()=>encodeResidentSave(s,null),/mount collection/);
+});
+test('mount inventory survives portable saves and guest read only sees own selected ride',()=>{
+ const s=fresh();residentWork(s).gold=2000;buyResidentMount(s,'trailPony');
+ const imported=parseResidentSave(encodeResidentSave(s,null));
+ assert.deepEqual(imported.realm.residentMounts,{owned:['trailPony'],selected:'trailPony'});
+ assert.equal(readVisitMount({getItem:()=>JSON.stringify(imported)}),'trailPony');
+ assert.equal(readVisitMount({getItem:()=>null}),null);
+});
+test('co-op mount presentation accepts approved bounded speed and rejects invalid mounts, indoor rides and flying poses',()=>{
+ const base={x:5,z:0,yaw:0,moving:true},moving={...base,x:7};
+ const nav={clear:()=>true,lineClear:()=>true,sceneryBlocks:()=>false};
+ assert.equal(acceptedGuestPose(moving,base,.4,nav),null);
+ const ridden={...moving,mount:'hoverboard'},prior={...base,mount:'hoverboard'};
+ assert.equal(acceptedGuestPose(ridden,prior,.4,nav).mount,'hoverboard');
+ assert.equal(acceptedGuestPose({...ridden,x:12},prior,.4,nav),null);
+ assert.equal(readWalkPose({...base,mount:'fake'}),null);
+ assert.equal(readWalkPose({...base,mount:'trailPony',space:'host-home'}),null);
+ assert.equal(readWalkPose({...base,mount:'trailPony',footY:1,grounded:false,climbing:false}),null);
+ assert.equal(playerPose({...base,mount:'bicycle'},true).mount,'bicycle');
+ assert.equal(playerPose(base,true).mount,undefined);
+});

@@ -11,7 +11,7 @@ export function taskWaypoint(point,eye,height=.9,maxRise=4.2){
 export function routedTaskWaypoint(focus,stand,next,eye,nav,height=.9,indoor=false){
   if(!focus||!eye)return null;
   const detour=stand&&next&&nav&&!nav.lineClear(eye,stand)&&gap(next,stand)>1.1&&gap(eye,next)>1.15;
-  return taskWaypoint(detour?next:focus,eye,detour?.15:height,indoor?.15:4.2);
+  return {...taskWaypoint(detour?next:focus,eye,detour?.15:height,indoor?.15:4.2),stand:stand??focus,focus};
 }
 // The same green shape is used only for a small edge cue when the camera
 // cannot show the mesh. No compass or distance numbers.

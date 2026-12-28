@@ -1,4 +1,4 @@
-import {homeDoor,homeCottage,homeInteriorFixtures} from './resident-home.js';
+import {homeDoor,homeCottage,homeInteriorFixtures,personalHomeRoom,houseRoom} from './resident-home.js';
 import {availableCottage,cottageDoor,cottageNavigation,cottageRoom,nearCottageExit} from './cottage-visit.js';
 import {adjacentTownRooms,allTownInteriors,finishedCastleRoomSite,interiorNavigation,nearInteriorExit,townRoomFor,townRoomKey,townInteriors} from './town-interiors.js';
 
@@ -11,7 +11,11 @@ export function sharedRoomId(site,key){
 }
 
 const baseHomeRoom=townInteriors.cabin,homeLayouts=new WeakMap();
-const baseHomeLayout={space:'host-home',key:'host-home',name:'Host’s cottage',room:baseHomeRoom,nav:interiorNavigation(baseHomeRoom),exit:eye=>nearInteriorExit(eye,baseHomeRoom),spawn:{...baseHomeRoom.spawn,x:.64}};
+// Packet decoding has no town state yet: permit bounded coordinates across
+// possible homes, but the host subsequently validates against actual fixtures
+// and real current floorplan in resolveSharedRoom/acceptedGuestPose.
+const envelopeHome={...houseRoom('orbital'),fixtures:{}};
+const baseHomeLayout={space:'host-home',key:'host-home',name:'Host’s home',room:baseHomeRoom,nav:interiorNavigation(envelopeHome),exit:eye=>nearInteriorExit(eye,baseHomeRoom),spawn:{...baseHomeRoom.spawn,x:.64}};
 export function sharedRoomLayout(space){
   if(space==='host-home')return baseHomeLayout;
   if(space==='cottage')return {space,name:'Rowan Cottage',room:cottageRoom,nav:cottageNavigation,
@@ -27,9 +31,14 @@ export function sharedRoomLayout(space){
 export function resolveSharedRoom(state,space){
   if(space==='host-home'){
     const site=homeCottage(state);if(!site)return null;
-    const fixtures={...baseHomeRoom.fixtures,...homeInteriorFixtures(state)},stamp=JSON.stringify(fixtures);
+    const plan=personalHomeRoom(state),fixtures={...plan.fixtures,...homeInteriorFixtures(state)},stamp=JSON.stringify([plan.name,fixtures]);
     let cached=homeLayouts.get(state);
-    if(!cached||cached.stamp!==stamp){const room={...baseHomeRoom,fixtures};cached={stamp,layout:{...baseHomeLayout,room,nav:interiorNavigation(room)}};homeLayouts.set(state,cached);}
+    if(!cached||cached.stamp!==stamp){
+      const room={...plan,fixtures};
+      cached={stamp,layout:{...baseHomeLayout,name:plan.name,room,nav:interiorNavigation(room),
+        exit:eye=>nearInteriorExit(eye,room),spawn:{...room.spawn,x:.64}}};
+      homeLayouts.set(state,cached);
+    }
     return {...cached.layout,site};
   }
   const layout=sharedRoomLayout(space);

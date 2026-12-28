@@ -1,4 +1,5 @@
-import {taskWaypoint,taskTurnMarkup,createTaskTurnCue} from './task-waypoint.js';
+import {readVisitMount,isResidentMount,mountCatalog} from './resident-mounts.js';
+import {taskWaypoint} from './task-waypoint.js';
 import {createRestaurantGuide,waiterRestaurantGoal} from './restaurant-route.js';
 import {serviceTargets,readRestaurantPublic,menu,restaurantLayout} from './resident-restaurant.js';
 import './resident-restaurant.css';
@@ -80,11 +81,10 @@ document.body.insertAdjacentHTML('beforeend',`
     <p class="plate" id="resident-fishing-guide" role="status" hidden></p>
     <span id="resident-job-pin" aria-hidden="true" hidden></span>
     <section id="restaurant-orders" class="plate" hidden><div class="restaurant-heading"><strong>🍽 Waiter shift</strong><button id="waiter-finish" type="button">Finish</button></div><div id="restaurant-instruction"></div></section>
-    ${taskTurnMarkup}
-    <p class="plate" id="guest-door-note" role="status" hidden></p>
+      <p class="plate" id="guest-door-note" role="status" hidden></p>
     <span id="guest-door-focus" aria-hidden="true" hidden></span>
     <button id="pov-interact" class="plate" type="button" hidden>Open door</button>
-    <button id="pov-jump" class="plate" type="button" hidden><span aria-hidden="true">↑</span> Jump</button><p id="pov-climb-tip" class="plate" hidden>Move into the ladder to climb</p>
+    <button id="resident-ride" class="plate" type="button" hidden>Ride</button><button id="pov-jump" class="plate" type="button" hidden><span aria-hidden="true">↑</span> Jump</button><p id="pov-climb-tip" class="plate" hidden>Move into the ladder to climb</p>
     <span class="plate coop-remote-tag" id="host-tag" aria-hidden="true" hidden>Host</span>
     <div id="pov-stick" aria-hidden="true"><i></i></div><p class="pov-tip" id="pov-tip"></p>
     <div id="pov-rotate" role="dialog" aria-modal="true" aria-labelledby="guest-rotate-title" hidden>
@@ -113,7 +113,7 @@ let remote=null,hostKnown=false,targets=new Map(),layout='',running=false,target
 let preference=loadPOVControls(),touch=false,settings=false,leaving=false,autoHome=null;
 const portrait=matchMedia('(orientation: portrait)'),rotate=el('pov-rotate'),settingsPanel=el('pov-settings');
 const message=text=>{el('guest-state').textContent=text;};
-const visitProfile=readVisitProfile(),visitPurse=visitProfile.work;
+const visitProfile=readVisitProfile(),visitPurse=visitProfile.work,visitMount=readVisitMount();
 let hostPublicForage={};
 const localWeedPatches={},visitGatherKinds=new Map(),visitWool={rows:{},count:0},localForage={bag:{logs:0,stone:0},patches:localWeedPatches};
 const localWorkView={};
@@ -275,7 +275,6 @@ function waiterSend(action){
   const request=++waiterRequest;if(session.restaurant({request,action})){waiterPending=request;waiterSent=now;}
 }
 el('waiter-finish').onclick=()=>waiterSend('waiter-leave');
-const taskTurn=createTaskTurnCue(hud,el('waiter-target-arrow'));
 function paintWaiter(){
   const frame=waiterFrame(),panel=el('restaurant-orders');
   panel.hidden=!frame?.waiter||!active||!!inside||settings||!rotate.hidden||workDialog.open||classPanel.dialog.open;
@@ -286,7 +285,24 @@ function paintWaiter(){
   return waiterGuide.waypoint(waiterRestaurantGoal(l,frame),controller?.pose,controller?.navigation);
 }
 
+function dismountGuest(){if(!controller?.pose?.mount)return false;delete controller.pose.mount;view?.invalidate();return true;}
+function canRideGuest(){
+  const eye=controller?.pose;
+  return active&&state?.realm?.visitMounts===true&&!inside&&!visitResting&&!visitLine&&!settings&&!doorPending&&!workDialog.open&&!classPanel.dialog.open&&rotate.hidden&&eye&&!controller.seated&&eye.grounded!==false&&!eye.climbing&&!visitorAboveGround();
+}
+function paintGuestRide(){
+  const button=el('resident-ride'),mounted=controller?.pose?.mount;
+  button.hidden=!mounted&&(!isResidentMount(visitMount)||!canRideGuest());
+  if(!button.hidden){button.textContent=mounted?'Dismount':mountCatalog[visitMount].icon+' Ride';button.setAttribute('aria-label',mounted?'Dismount':'Ride '+mountCatalog[visitMount].name);}
+}
+function toggleGuestRide(){
+  if(!dismountGuest()&&isResidentMount(visitMount)&&canRideGuest()){controller.pose.mount=visitMount;controller.pose.pitch=Math.min(controller.pose.pitch,-.23);view.invalidate();}
+  paintGuestRide();
+}
+bindPOVTouchAction(el('resident-ride'),toggleGuestRide);el('resident-ride').onclick=toggleGuestRide;
+document.addEventListener('keydown',e=>{if(e.code==='KeyM'&&!e.repeat&&active&&!document.querySelector('dialog[open]'))toggleGuestRide();});
 function visitorInteract(){
+  if(dismountGuest()){paintGuestRide();return;}
   if(stopVisitRest()||standVisit())return;
   if(visitLine){
     if(!canFishVisit()||!reelRiverFish(visitLine))return;
@@ -475,11 +491,12 @@ function render(now){
   view.setResidentCarry(!inside&&!visitLine?(held?'meal:'+held.food:residentJobCarry(visitPurse.job)):null);
   const waiterPoint=paintWaiter(),jobPoint=active?updateWorkGuide(controller.pose,controller.navigation):null;
   const task=active&&!inside&&!settings&&!visitResting&&!visitLine&&!controller.seated&&!doorPending&&!workDialog.open&&!classPanel.dialog.open&&rotate.hidden&&!visitPurse.job?waiterPoint:jobPoint;
-  view.setTaskWaypoint(task,controller.pose);view.render(running?dt:0,active,dt,step);
-  taskTurn(task,controller.pose,view.projectPOV,now,el('restaurant-orders').hidden?null:el('restaurant-orders'));
+  view.setTaskWaypoint(task,controller.pose,controller.navigation);view.render(running?dt:0,active,dt,step);
+
   if(active){
     const other=view.coopPoint(),eye=controller.pose,nav=controller.navigation;
-    const trail=controller.route,canJump=!inside&&!visitResting&&!visitLine&&!settings&&!doorPending&&!classPanel.dialog.open&&!workDialog.open&&rotate.hidden&&!controller.seated;
+    paintGuestRide();
+    const trail=controller.route,canJump=!eye.mount&&!inside&&!visitResting&&!visitLine&&!settings&&!doorPending&&!classPanel.dialog.open&&!workDialog.open&&rotate.hidden&&!controller.seated;
     el('pov-jump').hidden=!(canJump&&touch);
     const ladder=nearestTraversalLadder(trail,eye),tip=el('pov-climb-tip');
     tip.hidden=!(canJump&&eye&&ladder&&!eye.climbing);
@@ -491,7 +508,7 @@ function render(now){
     const at=waiter?.at??job?.at??bed?.at??seat?.at??gather?.at??fish?.at??(door&&!doorPending?view.projectPOV(door.focus.x,door.focus.z,door.lift??1.32):null);
     button.textContent=visitLine?'Reel in':visitResting||controller.seated?'Get up':waiter?.label??job?.label??bed?.label??seat?.label??gather?.label??fish?.label??'Open door';
 
-    button.hidden=visitLine?visitLine.phase!=='bite':!visitResting&&!controller.seated&&!at?.visible;focus.hidden=visitResting||!!visitLine||!at?.visible||Boolean(job&&!el('resident-job-pin').hidden)||controller.seated;
+    button.hidden=eye.mount?true:visitLine?visitLine.phase!=='bite':!visitResting&&!controller.seated&&!at?.visible;focus.hidden=!!eye.mount||visitResting||!!visitLine||!at?.visible||Boolean(job&&!el('resident-job-pin').hidden)||controller.seated;
     if(!focus.hidden)focus.style.translate=Math.round(at.x)+'px '+Math.round(at.y)+'px';
     if(!doorPending&&now>doorNoteUntil)el('guest-door-note').hidden=true;
     const pos=other&&eye&&nav&&inside?.space===other.space&&Math.hypot(eye.x-other.x,eye.z-other.z)<18&&nav.lineClear(eye,other)
@@ -516,7 +533,7 @@ const session=createRealmCoop({
     const completed=Boolean(state||spawn);
     stopVisitRest();stopVisitFishing();clearTimeout(doorTimer);doorPending=null;inside=false;view?.setCottage(null);
     if(classPanel.dialog.open)classPanel.dialog.close();if(workDialog.open)workDialog.close();
-    active=false;view?.setTaskWaypoint(null);taskTurn(null);controller?.exit();hud.hidden=true;shell.hidden=false;
+    active=false;view?.setTaskWaypoint(null);controller?.exit();hud.hidden=true;shell.hidden=false;
     el('guest-start').hidden=true;el('guest-join').hidden=completed;
     message(reason||(completed?'The visit ended. Returning to your town.':'Enter a room code to try again.'));
     if(completed)autoHome=setTimeout(leave,4000);
@@ -590,6 +607,7 @@ const session=createRealmCoop({
     }
     if(controller.seated){if(approved.seat)return;view.setHeroPOV(controller.stand());pose=controller.pose;}
     pose.x=approved.x;pose.z=approved.z;
+    if(inside||approved.climbing||approved.grounded===false)delete pose.mount;
     if(!inside&&Number.isFinite(approved.footY)){pose.footY=approved.footY;pose.grounded=approved.grounded;pose.climbing=approved.climbing;pose.vy=0;}else{delete pose.footY;delete pose.vy;pose.grounded=true;pose.climbing=false;}
     if(changed)pose.yaw=approved.yaw;
     view.invalidate();
