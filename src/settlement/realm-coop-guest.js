@@ -1,4 +1,5 @@
-import {serviceTargets,readRestaurantPublic,menu,diningPoint,restaurantLayout} from './resident-restaurant.js';
+import {waiterWaypoint,waiterArrowPosition} from './restaurant-waypoint.js';
+import {serviceTargets,readRestaurantPublic,menu,restaurantLayout} from './resident-restaurant.js';
 import './resident-restaurant.css';
 import {homeBedInReach,homeBedView} from './resident-home.js';
 import {woolTargets,sheepInReach,useWoolTarget} from './resident-wool.js';
@@ -78,6 +79,7 @@ document.body.insertAdjacentHTML('beforeend',`
     <p class="plate" id="resident-fishing-guide" role="status" hidden></p>
     <span id="resident-job-pin" aria-hidden="true" hidden></span>
     <section id="restaurant-orders" class="plate" hidden><div class="restaurant-heading"><strong>🍽 Waiter shift</strong><button id="waiter-finish" type="button">Finish</button></div><div id="restaurant-instruction"></div></section>
+    <div id="waiter-target-arrow" hidden aria-hidden="true"><svg viewBox="0 0 64 74" focusable="false"><path d="M22 5 Q22 2 26 2 H38 Q42 2 42 5 V37 H53 Q60 37 56 43 L35 70 Q32 74 29 70 L8 43 Q4 37 11 37 H22 Z" fill="#ffde58" stroke="#513d1f" stroke-width="4.5" stroke-linejoin="round"/><path d="M26 8 H38 V34" fill="none" stroke="#fff7ca" stroke-width="3" stroke-linecap="round" opacity=".9"/></svg></div>
     <p class="plate" id="guest-door-note" role="status" hidden></p>
     <span id="guest-door-focus" aria-hidden="true" hidden></span>
     <button id="pov-interact" class="plate" type="button" hidden>Open door</button>
@@ -271,13 +273,25 @@ function waiterSend(action){
   const request=++waiterRequest;if(session.restaurant({request,action})){waiterPending=request;waiterSent=now;}
 }
 el('waiter-finish').onclick=()=>waiterSend('waiter-leave');
-function paintWaiter(){
-  const frame=waiterFrame(),panel=el('restaurant-orders');
-  panel.hidden=!frame?.waiter||!active||!!inside||settings||!rotate.hidden||workDialog.open;
-  if(panel.hidden)return;
+let waiterMarkerBounds=null,waiterMarkerNext=0;
+function paintWaiter(now){
+  const frame=waiterFrame(),panel=el('restaurant-orders'),marker=el('waiter-target-arrow');
+  panel.hidden=!frame?.waiter||!active||!!inside||settings||!rotate.hidden||workDialog.open||classPanel.dialog.open;
+  if(panel.hidden){marker.hidden=true;waiterMarkerBounds=null;return;}
   const held=frame.orders.find(o=>o.service==='guest'),pass=frame.orders.find(o=>o.service==='pass'),l=restaurantLayout(state);
-  const copy=held?'Carry '+menu[held.food].name+' to '+held.customer+' · '+Math.round(Math.hypot(controller.pose.x-diningPoint(l,held.slot).x,controller.pose.z-diningPoint(l,held.slot).z))+' m':pass?'Pick up '+menu[pass.food].name+' at SERVE counter.':'Wait for the chef to place a meal.';
-  const instruction=el('restaurant-instruction');if(instruction.textContent!==copy)instruction.textContent=copy;
+  const copy=held?'Take the meal to '+held.customer+'!':pass?'Pick up the meal!':'Wait for the chef.';
+  const instruction=el('restaurant-instruction');if(instruction.textContent!==copy){instruction.textContent=copy;waiterMarkerBounds=null;}
+  const eye=controller?.pose,target=waiterWaypoint(l,frame,eye);
+  if(!target||!view){marker.hidden=true;return;}
+  if(!waiterMarkerBounds||now>=waiterMarkerNext){
+    const screen=hud.getBoundingClientRect(),head=hud.querySelector('.pov-head').getBoundingClientRect(),p=panel.getBoundingClientRect();
+    waiterMarkerBounds={width:screen.width,height:screen.height,top:head.bottom-screen.top,panel:{left:p.left-screen.left,top:p.top-screen.top,bottom:p.bottom-screen.top}};
+    waiterMarkerNext=now+250;
+  }
+  const pos=waiterArrowPosition(eye,target,view.projectPOV,waiterMarkerBounds);
+  marker.hidden=!pos;if(!pos)return;
+  marker.style.translate=Math.round(pos.x)+'px '+Math.round(pos.y)+'px';
+  marker.style.setProperty('--waiter-turn',pos.rotation+'deg');
 }
 function visitorInteract(){
   if(stopVisitRest()||standVisit())return;
@@ -465,8 +479,8 @@ function render(now){
   if(running)state.time=Math.min(state.time+dt,targetClock+1.2);
   updateVisitFish(dt,now);
   const held=waiterFrame()?.orders.find(o=>o.service==='guest');
-  view.setResidentCarry(!inside&&!visitLine?(held?'meal:'+held.food:residentJobCarry(visitPurse.job)):null);paintWaiter();
-  view.render(running?dt:0,active,dt,step);
+  view.setResidentCarry(!inside&&!visitLine?(held?'meal:'+held.food:residentJobCarry(visitPurse.job)):null);
+  view.render(running?dt:0,active,dt,step);paintWaiter(now);
   if(active){
     const other=view.coopPoint(),eye=controller.pose,nav=controller.navigation;
     const trail=controller.route,canJump=!inside&&!visitResting&&!visitLine&&!settings&&!doorPending&&!classPanel.dialog.open&&!workDialog.open&&rotate.hidden&&!controller.seated;
