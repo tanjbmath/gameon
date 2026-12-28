@@ -229,3 +229,32 @@ test('host cottage snapshot shows only placed décor and allows read-only entry,
  assert.equal(decodeSharedTown({...packet,home:{...packet.home,x:999}}),null);
  assert.equal(decodeSharedTown({...packet,home:{...packet.home,items:[{id:'unknown',slot:'seat'}]}}),null);
 });
+
+test('restaurant handoff sends only public orders on approved guest connection and awards one receipt',async()=>{
+  const {createRestaurant,restaurantPublic,restaurantLayout,diningPoint,foodSave}=await import('../src/settlement/resident-restaurant.js');
+  const {recordVisitWaiter,claimVisitWork}=await import('../src/settlement/resident-visit-work.js');
+  const {residentWork}=await import('../src/settlement/resident-jobs.js');
+  const s=newRealm(()=>.5),game=townLife(s),nav=heroGround(s),l=restaurantLayout(s),k=l.kitchen,restaurant=createRestaurant(s,()=>0);
+  foodSave(s).bag={flour:10,water:10};restaurant.tick(0);restaurant.tick(10);
+  const scene=()=>({...sharedTownFrame(s,game.village,true,nav),restaurant:restaurantPublic(restaurant)});
+  const frame=decodeSharedTown(scene());assert(frame.state.realm.visitRestaurant);assert.equal(frame.state.realm.residentFood,undefined);
+  assert.equal(decodeSharedTown({...scene(),restaurant:{chef:true,waiter:true,orders:[{food:'constructor'}]}}),null);
+  let eye={x:k.x,z:k.z+1.8,grounded:true},response=null,received=0;
+  const opts={loadPeer:async()=>FakePeer,random:()=>new Uint8Array(10).fill(3)};
+  const host=createRealmCoop({admit:()=>({guest:'resident',spawn:spawnWalkGuest(nav)}),scene,
+    restaurant(payload){const result=restaurant.waiterAction(payload.action,12,eye,nav);host.restaurantResult({request:payload.request,frame:restaurantPublic(restaurant),receipt:result?.wage?'00000000-0000-0000-0000-000000000001:'+result.order:null});}},opts);
+  const guest=createRealmCoop({frame:()=>received++,restaurantResult:payload=>response=payload},opts);
+  try{
+    await host.host();await wait(()=>host.status().stage==='hosting');await guest.join(host.status().code);await wait(()=>host.status().stage==='approval');
+    assert.equal(guest.restaurant({action:'waiter-join'}),false);host.approve(true);await wait(()=>received>0);
+    async function action(action,request){response=null;assert(guest.restaurant({action,request}));await wait(()=>response!==null);return response;}
+    assert.equal((await action('waiter-join',1)).frame.waiter,true);
+    eye={x:k.x+1.42,z:k.z-.32,grounded:true};const picked=await action('waiter-pickup',2);const o=picked.frame.orders.find(o=>o.service==='guest');assert(o);
+    eye=diningPoint(l,o.slot);const delivered=await action('waiter-deliver',3);assert(delivered.receipt);
+    assert.equal((await action('waiter-deliver',4)).receipt,null);
+    const rows=new Map(),storage={getItem:k=>rows.get(k)??null,setItem:(k,v)=>rows.set(k,v)};
+    assert.equal((await recordVisitWaiter(delivered.receipt,storage,null)).wage,4);assert.equal(await recordVisitWaiter(delivered.receipt,storage,null),null);
+    const own=newRealm();assert.equal(claimVisitWork(own,storage),4);assert.equal(claimVisitWork(own,storage),0);assert.equal(residentWork(own).gold,4);
+    assert.equal(residentWork(s).gold,0);assert.deepEqual(foodSave(s).bag,{flour:10,water:10});
+  }finally{guest.stop();host.stop();}
+});

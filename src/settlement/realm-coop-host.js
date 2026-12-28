@@ -1,3 +1,4 @@
+import {restaurantLayout,restaurantPublic} from './resident-restaurant.js';
 import {roomSeats,publicSeats,homeSeats} from './resident-seating.js';
 import {residentLookDefaults} from './resident-profile.js';
 import {nickname,readVisitName,saveVisitName} from './realm-coop-name.js';
@@ -6,14 +7,14 @@ import {heroGround,heroLayoutKey} from './hero-pov.js';
 import {createRealmCoop} from './realm-coop-network.js';
 import {acceptedGuestPose,guestDoorTransition,guestHero,playerPose,readWalkPose,returnGuestToStreet,sharedTownFrame,spawnWalkGuest} from './realm-coop-protocol.js';
 
-export function mountRealmCoopHost({button,additionalButtons=[],dialog,statusNote,marker,view,state,village,hostEye,hostHero,isRunning}){
+export function mountRealmCoopHost({button,additionalButtons=[],dialog,statusNote,marker,view,state,restaurant,village,hostEye,hostHero,isRunning}){
   const el=id=>dialog.querySelector('#'+id),buttons=[button,...additionalButtons];
   let remote=null,guest=null,nav=null,lastGuest=0,lastCorrect=0,lastHost='',lastHostSent=0;
   let hostName=readVisitName(),guestName='',guestLook=residentLookDefaults;
   const guestAvatar=pose=>({...pose,hero:guest,...(guest==='resident'?{look:guestLook}:{})});
   el('coop-host-name').value=hostName;
   let street=null,lastDoor=-Infinity,guestRoom=null;
-  let layout='',lastNavCheck=0,message='';
+  let layout='',lastNavCheck=0,message='',lastWaiter=-Infinity,waiterToken='';
   function navigate(now){
     if(nav&&now-lastNavCheck<300)return nav;
     lastNavCheck=now;
@@ -49,19 +50,21 @@ export function mountRealmCoopHost({button,additionalButtons=[],dialog,statusNot
     requested(name,look){guestName=name;guestLook=look??residentLookDefaults;marker.textContent=guestName||'Guest';},
     ended(role,reason){
       guestName='';marker.textContent='Guest';
-      remote=guest=street=guestRoom=null;view.setCoopAvatar(null);marker.hidden=true;message=reason||'';refresh();
+      restaurant?.leaveWaiter(state.time);remote=guest=street=guestRoom=null;view.setCoopAvatar(null);marker.hidden=true;message=reason||'';refresh();
     },
     admit(){
       const path=navigate(performance.now());
+      waiterToken=crypto.randomUUID();lastWaiter=-Infinity;
       guest=guestHero(hostHero());
       remote=spawnWalkGuest(path);lastGuest=performance.now();lastCorrect=0;lastDoor=-Infinity;
       lastHost='';lastHostSent=0;
       view.setCoopAvatar(guestAvatar(remote));
       return {guest,spawn:remote,...(hostName?{name:hostName}:{})};
     },
-    scene:()=>sharedTownFrame(state,village,isRunning(),navigate(performance.now())),
+    scene:()=>({...sharedTownFrame(state,village,isRunning(),navigate(performance.now())),...(restaurant?{restaurant:restaurantPublic(restaurant)}:{})}),
     tick(now){
       const path=navigate(now);
+      const k=restaurantLayout(state)?.kitchen;if(restaurant?.waiter&&(!k||!remote||remote.space||Math.hypot(remote.x-k.x,remote.z-k.z)>12))restaurant.leaveWaiter(state.time);
       if(remote?.space){
         const shared=resolveSharedRoom(state,remote.space),site=shared?.site;
         if(!site||!guestRoom||!shared.nav.clear(remote)||site.x!==guestRoom.x||site.z!==guestRoom.z||site.angle!==guestRoom.angle){
@@ -98,6 +101,13 @@ export function mountRealmCoopHost({button,additionalButtons=[],dialog,statusNot
         return;
       }
       remote=next;lastGuest=now;view.setCoopAvatar(guestAvatar(remote));
+    },
+    restaurant(payload,now){
+      if(!restaurant||!guest||!remote||now-lastWaiter<300||!Number.isSafeInteger(payload.request)||payload.request<1||!['waiter-join','waiter-pickup','waiter-deliver','waiter-leave'].includes(payload.action))return;
+      lastWaiter=now;
+      const result=restaurant.waiterAction(payload.action,state.time,remote,navigate(now));
+      session.restaurantResult({request:payload.request,message:result?.message??'Move closer to the right station.',frame:restaurantPublic(restaurant),...(result?.wage?{receipt:waiterToken+':'+result.order}:{})});
+      view.invalidate();
     },
     door(payload,now){
       if(!guest||!remote||!Number.isSafeInteger(payload.request)||payload.request<1)return;

@@ -1,3 +1,4 @@
+import {readRestaurantPublic} from './resident-restaurant.js';
 import {personalLand,homeDecor,homeCatalog,homeImprovementLevel} from './resident-home.js';
 import {reachableSeats as reachableSeatsForVisit} from './resident-seating.js';
 import {acceptVerticalTransition,traversalRoute,traversalChoice,readTraversalChoice,walkingHeight} from './resident-traversal.js';
@@ -17,7 +18,7 @@ export const roomLabel='gameon-town-walk-v4';
 export const roomPeerId=code=>'gameon-town-walk-v4-'+code;
 export {normalizeCode};
 const maxPacket=256000;
-const types=new Set(['hello','accepted','declined','scene','pose','adjust','door','ping','bye']);
+const types=new Set(['hello','accepted','declined','scene','pose','adjust','door','ping','bye','restaurant','restaurant-result']);
 const heroIds=new Set(['vale','rune','orla']);
 const finite=(x,min,max)=>Number.isFinite(x)&&x>=min&&x<=max;
 const {left,right,top,bottom}=settlementBounds;
@@ -174,5 +175,6 @@ export function decodeSharedTown(raw){
     return ids.has(id)?[[d,id]]:[];
   }));
   frame.state.realm={watch,visitTraversal,residentHome:residentHome??undefined,castle:safeCastle,lanternFavor:lantern,people:{},relics:{},workLeads,forage:{patches:decodeRockPatches(raw.rocks,frame.state.time,frame.state.townTrees)}};
+  if(raw.restaurant!==undefined){const restaurant=readRestaurantPublic(raw.restaurant);if(!restaurant)return null;frame.state.realm.visitRestaurant=restaurant;}
   return frame;
 }

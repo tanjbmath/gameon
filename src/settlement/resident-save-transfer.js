@@ -1,3 +1,4 @@
+import {validFoodSave} from './resident-restaurant.js';
 import {decodeRealm} from './realm.js';
 import {residentJobs,residentSkills,residentWork} from './resident-jobs.js';
 import {riverSpecies} from './resident-fishing.js';
@@ -78,6 +79,7 @@ function validateResident(state){
   // Resident-only progress is lazily restored by several gameplay modules.
   // Reject malformed container/count fields rather than letting them reset.
   const r=state.realm,w=r.residentWork;
+  if(r.residentFood!==undefined&&!validFoodSave(r.residentFood))throw Error('Invalid resident food inventory.');
   const validCounts=o=>record(o)&&Object.values(o).every(nonnegative);
   if(r.residentCreated!==undefined&&typeof r.residentCreated!=='boolean')throw Error('Invalid resident character data.');
   if(w!==undefined&&(!record(w)||!nonnegative(w.gold)||!validCounts(w.skills)

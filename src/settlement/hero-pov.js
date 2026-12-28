@@ -1,3 +1,4 @@
+import {restaurantObstacles} from './resident-restaurant.js';
 import {westwatchObstacles,westwatchLadders} from './westwatch-layout.js';
 import {raisedDoor,raisedDoorWalls,stepFloorOnDoors} from './raised-doors.js';
 import {blocksScenery,sceneryTop} from './scenery-collision.js';
@@ -52,7 +53,7 @@ export function heroGround(s){
   const stairs=s.buildings.map(raisedDoor).filter(Boolean),stairIds=new Set(stairs.map(d=>d.site.id));
   const places=s.buildings.filter(p=>!hasWalkThroughCanopy(p)&&!stairIds.has(p.id))
     .concat(s.jobs.filter(j=>!j.upgrade).map(j=>j.pose));
-  const nav=makeNavigation(places,s.ownedPlots,.36,castleObstacles(s).concat(westwatchObstacles(s),canopies,homeBlocks(s),landingBlocks(s),stairs.flatMap(raisedDoorWalls)));
+  const nav=makeNavigation(places,s.ownedPlots,.36,castleObstacles(s).concat(westwatchObstacles(s),canopies,homeBlocks(s),landingBlocks(s),stairs.flatMap(raisedDoorWalls),restaurantObstacles(s)));
   nav.watchLadders=westwatchLadders(s,nav);
   if(s.realm.visitTraversal)nav.visitTraversal=s.realm.visitTraversal;
   nav.stepFloor=(p,cap)=>stepFloorOnDoors(stairs,p,cap);

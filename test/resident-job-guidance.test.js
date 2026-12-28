@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
 import {residentJobs,residentJobTarget,canUseJobTarget,finishResidentStep} from '../src/settlement/resident-jobs.js';
-import {jobStageArt,jobMarkerLabel,jobGuideText,jobStageLift,jobActionCandidate,makeJobRoute,paintJobMarker} from '../src/settlement/resident-job-guidance.js';
+import {jobStageArt,jobMarkerLabel,jobGuideText,jobStageLift,jobActionCandidate,makeJobRoute,paintJobMarker,jobTaskWaypoint} from '../src/settlement/resident-job-guidance.js';
 import {decodeRealm,newRealm,townLife} from '../src/settlement/realm.js';import {heroGround} from '../src/settlement/hero-pov.js';
 import {fernWeeds,forageStage} from '../src/settlement/resident-forage.js';import {allTownInteriors,interiorNavigation} from '../src/settlement/town-interiors.js';import {classroomJobTarget,classroomSeat} from '../src/settlement/resident-class.js';
 const eyeAt=(p,f)=>({...p,yaw:Math.atan2(f.x-p.x,f.z-p.z),pitch:0});
@@ -10,6 +10,7 @@ test('all 48 jobs and 247 saved stages have concrete marker copy and routable st
  for(const [id,j] of Object.entries(residentJobs))for(let index=0;index<j.steps.length;index++){
    stages++;s.realm.residentWork={gold:0,job:{id,index},skills:{}};const t=residentJobTarget(s,nav),key=id+' '+index;
    assert.ok(nav.route(nav.project({x:0,z:0}),t.stand),key);assert.ok(jobMarkerLabel(t),key);assert.ok(Number.isFinite(jobStageLift(t)),key);
+   const near=jobTaskWaypoint(t,t.stand,nav,t.stand),far=jobTaskWaypoint(t,{x:t.stand.x+30,z:t.stand.z+30},nav,t.stand);assert.equal(near.x,t.focus.x,key);assert.equal(near.z,t.focus.z,key);assert(far.lift>near.lift,key);
    const eye=eyeAt(t.stand,t.focus),copy=jobGuideText(t,eye,t.stand,false);assert.ok(copy.startsWith((index+1)+'/'+j.steps.length),key);
    if(t.handoff||t.classSeat)continue;
    assert.ok(Math.hypot(t.focus.x-eye.x,t.focus.z-eye.z)>.15,key);assert.ok(canUseJobTarget(t,eye,nav,s),key);assert.ok(jobActionCandidate(t,eye,project),key);
@@ -26,10 +27,10 @@ test('exact numbered weed stand and facing agree with actual action; no misleadi
    assert.ok(finishResidentStep(s,t,at,nav));assert.equal(forageStage(s,weed).cleared,true);
  }
 });
-test('guide keeps direction in the previous 1.75–2.2m dead band and uses routed waypoints',()=>{
+test('green arrow preserves routed waypoints and removes compass and distance copy',()=>{
  const t={id:'sweep',index:0,total:4,stand:{x:0,z:2},focus:{x:0,z:3},label:'Sweep doorstep',district:'residential'},eye={x:0,z:0,yaw:0};
  const waypoint={x:3,z:0},nav={lineClear:()=>false,route:()=>[waypoint,t.stand]};const next=makeJobRoute()(t,eye,nav,10);assert.deepEqual(next,waypoint);
- const copy=jobGuideText(t,eye,next,false);assert.match(copy,/1\/4/);assert.ok(copy.includes('→'));assert.match(copy,/m/);assert.ok(!copy.includes(t.label));
+ const copy=jobGuideText(t,eye,next,false);assert.match(copy,/1\/4/);assert.doesNotMatch(copy,/[↑↗→↘↓↙←↖]|\d+ m/);assert.ok(!copy.includes(t.label));const marker=jobTaskWaypoint(t,eye,nav,next);assert.equal(marker.x,waypoint.x);assert.equal(marker.z,waypoint.z);
  assert.equal(jobActionCandidate(t,{...eye,yaw:Math.PI},project),null);assert.ok(jobActionCandidate(t,eye,project));
 });
 test('exact active marker follows visible focus and avoids guide/control areas',()=>{
