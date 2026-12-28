@@ -1,3 +1,5 @@
+import {serviceTargets,readRestaurantPublic,menu,diningPoint,restaurantLayout} from './resident-restaurant.js';
+import './resident-restaurant.css';
 import {homeBedInReach,homeBedView} from './resident-home.js';
 import {woolTargets,sheepInReach,useWoolTarget} from './resident-wool.js';
 import {advanceRiverLine,castRiverLine,reelRiverFish,riverCastTarget} from './resident-fishing.js';
@@ -12,7 +14,7 @@ import {handoffCue,residentJobCue,residentJobCarry,forageGesture} from './reside
 import {abandonResidentJob,canUseJobTarget,finishResidentClass,finishResidentStep,residentDistrictName,residentJobs,residentJobTarget,residentJobUnlocked,residentWage} from './resident-jobs.js';
 import {classroomSeat,classroomJobTarget} from './resident-class.js';
 import {makeClassPanel} from './resident-class-panel.js';
-import {recordVisitJob,readVisitProfile,recordVisitFish,recordVisitMaterial} from './resident-visit-work.js';
+import {recordVisitJob,recordVisitWaiter,readVisitProfile,recordVisitFish,recordVisitMaterial} from './resident-visit-work.js';
 import {pickPOVTarget} from './pov-focus.js';
 import './resident.css';
 import {readResidentAppearance} from './resident-profile.js';
@@ -75,6 +77,7 @@ document.body.insertAdjacentHTML('beforeend',`
     <p class="plate" id="resident-job-guide" hidden></p>
     <p class="plate" id="resident-fishing-guide" role="status" hidden></p>
     <span id="resident-job-pin" aria-hidden="true" hidden></span>
+    <section id="restaurant-orders" class="plate" hidden><div class="restaurant-heading"><strong>🍽 Waiter shift</strong><button id="waiter-finish" type="button">Finish</button></div><div id="restaurant-instruction"></div></section>
     <p class="plate" id="guest-door-note" role="status" hidden></p>
     <span id="guest-door-focus" aria-hidden="true" hidden></span>
     <button id="pov-interact" class="plate" type="button" hidden>Open door</button>
@@ -149,7 +152,8 @@ function showWork(){
   if(!active||workBusy)return;
   controller.suspend();board.replaceChildren();
   counter.textContent=earnedHere+' gold earned for your own purse on this visit.';
-  if(visitPurse.job){
+  if(waiterFrame()?.waiter){const end=document.createElement('button');end.textContent='Finish waiter shift';end.onclick=()=>{waiterSend('waiter-leave');workDialog.close();};board.append(end);}
+  else if(visitPurse.job){
     const cancel=document.createElement('button');cancel.textContent='Leave current job';
     cancel.onclick=()=>{abandonResidentJob(localWorkState());workDialog.close();};board.append(cancel);
   }else for(const [id,job] of Object.entries(residentJobs).filter(([id])=>residentJobUnlocked(localWorkState(),id))){
@@ -255,6 +259,26 @@ function visitBedTarget(){
   return bed&&homeBedInReach(eye,nav,bed)?pickPOVTarget(eye,[{label:'Lie down',point:bed,lift:.8,bed}],view.projectPOV):null;
 }
 function stopVisitRest(){if(!visitResting)return false;visitResting=false;view.setHeroPOV(controller.pose);return true;}
+let waiterRequest=0,waiterPending=null,waiterSent=0;
+const waiterSeen=new Set(),waiterFrame=()=>state?.realm?.visitRestaurant;
+function waiterTarget(){
+  if(!active||inside||visitResting||settings||doorPending||workDialog.open||classPanel.dialog.open||!rotate.hidden||controller?.seated||visitorAboveGround()||visitPurse.job||visitLine||!waiterFrame())return null;
+  const eye=controller.pose,nav=controller.navigation;
+  return pickPOVTarget(eye,serviceTargets(state,waiterFrame(),eye,nav),view.projectPOV);
+}
+function waiterSend(action){
+  const now=performance.now();if(waiterPending&&now-waiterSent<2500)return;
+  const request=++waiterRequest;if(session.restaurant({request,action})){waiterPending=request;waiterSent=now;}
+}
+el('waiter-finish').onclick=()=>waiterSend('waiter-leave');
+function paintWaiter(){
+  const frame=waiterFrame(),panel=el('restaurant-orders');
+  panel.hidden=!frame?.waiter||!active||!!inside||settings||!rotate.hidden||workDialog.open;
+  if(panel.hidden)return;
+  const held=frame.orders.find(o=>o.service==='guest'),pass=frame.orders.find(o=>o.service==='pass'),l=restaurantLayout(state);
+  const copy=held?'Carry '+menu[held.food].name+' to '+held.customer+' · '+Math.round(Math.hypot(controller.pose.x-diningPoint(l,held.slot).x,controller.pose.z-diningPoint(l,held.slot).z))+' m':pass?'Pick up '+menu[pass.food].name+' at SERVE counter.':'Wait for the chef to place a meal.';
+  const instruction=el('restaurant-instruction');if(instruction.textContent!==copy)instruction.textContent=copy;
+}
 function visitorInteract(){
   if(stopVisitRest()||standVisit())return;
   if(visitLine){
@@ -262,6 +286,7 @@ function visitorInteract(){
     const line=visitLine;if(!line.counted){line.counted=true;el('resident-fishing-guide').classList.remove('bite');fishNotice('Reeling in…');void recordVisitFish(line.fish).then(p=>{if(active&&(visitLine===line||!visitLine)){if(p)guestAudio.play('catch',{volume:.8});fishNotice(p?'Caught a '+p.name.toLowerCase()+' for your own collection!':'Could not save this catch.');}});}
     view.setResidentFishing(line);return;
   }
+  const targetWaiter=waiterTarget();if(targetWaiter){waiterSend(targetWaiter.id);return;}
   const work=workTarget();
   if(!work){
     const bed=visitBedTarget();if(bed){visitResting=true;controller.suspend();view.setHeroPOV(homeBedView(bed.bed,controller.pose.id));return;}
@@ -393,7 +418,7 @@ function roster(frame,first=false){
     seen.set(person.id,{x,z,facing});
   }
   targets=seen;running=frame.running;targetClock=next.time;paintVisitWeeds();
-  view?.invalidate();
+  view?.setRestaurantController(waiterFrame());view?.invalidate();
   if(active&&inside?.space==='host-home'){const latestRoom=resolveSharedRoom(state,inside.space);if(latestRoom&&latestRoom.nav.clear(controller.pose.seatAnchor??controller.pose)){inside=latestRoom;controller.updateSpaceNavigation(inside.nav);}}
   if(active)updateVisitNote();
 }
@@ -407,7 +432,7 @@ async function load(frame){
     view=await createSettlementView(world,state,village,{extension:front,showPlayerAvatar:false,visitScenery:true,onWorldSound:guestAudio.scenePlay,onWorldSoundTrack:guestAudio.sceneTrack,cozyToon:new URLSearchParams(location.search).get('look')!=='original'});
     if(session.status().stage!=='connected')return;
     if(latest!==frame)roster(latest);
-    view.setCoopAvatar(remote);
+    view.setCoopAvatar(remote);view.setRestaurantController(waiterFrame());
     controller=createHeroPOV({surface:el('pov-surface'),joystick:el('pov-stick'),state,
       canControl:()=>active&&!visitResting&&!settings&&!doorPending&&!workDialog.open&&!classPanel.dialog.open&&rotate.hidden&&!document.hidden,
       changed:()=>view.invalidate(),leave:()=>{if(standVisit())return;if(visitLine){stopVisitFishing();return;}leave();},interact:visitorInteract,
@@ -439,7 +464,8 @@ function render(now){
     seated:controller.seated,climbing:controller.pose?.climbing,resting:visitResting,now});
   if(running)state.time=Math.min(state.time+dt,targetClock+1.2);
   updateVisitFish(dt,now);
-  view.setResidentCarry(!inside&&!visitLine?residentJobCarry(visitPurse.job):null);
+  const held=waiterFrame()?.orders.find(o=>o.service==='guest');
+  view.setResidentCarry(!inside&&!visitLine?(held?'meal:'+held.food:residentJobCarry(visitPurse.job)):null);paintWaiter();
   view.render(running?dt:0,active,dt,step);
   if(active){
     const other=view.coopPoint(),eye=controller.pose,nav=controller.navigation;
@@ -449,11 +475,11 @@ function render(now){
     tip.hidden=!(canJump&&eye&&ladder&&!eye.climbing);
     if(!tip.hidden)tip.textContent=eye.footY>=ladder.top-.08?'Move to the ladder to climb down':'Move into the ladder to climb';
     const door=doorTarget(),focus=el('guest-door-focus'),button=el('pov-interact');
-    const job=workTarget();
+    const job=workTarget(),waiter=waiterTarget();
     const bed=visitBedTarget(),seat=seatTarget(),gather=gatherTarget(),fish=fishTarget();
     if(fish)view.setResidentFishing(null,true);
-    const at=job?.at??bed?.at??seat?.at??gather?.at??fish?.at??(door&&!doorPending?view.projectPOV(door.focus.x,door.focus.z,door.lift??1.32):null);
-    button.textContent=visitLine?'Reel in':visitResting||controller.seated?'Get up':job?.label??bed?.label??seat?.label??gather?.label??fish?.label??'Open door';
+    const at=waiter?.at??job?.at??bed?.at??seat?.at??gather?.at??fish?.at??(door&&!doorPending?view.projectPOV(door.focus.x,door.focus.z,door.lift??1.32):null);
+    button.textContent=visitLine?'Reel in':visitResting||controller.seated?'Get up':waiter?.label??job?.label??bed?.label??seat?.label??gather?.label??fish?.label??'Open door';
     updateWorkGuide(eye,nav);
     button.hidden=visitLine?visitLine.phase!=='bite':!visitResting&&!controller.seated&&!at?.visible;focus.hidden=visitResting||!!visitLine||!at?.visible||Boolean(job&&!el('resident-job-pin').hidden)||controller.seated;
     if(!focus.hidden)focus.style.translate=Math.round(at.x)+'px '+Math.round(at.y)+'px';
@@ -499,6 +525,15 @@ const session=createRealmCoop({
     latest=decoded;
     if(!state)void load(decoded);
     else if(view)roster(decoded);
+  },
+  restaurantResult(payload){
+    if(!state||payload.request!==waiterPending)return;
+    waiterPending=null;const frame=readRestaurantPublic(payload.frame);if(!frame)return;
+    state.realm.visitRestaurant=frame;view?.setRestaurantController(frame);
+    doorNotice(typeof payload.message==='string'?payload.message.slice(0,110):'');
+    if(payload.receipt&&!waiterSeen.has(payload.receipt)){
+      waiterSeen.add(payload.receipt);void recordVisitWaiter(payload.receipt).then(p=>{if(p?.wage){earnedHere+=p.wage;doorNotice('Meal delivered! +4 gold for your purse.');}});
+    }
   },
   pose(payload){
     const previous=remote;

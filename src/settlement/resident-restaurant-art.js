@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import {cropPhase,foodSave,menu,restaurantLayout} from './resident-restaurant.js';
+import {cropPhase,foodSave,menu,restaurantLayout,diningPoint} from './resident-restaurant.js';
 // Lightweight, original geometry; shared materials, no new texture downloads.
 export function makeRestaurantArt(scene,state,ground,actorFactory,prop){
   const root=new THREE.Group();root.name='Hearthside open restaurant';scene.add(root);
-  const kitchen=new THREE.Group(),farm=new THREE.Group();root.add(kitchen,farm);
+  const kitchen=new THREE.Group(),farm=new THREE.Group(),dining=new THREE.Group();root.add(kitchen,farm,dining);
   const mats=new Map(),mat=(c)=>{if(!mats.has(c))mats.set(c,new THREE.MeshStandardMaterial({color:c,roughness:.88}));return mats.get(c);};
   const wood='#966040',dark='#6b4739',cream='#f7dfab',red='#b95440',green='#508b6b',metal='#535c60',stone='#9e998b';
   const boxGeo=new THREE.BoxGeometry(1,1,1),ballGeo=new THREE.SphereGeometry(1,10,7),cylGeo=new THREE.CylinderGeometry(1,1,1,12),coneGeo=new THREE.ConeGeometry(1,1,8);
@@ -20,7 +20,7 @@ export function makeRestaurantArt(scene,state,ground,actorFactory,prop){
   for(const x of [-2.55,2.55])for(const z of [-1.94,1.94]){b(kitchen,dark,x,1.2,z,.17,2.4,.17);b(kitchen,cream,x,.1,z,.25,.2,.25);}
   for(let i=0;i<8;i++){const x=-2.47+i*.70;b(kitchen,i%2?cream:red,x,2.55,-.55,.68,.1,3.20).rotation.x=.08;}
   b(kitchen,dark,0,2.36,-1.94,5.25,.13,.15);b(kitchen,dark,0,2.36,1.1,5.25,.13,.15);
-  txt(kitchen,'HEARTHSIDE KITCHEN',0,2.23,1.14,3.75,.63);
+  txt(kitchen,'HEARTHSIDE KITCHEN',0,2.42,1.14,3.3,.31);
   for(const x of [-1.55,0,1.55]){
     b(kitchen,wood,x,.45,-1.52,1.47,.9,.73);
     b(kitchen,cream,x,.96,-1.52,1.49,.13,.82);
@@ -31,12 +31,22 @@ export function makeRestaurantArt(scene,state,ground,actorFactory,prop){
   ball(kitchen,'#ede0bd',-1.35,1.12,-1.50,.13,.08,.115);
   b(kitchen,stone,0,1.11,-1.54,1.25,.32,.67);
   b(kitchen,metal,0,1.31,-1.53,1.18,.09,.65);
-  const glow=cyl(kitchen,'#ed7c32',0,1.37,-1.54,.32,.035,.32);
-  txt(kitchen,'PREP',-1.55,1.16,-1.12,1.18,.25);txt(kitchen,'STOVE',0,1.15,-1.12,1.1,.25);txt(kitchen,'SERVE',1.55,1.15,-1.12,1.18,.25);
+  const glow=cyl(kitchen,'#ed7c32',0,1.37,-1.54,.34,.035,.34);
+  txt(kitchen,'PREP',-1.55,1.01,-1.102,.72,.17);txt(kitchen,'STOVE',0,1.0,-1.10,.74,.17);txt(kitchen,'SERVE',1.55,1.0,-1.10,.78,.17);
   const dough=ball(kitchen,'#e6c898',-1.55,1.14,-1.48,.23,.065,.18);dough.visible=false;
-  const pot=cyl(kitchen,metal,0,1.54,-1.54,.28,.31,.28);
-  cyl(kitchen,'#b3bdb5',0,1.72,-1.54,.3,.04,.3);ball(kitchen,dark,0,1.78,-1.54,.08,.05,.08);
-  b(kitchen,dark,.36,1.52,-1.54,.2,.055,.08);
+  // Open frying pan. The ingredients are visible inside during cooking.
+  const pan=new THREE.Group();pan.position.set(0,1.43,-1.48);kitchen.add(pan);
+  cyl(pan,'#272e32',0,0,0,.43,.10,.43);
+  const rim=new THREE.Mesh(new THREE.TorusGeometry(.40,.027,8,24),mat('#6c7879'));rim.rotation.x=Math.PI/2;rim.position.y=.065;pan.add(rim);
+  b(pan,'#34322e',.60,.03,0,.44,.08,.105);b(pan,wood,.81,.03,0,.22,.095,.125);
+  const panBread=ball(pan,'#e5ad53',0,.09,0,.29,.05,.24),panSoup=cyl(pan,'#e29738',0,.08,0,.33,.035,.33);
+  const panEgg=ball(pan,'#fff3da',0,.10,0,.28,.04,.22),panYolk=ball(pan,'#ffca35',0,.13,0,.10,.055,.10);
+  const rawFood=[ball(pan,'#e8c485',-.16,.08,-.08,.095,.055,.08),ball(pan,'#ed8b31',.13,.08,.08,.08,.055,.075),ball(pan,'#f6e6bf',.06,.075,-.13,.08,.05,.07)];
+  const badge=document.createElement('canvas');badge.width=badge.height=128;const bc=badge.getContext('2d');
+  bc.beginPath();bc.arc(64,64,52,0,2*Math.PI);bc.fillStyle='#25a754';bc.fill();bc.strokeStyle='#e6ffe1';bc.lineWidth=7;bc.stroke();
+  bc.strokeStyle='white';bc.lineWidth=13;bc.lineCap='round';bc.lineJoin='round';bc.beginPath();bc.moveTo(37,65);bc.lineTo(55,82);bc.lineTo(91,46);bc.stroke();
+  const checkTexture=new THREE.CanvasTexture(badge);checkTexture.colorSpace=THREE.SRGBColorSpace;
+  const check=new THREE.Sprite(new THREE.SpriteMaterial({map:checkTexture,depthTest:false}));check.renderOrder=30;check.scale.set(.32,.32,1);check.position.set(0,1.78,-1.48);kitchen.add(check);
   b(kitchen,stone,.65,1.95,-1.84,.26,1.06,.28);
   for(let i=0;i<3;i++)cyl(kitchen,'#e7ece0',1.22+i*.28,1.06,-1.46,.14,.045,.14);
   // Low side counters and a water urn, also using the designated walk-safe layout.
@@ -51,7 +61,15 @@ export function makeRestaurantArt(scene,state,ground,actorFactory,prop){
   const bread=ball(served,'#e5ad53',0,.12,0,.22,.10,.15);
   const soup=cyl(served,'#d99138',0,.11,0,.23,.12,.23);
   const egg=ball(served,'#fff5dc',0,.12,0,.22,.045,.15),yolk=ball(served,'#ffcb37',0,.165,0,.085,.055,.085);
-  const steam=Array.from({length:4},(_,i)=>ball(kitchen,'#e7e3c9',0,1.9+i*.1,-1.55,.065,.075,.065));
+  const steam=Array.from({length:4},(_,i)=>ball(kitchen,'#e7e3c9',0,1.5+i*.1,-1.55,.04,.06,.04));
+  const diningTables=[],tableMeals=[];
+  for(let i=0;i<2;i++){const table=new THREE.Group();dining.add(table);diningTables.push(table);
+    for(const x of [-.4,.4])for(const z of [-.31,.31])b(table,dark,x,.36,z,.1,.72,.1);
+    b(table,wood,0,.75,0,1.05,.10,.85);b(table,cream,0,.81,0,.85,.035,.62);
+    b(table,dark,0,.27,.64,.86,.10,.32);for(const x of [-.35,.35])b(table,dark,x,.12,.64,.09,.24,.25);
+  }
+  for(let i=0;i<3;i++){const meal=new THREE.Group();dining.add(meal);cyl(meal,'#fff4d4',0,0,0,.17,.035,.16);ball(meal,'#e7a74b',0,.055,0,.12,.055,.10);tableMeals.push(meal);}
+  const waiterTray=new THREE.Group();dining.add(waiterTray);cyl(waiterTray,'#f5ead3',0,0,0,.25,.04,.23);ball(waiterTray,'#dda647',0,.08,0,.15,.06,.13);
   // Small produce garden and nesting coop. Food grows in this player's
   // saved beds; the autonomous town crops and harvest remain independent.
   b(farm,'#957454',0,.04,0,5.0,.07,3.15);
@@ -86,8 +104,9 @@ export function makeRestaurantArt(scene,state,ground,actorFactory,prop){
   txt(farm,'SUNMEADOW PRODUCE',0,1.36,-1.58,2.9,.48);
   for(const x of [-1.32,1.32])b(farm,dark,x,.7,-1.59,.10,1.35,.12);
   // Four reusable KayKit actors: a resident chef and at most three visitors.
-  let cookActor=null;const patrons=[];
+  let cookActor=null,waiterActor=null;const patrons=[];
   function actor(index){
+    if(index===-2)return waiterActor??=actorFactory({id:'hearthside-waiter',model:'keeper',role:'home',facing:0,tint:'#cee8a7'});
     if(index===-1){return cookActor??=actorFactory({id:'hearthside-chef',model:'keeper',role:'home',facing:0,tint:'#ffe2c1'});}
     return patrons[index]??=actorFactory({id:'restaurant-customer-'+index,model:['hero','guardian','keeper'][index],role:'home',facing:0,tint:['#c8e8ce','#d1dcf4','#f5d4c1'][index]});
   }
@@ -100,29 +119,43 @@ export function makeRestaurantArt(scene,state,ground,actorFactory,prop){
   let stamp='';
   return function draw(controller,dt,still=false){
     const l=restaurantLayout(state);root.visible=!!l;
-    if(!l){if(cookActor)cookActor.group.visible=false;for(const a of patrons)if(a)a.group.visible=false;return;}
+    if(!l){if(waiterActor)waiterActor.group.visible=false;if(cookActor)cookActor.group.visible=false;for(const a of patrons)if(a)a.group.visible=false;return;}
     const {kitchen:k,farm:f}=l;
     kitchen.position.set(k.x,ground(k.x,k.z),k.z);farm.position.set(f.x,ground(f.x,f.z),f.z);
-    const chef=actor(-1),now=state.time,orders=controller?.orders??[],phase=controller?.phase;
-    const autoCooking=!controller?.chef&&orders.length>0;
+    const chef=actor(-1),waiter=actor(-2),now=state.time,orders=controller?.orders??[],phase=controller?.phase;
+    const pending=orders.find(o=>o.service==='waiting'),autoCooking=!controller?.chef&&!!pending;
     place(chef,k.x+(controller?.chef?2.65:0),k.z+(controller?.chef?-1.1:-.70),controller?.chef?-.9:Math.PI,autoCooking?'talk':'idle',dt);
-    const cooking=autoCooking||phase?.stage==='cooking';
-    dough.visible=phase?.stage==='prepared'||autoCooking&&now<orders[0].autoAt-5;
-    glow.visible=cooking;pot.rotation.z=cooking&&!still?Math.sin(now*4)*.025:0;
-    for(let i=0;i<steam.length;i++){const p=steam[i];p.visible=cooking;p.position.x=Math.sin(now*2+i)*.12;p.position.y=1.82+((now*.18+i*.17)%1)*.6;p.scale.setScalar(.065+((now*.18+i*.17)%1)*.075);}
-    const food=phase?.stage==='ready'?phase.food:autoCooking&&now>orders[0].autoAt-2?orders[0].food:null;
+    const cooking=autoCooking||phase?.stage==='cooking',panFood=phase?.stage==='cooking'||phase?.stage==='ready'?phase.food:autoCooking?pending.food:null;
+    dough.visible=false;glow.visible=cooking;pan.rotation.z=cooking&&!still?Math.sin(now*4)*.025:0;
+    panBread.visible=panFood==='flatbread';panSoup.visible=panFood==='soup';panEgg.visible=panYolk.visible=panFood==='eggToast';
+    rawFood.forEach((m,i)=>m.visible=phase?.stage==='loading'&&i<(phase.loaded?Object.values(phase.loaded).reduce((a,b)=>a+b,0):2));
+    check.visible=phase?.stage==='ready';check.position.y=1.78+(still?0:Math.sin(now*5)*.025);
+    for(let i=0;i<steam.length;i++){const p=steam[i];p.visible=cooking;p.position.x=Math.sin(now*2+i)*.12;p.position.y=1.52+((now*.32+i*.22)%1)*.55;p.scale.setScalar(.04+((now*.32+i*.22)%1)*.065);}
+    const food=orders.find(o=>o.service==='pass')?.food??null;
     served.visible=!!food;bread.visible=food==='flatbread'||food==='eggToast';soup.visible=food==='soup';egg.visible=yolk.visible=food==='eggToast';
+    for(let i=0;i<2;i++){const t=l.dining[i];diningTables[i].visible=!l.compact;diningTables[i].position.set(t.x,ground(t.x,t.z),t.z);}
     for(let i=0;i<3;i++){
-      const o=orders[i];if(!o){if(patrons[i])patrons[i].group.visible=false;continue;}
+      const o=orders.find(o=>o.slot===i);const meal=tableMeals[i];meal.visible=o?.service==='eating';
+      if(!o){if(patrons[i])patrons[i].group.visible=false;continue;}
+      const t=l.dining[i===2?1:0],x=l.compact?t.x+(i===2?-.95:.95):t.x+(i===1?.28:-.30),z=l.compact?t.z+(i===1?.4:-.4):t.z+.63;
+      meal.position.set(l.compact?t.x:x,ground(t.x,t.z)+(l.compact?1.02:.86),t.z);
       const a=actor(i),progress=Math.min(1,Math.max(0,(now-o.arrives)/2.5));
-      place(a,k.x+(i-1)*1.18+(1-progress)*2.9,k.z+1.25+(1-progress)*.85,progress<1?-Math.PI/2:Math.PI,progress<1?'walk':'idle',dt);
+      place(a,x+(1-progress)*.65,z+(1-progress)*1.6,progress<1?Math.PI:Math.PI,progress<1?'walk':l.compact?'idle':'sit',dt);
+      if(progress>=1&&!l.compact)a.group.position.y+=.25;
     }
+    const delivery=orders.find(o=>o.service==='npc');waiterTray.visible=!!delivery;
+    if(delivery){const end=diningPoint(l,delivery.slot),p=Math.min(1,Math.max(0,(now-delivery.serviceAt)/3)),start={x:k.x+1.42,z:k.z-.60},mid={x:k.x,z:k.z+1.4};
+      const a=p<.45?start:mid,b=p<.45?mid:end,f=p<.45?p/.45:(p-.45)/.55;
+      const x=a.x+(b.x-a.x)*f,z=a.z+(b.z-a.z)*f,yaw=Math.atan2(b.x-a.x,b.z-a.z);
+      place(waiter,x,z,yaw,'walk',dt);waiterTray.position.set(x+Math.sin(yaw)*.35,ground(x,z)+1.1,z+Math.cos(yaw)*.35);
+    }else place(waiter,k.x+2.65,k.z+.25,-Math.PI/2,'idle',dt);
+    if(controller?.waiter&&!delivery)waiter.group.visible=false;
     if(state.realm.residentCreated){
       const data=foodSave(state);for(const [id,v]of Object.entries(crops)){const p=cropPhase(state,id);v.shoots.visible=p==='growing';v.ripe.visible=p==='ripe';}
       for(const e of eggs)e.visible=now>=data.eggAt;
     }else{for(const v of Object.values(crops)){v.shoots.visible=false;v.ripe.visible=true;}for(const e of eggs)e.visible=true;}
     mill.visible=!l.hasMill;
     hen.rotation.y=still?.65:Math.sin(now*.75)*.8;hen.position.y=.17+(still?0:Math.sin(now*3)*.022);
-    const next=JSON.stringify([k,f,l.hasMill,controller?.chef,orders.map(o=>o.id),phase?.stage]);const changed=stamp!==next;stamp=next;return changed;
+    const next=JSON.stringify([k,f,l.hasMill,controller?.chef,controller?.waiter,orders.map(o=>[o.id,o.service]),phase?.stage]);const changed=stamp!==next;stamp=next;return changed;
   };
 }

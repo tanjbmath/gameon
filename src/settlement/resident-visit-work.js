@@ -33,6 +33,16 @@ export function recordVisitJob(id,storage=localStorage,locks=globalThis.navigato
   };
   return locks?.request?locks.request(visitWorkKey,add):Promise.resolve(add());
 }
+// The authoritative host issues a unique receipt only on a completed delivery.
+export function recordVisitWaiter(receipt,storage=localStorage,locks=globalThis.navigator?.locks){
+  if(typeof receipt!=='string'||!/^[a-f0-9-]{36}:[1-9][0-9]{0,15}$/.test(receipt))return Promise.resolve(null);
+  const add=()=>{try{const out=cleanLedger(JSON.parse(storage.getItem(visitWorkKey))),key='waiter:'+receipt;
+    if(Object.hasOwn(out.cooldowns,key)||Object.keys(out.cooldowns).length>=500)return null;
+    out.cooldowns[key]=Date.now()+86400000;out.gold=Math.min(Number.MAX_SAFE_INTEGER,out.gold+4);
+    storage.setItem(visitWorkKey,JSON.stringify(out));return {wage:4};
+  }catch{return null;}};
+  return locks?.request?locks.request(visitWorkKey,add):Promise.resolve(add());
+}
 export function recordVisitFish(id,storage=localStorage,locks=globalThis.navigator?.locks){
   if(!Object.hasOwn(riverSpecies,id)||!storage?.getItem||!storage?.setItem)return Promise.resolve(null);
   const add=()=>{try{if(readVisitProfile(storage).rod<riverSpecies[id].rod)return null;const out=cleanLedger(JSON.parse(storage.getItem(visitWorkKey)));out.fish[id]=Math.min(Number.MAX_SAFE_INTEGER,out.fish[id]+1);storage.setItem(visitWorkKey,JSON.stringify(out));return {name:riverSpecies[id].name};}catch{return null;}};

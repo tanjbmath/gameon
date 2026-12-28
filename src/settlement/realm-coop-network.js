@@ -86,6 +86,8 @@ export function createRealmCoop(hooks,options={}){
       if(type==='pose'&&time-lastPose>=45){
         lastPose=lastReceive=time;hooks.pose?.(payload,time);return;
       }
+      if(type==='restaurant'&&hosting){lastReceive=time;hooks.restaurant?.(payload,time);return;}
+      if(type==='restaurant-result'&&!hosting){lastReceive=time;hooks.restaurantResult?.(payload);return;}
       if(type==='door'&&hosting){lastReceive=time;hooks.door?.(payload,time);return;}
       if(!hosting&&type==='scene'){lastReceive=time;hooks.frame?.(payload.frame);}
       if(!hosting&&type==='adjust'){lastReceive=time;hooks.adjust?.(payload);}
@@ -137,6 +139,8 @@ export function createRealmCoop(hooks,options={}){
   }
   return {status,host:()=>begin('host'),join:code=>begin('guest',code),approve,
     pose:body=>stage==='connected'&&(!link?.dataChannel||link.dataChannel.bufferedAmount<32000)&&post('pose',body),
+    restaurant:body=>role==='guest'&&stage==='connected'&&post('restaurant',body),
+    restaurantResult:body=>role==='host'&&stage==='connected'&&post('restaurant-result',body),
     door:body=>role==='guest'&&stage==='connected'&&post('door',body),
     adjust:body=>role==='host'&&stage==='connected'&&post('adjust',body),
     stop:message=>{if(stage==='connected')post('bye');stop(message);}

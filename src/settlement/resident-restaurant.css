@@ -14,3 +14,5 @@
 .restaurant-board{border-inline-start:4px solid #d5ad62;padding-inline-start:10px}
 @media(max-height:500px){#restaurant-orders{width:min(190px,31vw);max-height:calc(100dvh - var(--pov-header-end,55px) - 122px);padding:5px}.restaurant-heading{font-size:12px}.restaurant-order{min-height:32px;padding:3px;gap:4px}.order-icon{font-size:17px}.restaurant-order b{font-size:10px}.restaurant-order small,#restaurant-instruction,#restaurant-bag{font-size:9px}}
 @media(max-width:400px) and (orientation:portrait){#restaurant-orders{width:46vw;padding:6px}.restaurant-heading{font-size:12px}.restaurant-heading button{padding:2px 5px}.restaurant-order{gap:3px}.restaurant-order b{font-size:11px}}
+
+@media(max-height:500px){.restaurant-heading button,.restaurant-small{min-height:22px;padding:2px 6px;font-size:10px}#restaurant-instruction{padding:3px 1px}#restaurant-bag{padding:2px 1px;line-height:1.2}}

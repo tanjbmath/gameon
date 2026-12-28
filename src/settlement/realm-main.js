@@ -310,7 +310,7 @@ async function openCoop(){
   try{
     const {mountRealmCoopHost}=await import('./realm-coop-host.js');
     coopHost=mountRealmCoopHost({button:coopButton,additionalButtons:[povCoopButton],dialog:coopDialog,statusNote:$('#coop-visit-note'),marker:$('#coop-guest-tag'),
-      view,state:s,village:game.village,isRunning:()=>!paused&&!expeditionView,
+      view,state:s,restaurant,village:game.village,isRunning:()=>!paused&&!expeditionView,
       hostHero:()=>residentId,
       hostEye:()=>coopEye()});
   }catch{$('#coop-state').textContent='Co-op could not open. Reload the game to try again.';}
@@ -1407,19 +1407,20 @@ function paintRestaurant(){
   const visible=!!povHero&&restaurant.chef&&!cottageInside&&!controlsOpen&&!povStatus&&rotatePanel.hidden;
   foodQueue.hidden=!visible;if(!visible)return;
   const bag=foodBag(s),phase=restaurant.phase,orders=restaurant.orders,remaining=phase?.stage==='cooking'?Math.max(0,Math.ceil(phase.readyAt-s.time)):null;
-  const stamp=JSON.stringify([orders.map(o=>o.id),phase?.id,phase?.stage,remaining,bag,restaurant.notice]);
+  const stamp=JSON.stringify([orders.map(o=>[o.id,o.service]),phase?.id,phase?.stage,phase?.loaded,remaining,bag,restaurant.notice]);
   if(stamp===restaurantStamp)return;restaurantStamp=stamp;
   queueList.replaceChildren(...orders.map((o,i)=>{
     const d=menu[o.food],row=document.createElement('button'),active=o.id===phase?.id;
-    row.type='button';row.className='restaurant-order';row.setAttribute('aria-pressed',String(active));row.disabled=!!phase&&phase.stage!=='selected';
-    const need=missingIngredients(s,o.food);row.innerHTML='<span class="order-icon" aria-hidden="true">'+d.icon+'</span><span><b>'+esc(d.name)+'</b><small>'+esc(o.customer)+' · '+(active&&phase?.stage==='ready'?'Ready!':need.length?'Need '+need.map(([k,n])=>n+' '+ingredients[k]).join(', '):d.gold+' gold')+'</small></span>';
+    row.type='button';row.className='restaurant-order';row.setAttribute('aria-pressed',String(active));row.disabled=o.service!=='waiting'||!!phase&&phase.stage!=='selected';
+    const need=missingIngredients(s,o.food);row.innerHTML='<span class="order-icon" aria-hidden="true">'+d.icon+'</span><span><b>'+esc(d.name)+'</b><small>'+esc(o.customer)+' · '+(o.service==='eating'?'Served ✓':o.service!=='waiting'?'With waiter':active&&phase?.stage==='ready'?'Ready!':need.length?'Need '+need.map(([k,n])=>n+' '+ingredients[k]).join(', '):d.gold+' gold')+'</small></span>';
     row.onclick=()=>{restaurant.select(o.id);paintRestaurant();};return row;
   }));
   const detail=phase?menu[phase.food]:null;
-  const text=!phase?'Waiting for a customer…':phase.stage==='selected'?'Prepare '+detail.name+' · '+Object.entries(detail.ingredients).map(([k,n])=>n+' '+ingredients[k].toLowerCase()).join(' + '):phase.stage==='prepared'?'Move to the stove.':phase.stage==='cooking'?'Cooking · '+remaining+'s': 'Ready! Serve at the pass.';
-  queueInstruction.replaceChildren(document.createTextNode(text));
-  if(phase&&phase.stage!=='selected'){const cancel=document.createElement('button');cancel.type='button';cancel.className='restaurant-small';cancel.textContent='Cancel dish';cancel.onclick=()=>{restaurant.cancel();paintRestaurant();};queueInstruction.append(cancel);}
-  queueBag.textContent=Object.entries(bag).map(([k,n])=>ingredients[k]+' '+n).join(' · ');
+  const nextIngredient=restaurant.nextIngredient();
+  const text=!phase?'Waiting for a customer…':nextIngredient?'Aim at pan · Add '+ingredients[nextIngredient].toLowerCase()+' ('+(phase.loaded?.[nextIngredient]??0)+'/'+detail.ingredients[nextIngredient]+')':phase.stage==='cooking'?'Cooking · '+remaining+'s':phase.stage==='ready'?'✓ Ready! Pick up the meal.':'Carry the meal to SERVE counter.';
+    queueInstruction.replaceChildren(document.createTextNode(text));
+  if(phase&&phase.stage!=='selected'){const cancel=document.createElement('button');cancel.type='button';cancel.className='restaurant-small';cancel.textContent='Cancel';cancel.onclick=()=>{restaurant.cancel();paintRestaurant();};queueInstruction.append(cancel);}
+  queueBag.textContent=Object.entries(bag).map(([k,n])=>ingredients[k]+' '+Math.max(0,n-(phase?.loaded?.[k]??0))).join(' · ');
 }
 $('#restaurant-stop').onclick=()=>{restaurant.stop(s.time);foodDestination=null;paintRestaurant();view.invalidate();};
 document.addEventListener('keydown',e=>{
@@ -1432,11 +1433,11 @@ function useRestaurant(target){
   if(!restaurant.targets(heroPOV.pose,heroPOV.navigation).some(p=>p.id===id))return;
   let result=null;
   if(id==='help'){if(residentWork(s).job||!restaurant.help(s.time))return;foodDestination=null;restaurantStamp='';paintRestaurant();view.invalidate();return;}
-  if(['prep','cook','serve'].includes(id))result=restaurant.perform(id,s.time);
+  if(['insert','pickup','serve'].includes(id))result=restaurant.perform(id,s.time);
   else result=gatherFood(s,id);
   if(!result)return;
   lastJobStep=now;
-  if(result.motion){const motion=result.motion==='mill'?'saw':result.motion==='water'?'pour':result.motion==='prep'?'saw':result.motion==='cook'?'pour':'write';
+  if(result.motion){const motion=result.motion==='mill'?'saw':result.motion==='water'?'pour':result.motion==='insert'?'pour':result.motion==='pickup'?'gather':'write';
     const tool=result.motion==='water'?'bucket':null;
     view.restaurantGesture({tool,motion,sound:result.motion==='serve'?'gift':result.motion==='water'?'water':'crate'},target.point);
   }
@@ -1503,7 +1504,7 @@ function frame(now) {
     const storyCarry=chapterId==='landing'?
       r.landing?.carrying&&landingPaths[r.landing.path]?.carry:
       chapter?.carrying&&chapterCatalog[chapterId]?.choices[chapter.choice]?.carry;
-    view.setResidentCarry(povHero&&!heroPOV.seated&&!cottageInside&&!riverLine?(storyCarry||residentJobCarry(work)):null);
+    view.setResidentCarry(povHero&&!heroPOV.seated&&!cottageInside&&!riverLine?(restaurant.phase?.stage==='carrying'?'meal:'+restaurant.phase.food:storyCarry||residentJobCarry(work)):null);
     view.render(delta,!!povHero||input.active(),Math.min(.25,delta),heroWalk);
     updateResidentStar(!povHero?view.residentMarkerPoint():null);
     if(povHero){

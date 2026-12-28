@@ -41,6 +41,10 @@ export function createHeroHands(assets){
   const cache=new Map(),gait={phase:0,amount:0};
   let active=[],heroId=null,fov=55,ratio=1,framing=heroHandFraming(ratio,fov);
   let work=null,carrying=null,residentOutfit=null,decorativeHandheld=null;
+  const meal=new THREE.Group();layer.add(meal);meal.visible=false;
+  const plate=new THREE.Mesh(new THREE.CylinderGeometry(.17,.145,.025,24),new THREE.MeshStandardMaterial({color:'#f5ecd5',roughness:.65}));meal.add(plate);
+  const food=new THREE.Mesh(new THREE.SphereGeometry(.12,16,10),new THREE.MeshStandardMaterial({color:'#deab53'}));food.scale.set(1,.38,.8);food.position.y=.045;meal.add(food);
+  const yolk=new THREE.Mesh(new THREE.SphereGeometry(.043,12,8),new THREE.MeshStandardMaterial({color:'#ffc233'}));yolk.scale.y=.55;yolk.position.y=.09;meal.add(yolk);
   function swingWork(tool,motion){
     work={tool:assets[tool]?tool:null,motion,at:performance.now()};
   }
@@ -99,7 +103,10 @@ export function createHeroHands(assets){
     const saw=motion==='saw'?Math.sin((performance.now()-work.at)/480*Math.PI*6)*beat:0;
     const carried=heroId==='resident'&&carrying;
     const styleProp=heroId==='resident'&&!work&&!carried&&assets[decorativeHandheld]?decorativeHandheld:null;
-    const held=work?.tool??carried??styleProp;
+    const carryMeal=typeof carried==='string'&&carried.startsWith('meal:');
+    meal.visible=carryMeal;
+    if(carryMeal){const kind=carried.slice(5);food.material.color.set(kind==='eggToast'?'#fff1cd':kind==='soup'?'#c87531':'#dfa94a');yolk.visible=kind==='eggToast';meal.position.set(0,-halfHeight*.37,-.64);meal.rotation.x=.15; }
+    const held=work?.tool??(carryMeal?null:carried)??styleProp;
     function idWork(){
       if(heroId!=='resident'||!work||reduced){work=null;return 0;}
       const fraction=(performance.now()-work.at)/480;
@@ -150,5 +157,5 @@ export function createHeroHands(assets){
       renderer.render(layer,camera);
     }finally{renderer.autoClear=autoClear;}
   }
-  return {select,draw,swingWork,setWorkCarry:tool=>{carrying=assets[tool]?tool:null;},settling:()=>gait.amount>0||!!work};
+  return {select,draw,swingWork,setWorkCarry:tool=>{carrying=assets[tool]||typeof tool==='string'&&/^meal:(flatbread|soup|eggToast)$/.test(tool)?tool:null;},settling:()=>gait.amount>0||!!work};
 }
