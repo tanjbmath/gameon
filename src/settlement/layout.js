@@ -122,11 +122,11 @@ const indexAt = (i, j) => j * columns + i;
 const coordinate = id => ({ x: left + id % columns * step, z: top + Math.floor(id / columns) * step });
 const inBounds = ({x,z}) => x >= left && x <= right && z >= top && z <= bottom;
 
-export function makeNavigation(placements, ownedPlots = [], padding=clearance, extraBoxes=[]) {
+export function makeNavigation(placements, ownedPlots = [], padding=clearance, extraBoxes=[], pointAllowed=null) {
   const boxes = obstacles(placements).concat(extraBoxes);
   const lockedPlots = Object.entries(landPlots).filter(([id])=>!ownedPlots.includes(id)).map(([,plot])=>plot.bounds);
   const walkable = point => ((point.z>-23)||ridgeGrade(point.x,point.z)<1.57) && clear(point,boxes,padding) && !lockedPlots.some(([left,right,top,bottom])=>
-    point.x > left && point.x < right && point.z > top && point.z < bottom);
+    point.x > left && point.x < right && point.z > top && point.z < bottom) && (!pointAllowed||pointAllowed(point));
   const available = new Uint8Array(nodes);
   function cellClear(id) {
     if (!available[id]) {
@@ -136,7 +136,7 @@ export function makeNavigation(placements, ownedPlots = [], padding=clearance, e
     return available[id] === 2;
   }
   function lineClear(a, b) {
-    const samples = Math.max(1, Math.ceil(distance(a, b) / 0.31));
+    const samples = Math.max(1, Math.ceil(distance(a, b) / (pointAllowed?.14:.31)));
     for (let i = 0; i <= samples; i++) {
       const t = i / samples;
       if (!walkable({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t })) return false;
@@ -195,6 +195,7 @@ export function makeNavigation(placements, ownedPlots = [], padding=clearance, e
         const i = x + dx, j = z + dz, candidate = indexAt(i, j);
         if (i < 0 || j < 0 || i >= columns || j >= rowsInGrid || !cellClear(candidate) || closed[candidate]) continue;
         if (dx && dz && (!cellClear(indexAt(i, z)) || !cellClear(indexAt(x, j)))) continue;
+        if(pointAllowed&&!lineClear(coordinate(current),coordinate(candidate)))continue;
         const cost = costs[current] + Math.hypot(dx, dz);
         if (cost >= costs[candidate]) continue;
         if (!queue.includes(candidate)) queue.push(candidate);

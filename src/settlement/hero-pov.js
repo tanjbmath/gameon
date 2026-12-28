@@ -53,7 +53,20 @@ export function heroGround(s){
   const stairs=s.buildings.map(raisedDoor).filter(Boolean),stairIds=new Set(stairs.map(d=>d.site.id));
   const places=s.buildings.filter(p=>!hasWalkThroughCanopy(p)&&!stairIds.has(p.id))
     .concat(s.jobs.filter(j=>!j.upgrade).map(j=>j.pose));
-  const nav=makeNavigation(places,s.ownedPlots,.36,castleObstacles(s).concat(westwatchObstacles(s),canopies,homeBlocks(s),landingBlocks(s),stairs.flatMap(raisedDoorWalls),restaurantObstacles(s)));
+  const extras=castleObstacles(s).concat(westwatchObstacles(s),canopies,homeBlocks(s),landingBlocks(s),stairs.flatMap(raisedDoorWalls),restaurantObstacles(s));
+  const nav=makeNavigation(places,s.ownedPlots,.36,extras);
+  // Only restaurant guidance needs the extra scenery-aware survey. Normal
+  // walking, jumping, NPC routes and existing jobs keep their original nav.
+  // Regrowing bushes/rocks invalidate the guidance grid periodically, and
+  // each line check tests their current physical height.
+  let guidance=null,guidanceAt=-Infinity;
+  nav.foodNavigation=()=>{
+    if(!guidance||s.time-guidanceAt>=5||s.time<guidanceAt){
+      guidanceAt=s.time;
+      guidance=makeNavigation(places,s.ownedPlots,.36,extras,p=>sceneryTop(s,p,.19)<=elevation(p.x,p.z)+.26);
+    }
+    return guidance;
+  };
   nav.watchLadders=westwatchLadders(s,nav);
   if(s.realm.visitTraversal)nav.visitTraversal=s.realm.visitTraversal;
   nav.stepFloor=(p,cap)=>stepFloorOnDoors(stairs,p,cap);

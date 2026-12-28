@@ -1,5 +1,5 @@
 import {taskWaypoint,taskTurnMarkup,createTaskTurnCue} from './task-waypoint.js';
-import {waiterWaypoint} from './restaurant-waypoint.js';
+import {createRestaurantGuide,waiterRestaurantGoal} from './restaurant-route.js';
 import {serviceTargets,readRestaurantPublic,menu,restaurantLayout} from './resident-restaurant.js';
 import './resident-restaurant.css';
 import {homeBedInReach,homeBedView} from './resident-home.js';
@@ -263,6 +263,7 @@ function visitBedTarget(){
 }
 function stopVisitRest(){if(!visitResting)return false;visitResting=false;view.setHeroPOV(controller.pose);return true;}
 let waiterRequest=0,waiterPending=null,waiterSent=0;
+const waiterGuide=createRestaurantGuide();
 const waiterSeen=new Set(),waiterFrame=()=>state?.realm?.visitRestaurant;
 function waiterTarget(){
   if(!active||inside||visitResting||settings||doorPending||workDialog.open||classPanel.dialog.open||!rotate.hidden||controller?.seated||visitorAboveGround()||visitPurse.job||visitLine||!waiterFrame())return null;
@@ -282,7 +283,7 @@ function paintWaiter(){
   const held=frame.orders.find(o=>o.service==='guest'),pass=frame.orders.find(o=>o.service==='pass'),l=restaurantLayout(state);
   const copy=held?'Take the meal to '+held.customer+'!':pass?'Pick up the meal!':'Wait for the chef.';
   const instruction=el('restaurant-instruction');if(instruction.textContent!==copy)instruction.textContent=copy;
-  return waiterWaypoint(l,frame,controller?.pose);
+  return waiterGuide.waypoint(waiterRestaurantGoal(l,frame),controller?.pose,controller?.navigation);
 }
 
 function visitorInteract(){

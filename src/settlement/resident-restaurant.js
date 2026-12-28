@@ -153,23 +153,23 @@ export function diningPoint(l,slot){
 }
 export function serviceTargets(s,frame,eye,nav){
   const l=restaurantLayout(s);if(!l||!frame||!eye||!nav||eye.space||eye.seat||eye.climbing||eye.grounded===false)return [];
-  const k=l.kitchen,out=[],add=(id,label,p,lift=1)=>{if(Math.hypot(eye.x-p.x,eye.z-p.z)<=2.15&&nav.lineClear(eye,p))out.push({id,label,point:p,lift});};
+  const k=l.kitchen,out=[],add=(id,label,p,lift=1,focus=p)=>{if(Math.hypot(eye.x-p.x,eye.z-p.z)<=2.15&&nav.lineClear(eye,p))out.push({id,label,point:focus,lift});};
   if(!frame.waiter)add('waiter-join','Help out · Waiter',{x:k.x,z:k.z+1.1});
   else {
     const held=frame.orders.find(o=>o.service==='guest'),pass=frame.orders.find(o=>o.service==='pass');
-    if(held)add('waiter-deliver','Serve '+held.customer,diningPoint(l,held.slot),1);
-    else if(pass)add('waiter-pickup','Pick up '+menu[pass.food].name,{x:k.x+1.42,z:k.z-.62},1.16);
+    if(held)add('waiter-deliver','Serve '+held.customer,diningPoint(l,held.slot),1,l.dining[held.slot===2?1:0]);
+    else if(pass){const p=restaurantStation(l,'serve');add('waiter-pickup','Pick up '+menu[pass.food].name,p.stand,p.lift,p.point);}
   }
   return out;
 }
 export function createRestaurant(s,random=Math.random){
-  let chef=false,waiter=false,orders=[],serial=0,next=0,phase=null,notice='',gesture=null;
+  let chef=false,waiter=false,orders=[],serial=0,next=0,phase=null,notice='',gesture=null,chefKitchen=null,relocating=false;
   const nextFood=()=>Object.keys(menu)[Math.min(2,Math.floor(random()*3))];
   function addOrder(now){const slot=[0,1,2].find(i=>!orders.some(o=>o.slot===i));const o={id:++serial,food:nextFood(),customer:orderNames[(serial-1)%orderNames.length],arrives:now,autoAt:now+9,slot,service:'waiting',serviceAt:now};orders.push(o);next=now+5+random()*7;return o;}
   const waiting=()=>orders.filter(o=>o.service==='waiting');
   function autoSelect(){if(chef&&!phase&&waiting().length)select(waiting().find(o=>!missingIngredients(s,o.food).length)?.id??waiting()[0].id);}
   function tick(now,enabled=true){
-    if(!enabled){chef=false;waiter=false;phase=null;orders=[];next=now+2;return;}
+    if(!enabled){chef=false;waiter=false;phase=null;orders=[];next=now+2;chefKitchen=null;relocating=false;return;}
     orders=orders.filter(o=>o.service!=='eating'||now-o.serviceAt<8);
     if(orders.length<3&&now>=next)addOrder(now);
     if(!chef){const o=waiting()[0];if(o&&now>=o.autoAt&&!orders.some(o=>o.service==='pass')){o.service='pass';o.serviceAt=now;if(waiting()[0])waiting()[0].autoAt=now+7;}}
@@ -180,8 +180,23 @@ export function createRestaurant(s,random=Math.random){
     if(orders.some(o=>o.service==='guest'&&now-o.serviceAt>=30))leaveWaiter(now);
     autoSelect();
   }
-  function help(now){if(chef)return false;chef=true;if(!orders.length)addOrder(now);autoSelect();notice='Choose an order, then point at the pan.';return true;}
-  function stop(now){if(!chef)return false;chef=false;phase=null;notice='';if(waiting()[0])waiting()[0].autoAt=now+5;return true;}
+  function help(now){if(chef)return false;chef=true;chefKitchen=restaurantLayout(s)?.kitchen??null;relocating=false;if(!orders.length)addOrder(now);autoSelect();notice='Choose an order, then point at the pan.';return true;}
+  function stop(now){if(!chef)return false;chef=false;phase=null;notice='';chefKitchen=null;relocating=false;if(waiting()[0])waiting()[0].autoAt=now+5;return true;}
+  // Town construction can relocate the pavilion even during a loaded pan
+  // or plate carry. Only a deliberate departure ends a shift; guide the
+  // current order to the new site without touching ingredients or wages.
+  function syncChefLocation(now,eye,allowed=true,layout=restaurantLayout(s)){
+    if(!chef)return false;
+    const k=layout?.kitchen;
+    if(!allowed||!eye||!k)return stop(now);
+    const moved=chefKitchen&&Math.hypot(k.x-chefKitchen.x,k.z-chefKitchen.z)>.01;
+    chefKitchen=k;
+    const distance=Math.hypot(eye.x-k.x,eye.z-k.z);
+    if(moved&&distance>5)relocating=true;
+    if(relocating){if(distance<=3)relocating=false;return false;}
+    if(distance>9)return stop(now);
+    return false;
+  }
   function select(id){if(!chef||phase&&phase.stage!=='selected')return false;const order=waiting().find(o=>o.id===id);if(!order)return false;phase={id,stage:'selected',food:order.food,loaded:{}};notice='Aim at the pan to add ingredients.';return true;}
   function nextIngredient(){if(!phase||!['selected','loading'].includes(phase.stage))return null;return Object.entries(menu[phase.food].ingredients).find(([k,n])=>(phase.loaded[k]??0)<n)?.[0]??null;}
   function perform(stage,now){
@@ -229,6 +244,6 @@ export function createRestaurant(s,random=Math.random){
     else if(phase?.stage==='carrying')add('serve','Place meal on serving counter');
     return out;
   }
-  return {tick,help,stop,select,perform,targets,nextIngredient,waiterAction,leaveWaiter,setGesture(kind,ingredient,at){gesture={kind,ingredient,at};},get gesture(){return gesture;},cancel(){if(phase){phase=null;notice='Order released. Choose another.';return true;}return false;},
-    get chef(){return chef;},get waiter(){return waiter;},get orders(){return orders;},get phase(){return phase;},get notice(){return notice;}};
+  return {tick,help,stop,syncChefLocation,select,perform,targets,nextIngredient,waiterAction,leaveWaiter,setGesture(kind,ingredient,at){gesture={kind,ingredient,at};},get gesture(){return gesture;},cancel(){if(phase){phase=null;notice='Order released. Choose another.';return true;}return false;},
+    get chef(){return chef;},get relocating(){return relocating;},get waiter(){return waiter;},get orders(){return orders;},get phase(){return phase;},get notice(){return notice;}};
 }
