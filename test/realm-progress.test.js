@@ -33,12 +33,12 @@ test('the chapter trail follows finished buildings, time, funding and the actual
   const {s,r}=guest();
   assert.match(townGoal(s).hint,/0\/4/);
   finishForestGoals(s);
-  assert.equal(chapters.medieval,9*3600);
-  assert.equal(chapters.industrial,18*3600);
+  assert.equal(chapters.medieval,25920);
+  assert.equal(chapters.industrial,51840);
   r.clock.active=chapters.medieval-1;
-  assert.match(townGoal(s).hint,/of 9h active/);
-  assert.match(eraHint(s,'education'),/Medieval from 9h/);
-  assert.match(chapterHint(s),/Medieval 8.9\/9h/);
+  assert.match(townGoal(s).hint,/of 7.2h active/);
+  assert.match(eraHint(s,'education'),/Medieval from 7.2h/);
+  assert.match(chapterHint(s),/Medieval 7.1\/7.2h/);
   assert.notEqual(planSite(s,'education',rng).pose.era,'medieval');
   r.clock.active++;
   r.budgets.education.weight=0;
@@ -79,7 +79,7 @@ test('old Medieval projects stay eligible after reload without advancing the Ind
   const legacy=structuredClone(finished);
   delete legacy.realm.clock;
   assert.equal(reload(legacy).realm.clock.active,6*3600);
-  assert.match(chapterHint(finished),/Industrial 6\/18h/);
+  assert.match(chapterHint(finished),/Industrial 6\/14.4h/);
   assert.equal(planSite(finished,'residential',rng).pose.era,'medieval');
   finished.realm.clock.active=chapters.industrial-1;
   assert.notEqual(planSite(finished,'education',rng)?.pose.era,'industrial');

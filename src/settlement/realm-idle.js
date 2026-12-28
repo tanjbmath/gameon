@@ -1,6 +1,7 @@
 // Chapter floors are real foreground seconds, not the boosted animation clock.
 // The regular town goals, district dependencies and construction still apply.
-export const chapters=Object.freeze({medieval:9*3600,industrial:18*3600,modern:32*3600,space:56*3600});
+// JB approved 20% shorter cumulative thresholds. Keep exact integer seconds.
+export const chapters=Object.freeze({medieval:9*3600*4/5,industrial:18*3600*4/5,modern:32*3600*4/5,space:56*3600*4/5});
 export const idleRate=.15;
 const hour=3600000, dailyLimit=8*hour;
 export const newClock=(active=0)=>({active,stamp:null,used:0});
@@ -11,7 +12,7 @@ export function restoreClock(s){
   // an unfinished rebuild, but never guess an offline interval from town time.
   if(r.clock==null){
     // Infer the hours used by the original save format, even after retuning.
-    const oldFloors={...chapters,medieval:6*3600};
+    const oldFloors={medieval:6*3600,industrial:18*3600,modern:32*3600,space:56*3600};
     const sites=[...s.buildings,...s.jobs.map(j=>j.pose)];
     r.clock=newClock(Math.max(s.time,...sites.map(p=>oldFloors[p.era]??0)));
   }
