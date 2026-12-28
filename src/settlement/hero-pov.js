@@ -1,9 +1,10 @@
+import {mountSpeed,isResidentMount} from './resident-mounts.js';
 import {restaurantObstacles} from './resident-restaurant.js';
 import {westwatchObstacles,westwatchLadders} from './westwatch-layout.js';
 import {raisedDoor,raisedDoorWalls,stepFloorOnDoors} from './raised-doors.js';
 import {blocksScenery,sceneryTop} from './scenery-collision.js';
 import {elevation} from './landscape.js';
-import {footHeight,requestJump,traversalRoute,walkVertical} from './resident-traversal.js';
+import {footHeight,requestJump,traversalRoute,walkVertical,walkingHeight} from './resident-traversal.js';
 import {landingBlocks,landingPhase} from './resident-landing.js';
 import {homeBlocks} from './resident-home.js';
 import { canopyObstacles,hasWalkThroughCanopy } from './hero-canopies.js';
@@ -160,7 +161,7 @@ export function createHeroPOV({surface,joystick,state,canControl,changed,leave,i
   window.addEventListener('blur',suspend);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)suspend();});
   const verticalAllowed=()=>allowed()&&!street&&!manual&&!seatSaved&&canTraverse()&&!traversalPaused();
-  function jump(){return verticalAllowed()&&requestJump(eye);}
+  function jump(){return verticalAllowed()&&!eye.mount&&requestJump(eye);}
   function publishRoute(next){if(route?.x===next?.x&&route?.z===next?.z&&route?.towers?.map(x=>x.tower).join()===next?.towers?.map(x=>x.tower).join())return;route=next;routeChanged(route);}
   function refresh(){
     const signature=heroLayoutKey(state);
@@ -177,7 +178,7 @@ export function createHeroPOV({surface,joystick,state,canControl,changed,leave,i
     jump,
     get seated(){return Boolean(seatSaved);},
     sit(pose){
-      if(!eye||manual||seatSaved||!nav?.clear(eye)||!Number.isFinite(pose.eyeY))return null;
+      if(!eye||eye.mount||manual||seatSaved||!nav?.clear(eye)||!Number.isFinite(pose.eyeY))return null;
       reset();seatSaved=eye;eye={...eye,...pose,seated:true,pitch:-.08,seatAnchor:{x:seatSaved.x,z:seatSaved.z},seatFacing:pose.yaw};changed();return eye;
     },
     stand(){
@@ -198,7 +199,7 @@ export function createHeroPOV({surface,joystick,state,canControl,changed,leave,i
       return eye;
     },
     enterSpace(start,interiorNav){
-      if(seatSaved||!eye||street||!interiorNav.clear(start))return null;
+      if(seatSaved||!eye||eye.mount||street||!interiorNav.clear(start))return null;
       reset();street=eye;
       eye={...start,id:street.id};nav=interiorNav;
       changed();return eye;
@@ -237,10 +238,10 @@ export function createHeroPOV({surface,joystick,state,canControl,changed,leave,i
       const {x,z}=eye;
       let moved=false;
       if(verticalAllowed()){
-        const length=Math.hypot(v.x,v.z),a=length<.08?0:speed*dt/Math.max(1,length);
+        const length=Math.hypot(v.x,v.z),ride=isResidentMount(eye.mount),a=length<.08?0:speed*mountSpeed(eye.mount)*dt/Math.max(1,length);
         const sin=Math.sin(eye.yaw),cos=Math.cos(eye.yaw);
         const dx=(-v.z*sin-v.x*cos)*a,dz=(-v.z*cos+v.x*sin)*a;
-        const north=dt>0?-dz/(speed*dt):0;
+        const north=ride?0:dt>0?-dz/(speed*dt):0;
         const h=footHeight(eye);
         const steps=Math.ceil(dt/.018);
         for(let i=0;i<steps;i++)walkVertical(eye,dx/steps,dz/steps,dt/steps,nav,route,north);
@@ -251,6 +252,7 @@ export function createHeroPOV({surface,joystick,state,canControl,changed,leave,i
         }
         moved=moveHero(eye,v,dt,nav);
       }
+      if(eye.mount&&(eye.grounded===false||eye.climbing||Math.abs(footHeight(eye)-walkingHeight(eye.x,eye.z))>.46))delete eye.mount;
       if(turned||moved)changed();
       return {distance:Math.hypot(eye.x-x,eye.z-z),dt};
     },

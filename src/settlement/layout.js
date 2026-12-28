@@ -45,7 +45,8 @@ function axes(pose) {
 }
 
 export function footprint(pose, padding = 0) {
-  const { width, depth } = buildings[pose.kind];
+  const base=buildings[pose.kind],personal=pose.id==='personal-home'&&pose.kind==='cabin';
+  const width=personal&&Number.isFinite(pose.width)?pose.width:base.width,depth=personal&&Number.isFinite(pose.depth)?pose.depth:base.depth;
   return { x: pose.x, z: pose.z, axes: axes(pose), half: [width / 2 + padding, depth / 2 + padding] };
 }
 
@@ -63,7 +64,8 @@ function containsPoint(box, point, radius = 0) {
 }
 
 export function entrance(pose, offset = 0.78, side = 0) {
-  const reach = buildings[pose.kind].depth / 2 + offset;
+  const depth=pose.id==='personal-home'&&pose.kind==='cabin'&&Number.isFinite(pose.depth)?pose.depth:buildings[pose.kind].depth;
+  const reach = depth / 2 + offset;
   const s = Math.sin(pose.angle), c = Math.cos(pose.angle);
   return { x: pose.x + s * reach + c * side, z: pose.z + c * reach - s * side };
 }

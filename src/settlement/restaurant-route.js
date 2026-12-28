@@ -15,7 +15,7 @@ export function createRestaurantGuide(){
     if(nav.lineClear(eye,stand)){cache=null;
       // First lead to the walkable side of a solid counter or crop bed.
       // Once within interaction range, descend onto the actual object.
-      return result(taskWaypoint(gap(eye,stand)<=1.3?focus:stand,eye,goal.lift));
+      return result({...taskWaypoint(gap(eye,stand)<=1.3?focus:stand,eye,goal.lift),stand,focus});
     }
     const waypoint=cache?.route[cache.index];
     if(!cache||cache.nav!==nav||cache.key!==key||(waypoint?gap(eye,waypoint)<.35||!nav.lineClear(eye,waypoint):gap(eye,cache.origin)>.25)){
@@ -25,7 +25,7 @@ export function createRestaurantGuide(){
     // Skip only corners that are actually visible from the current position.
     for(let i=c.route.length-1;i>c.index;i--)if(nav.lineClear(eye,c.route[i])){c.index=i;break;}
     const next=c.route[c.index];
-    return result(next&&nav.lineClear(eye,next)?taskWaypoint(next,eye,.15):null);
+    return result(next&&nav.lineClear(eye,next)?{...taskWaypoint(next,eye,.15),stand,focus}:null);
   }
   return {waypoint,clear(){cache=null;last=null;}};
 }

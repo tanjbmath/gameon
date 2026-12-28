@@ -1,9 +1,10 @@
+import {mountCatalog,ownedResidentMounts,selectedResidentMount,residentMountUnlocked,buyResidentMount,equipResidentMount} from './resident-mounts.js';
 import {sheepMilestone,woolUnlocked} from './resident-wool.js';
 import {riverFishPicture} from './river-fish-icons.js';
 import {buyCloth,clothPrice,craftingBag} from './resident-crafting.js';
 import {buyRiverRod,riverFishBook,riverRod,riverRods} from './resident-fishing.js';
 import {avatarDefaults,avatarGoods,restoreAvatar} from './avatar-profile.js';
-import {buyHomeImprovement,homeCatalog,homeImprovementLevel,homeImprovements,personalLand,purchaseHomeDecoration} from './resident-home.js';
+import {buyHomeImprovement,homeCatalog,homeImprovementLevel,homeImprovements,personalLand,purchaseHomeDecoration,houseCatalog,residentHouse,ownedHouses,residentHouseUnlocked,buyResidentHouse,homeDecor} from './resident-home.js';
 import {jobsInDistrict,residentDistrictName,residentSkill,residentSkills,residentShopRank,residentWork} from './resident-jobs.js';
 import {residentLook,residentName} from './resident-profile.js';
 
@@ -33,8 +34,8 @@ export function equipResidentGear(state,id){
   avatar.equipped[avatarGoods[id].slot]=id;state.avatar=avatar;return true;
 }
 const element=(tag,text)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;return node;};
-export function mountResidentPersonalUI({store,player,state,preview,changed,customize}){
-  let category='equipment';
+export function mountResidentPersonalUI({store,player,state,preview,luxuryPreview,changed,customize,canReplaceHouse=()=>true}){
+  let category='equipment',pendingHouse=null;
   const catalog=store.querySelector('.personal-catalog'),notice=store.querySelector('[role=status]');
   const wallet=store.querySelector('.personal-wallet'),tabs=store.querySelectorAll('[data-store-section]');
   const portrait=player.querySelector('canvas'),fields=player.querySelector('.equipment-fields');
@@ -104,6 +105,49 @@ export function mountResidentPersonalUI({store,player,state,preview,changed,cust
       return;
     }
     const home=personalLand(state),rank=residentShopRank(state);
+    if(category==='mounts'||category==='houses'){
+      const houses=category==='houses',options=houses?houseCatalog:mountCatalog;
+      const owned=houses?ownedHouses(state):ownedResidentMounts(state),selected=houses?residentHouse(state):selectedResidentMount(state);
+      const heading=element('p',houses?'Choose a luxury home. Replacing it puts all your furniture and garden decorations safely back in storage.':'Save your earned gold for a faster ride. Buy once, select any owned ride for free.');
+      heading.className='personal-rank';catalog.append(heading);
+      if(houses&&!home)catalog.append(element('p','You need an available home plot first.'));
+      if(houses&&!canReplaceHouse())catalog.append(element('p','Step outside before replacing your house.'));
+      for(const [id,offer] of Object.entries(options)){
+        const row=element('article'),name=element('strong',(houses?'🏡 ':offer.icon+' ')+offer.name);
+        const has=owned.includes(id),active=selected===id;
+        const era=offer.era?offer.era[0].toUpperCase()+offer.era.slice(1):'Forest';
+        const unlocked=houses?residentHouseUnlocked(state,id):residentMountUnlocked(state,id);
+        row.className='luxury-row '+(active?'luxury-active':!unlocked?'shop-locked':'');
+        const info=element('small',(active?'✓ Current':has?'Owned':offer.price.toLocaleString()+' gold')+' · '+era+(houses?'':' · '+Math.round((offer.speed-1)*100)+'% faster'));
+        const detail=element('small',offer.description??'A beautiful new home on your existing plot.');detail.className='luxury-detail';
+        const button=element('button',active?'Selected':!unlocked?'Locked':houses?(has?'Switch house':'Buy & replace'):(has?'Select ride':'Buy & select'));
+        button.type='button';button.dataset.storeGood=id;button.setAttribute('aria-label',button.textContent+' '+offer.name);
+        button.disabled=active||!unlocked||!has&&purse<offer.price||houses&&(!home||!canReplaceHouse());
+        const visual=document.createElement('canvas');visual.width=120;visual.height=100;visual.className='luxury-preview';visual.setAttribute('aria-label',offer.name+' model preview');
+        row.append(visual,name,info,detail,button);luxuryPreview?.(visual,id,houses?'house':'mount');
+        button.onclick=()=>{
+          if(houses){pendingHouse=id;drawStore();return;}
+          const bought=has?(equipResidentMount(state,id)?{paid:0,name:offer.name}:null):buyResidentMount(state,id);
+          notice.textContent=bought?bought.name+' selected. Use Ride in first person.':'No purchase made.';
+          if(bought)changed(false,'mount');drawStore();
+        };
+        if(houses&&pendingHouse===id&&!button.disabled){
+          const confirmation=element('div');confirmation.className='luxury-confirm';
+          const count=homeDecor(state,'garden').length+homeDecor(state,'interior').length;
+          confirmation.append(element('strong','Replace your current house?'),element('p',(has?'No gold charged.':offer.price.toLocaleString()+' gold.')+' '+count+' placed item'+(count===1?'':'s')+' will return to storage. Your old house remains owned.'));
+          const yes=element('button','Confirm replacement'),no=element('button','Cancel');yes.type=no.type='button';
+          yes.onclick=()=>{if(!canReplaceHouse()){notice.textContent='Step outside first.';pendingHouse=null;drawStore();return;}
+            const bought=buyResidentHouse(state,id);pendingHouse=null;
+            notice.textContent=bought?bought.name+' is ready! '+bought.returned+' decorations returned to storage.':'No purchase made.';
+            if(bought)changed(false,'house');drawStore();
+          };
+          no.onclick=()=>{pendingHouse=null;drawStore();};confirmation.append(yes,no);row.append(confirmation);
+        }
+        catalog.append(row);
+      }
+      for(const tab of tabs)tab.setAttribute('aria-pressed',String(tab.dataset.storeSection===category));
+      return;
+    }
     const gear=category==='equipment';
     const entries=gear?Object.entries(residentGearCatalog).map(([id,offer])=>[id,{...avatarGoods[id],...offer}]):
       Object.entries(homeCatalog).filter(([,item])=>category==='zodiac'?item.flower:item.side===category&&!item.flower&&!item.storyReward&&!item.crafted);
@@ -158,7 +202,7 @@ export function mountResidentPersonalUI({store,player,state,preview,changed,cust
     if(restoreKey)tabs.forEach(tab=>{if(tab.dataset.storeSection===category)tab.focus({preventScroll:true});});
   }
   function openStore(section='equipment'){
-    category=['equipment','garden','interior','zodiac','upgrades','fishing','materials'].includes(section)?section:'equipment';
+    category=['equipment','garden','interior','zodiac','upgrades','fishing','materials','mounts','houses'].includes(section)?section:'equipment';pendingHouse=null;
     notice.textContent='';drawStore();if(!store.open)store.showModal();
   }
   for(const tab of tabs)tab.onclick=()=>openStore(tab.dataset.storeSection);

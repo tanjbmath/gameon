@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import {assetObject,prepareAsset} from '../view/models.js';
-import {homeCottage,homeImprovementLevel,homeDecor,homeDecorPosition,personalLand} from './resident-home.js';
+import {homeCottage,homeImprovementLevel,homeDecor,homeDecorPosition,personalLand,residentHouse} from './resident-home.js';
+
+import {makeLuxuryExterior,makeLuxuryInterior,disposeHouseArt,luxuryRoomBackground} from './resident-house-art.js';
 
 export function createResidentHomeArt(scene,state,assets,ground,loadFlower,invalidate){
-  let plot=null,decor=null,taken='',looks='';
+  let plot=null,decor=null,luxury=null,taken='',looks='';
   const fenceMat=new THREE.MeshStandardMaterial({color:'#886143',roughness:.94});
   const postGeo=new THREE.BoxGeometry(.135,.86,.14),railGeo=new THREE.BoxGeometry(1,.12,.10);
   const planterRim=new THREE.CylinderGeometry(.65,.57,.18,12),planterSoil=new THREE.CylinderGeometry(.52,.48,.066,12);
@@ -34,14 +36,16 @@ export function createResidentHomeArt(scene,state,assets,ground,loadFlower,inval
   }
   function sync(){
     const home=personalLand(state);
-    if(!home){plot?.removeFromParent();plot=null;taken=looks='';return;}
+    if(!home){disposeHouseArt(luxury);luxury=null;plot?.removeFromParent();plot=null;taken=looks='';return;}
     const cottage=homeImprovementLevel(state,'cottage'),garden=homeImprovementLevel(state,'garden');
-    const key=[home.x,home.z,cottage,garden].join(','),{x,z}=home;
+    const houseStyle=residentHouse(state),key=[home.x,home.z,cottage,garden,houseStyle].join(','),{x,z}=home;
     if(key!==taken){
-      plot?.removeFromParent();plot=new THREE.Group();scene.add(plot);
+      disposeHouseArt(luxury);luxury=null;plot?.removeFromParent();plot=new THREE.Group();scene.add(plot);
       taken=key;looks='';
       const house=homeCottage(state);
-      addArt(plot,cottage%2?'cottageRed':'cottageBlue',4.65,house.x,house.z,ground(house.x,house.z));
+      luxury=makeLuxuryExterior(houseStyle);
+      if(luxury){luxury.position.set(house.x,ground(house.x,house.z),house.z);plot.add(luxury);}
+      else addArt(plot,cottage%2?'cottageRed':'cottageBlue',4.65,house.x,house.z,ground(house.x,house.z));
       if(cottage>=2)addArt(plot,cottage===3?'flagYellow':'flagRed',1.6,x-2.5,z-.6,ground(x-2.5,z-.6));
       if(cottage===3)addArt(plot,'barrel',.69,x+2.4,z-.75,ground(x+2.4,z-.75));
       fenceMat.color.set(garden>=2?'#b99c72':'#886143');
@@ -87,8 +91,23 @@ export function createResidentHomeArt(scene,state,assets,ground,loadFlower,inval
 }
 
 export function dressResidentRoom(room,state,assets){
-  const art=new THREE.Group();let style='';
+  const art=new THREE.Group();let style='',houseStyle='',luxury=null;
+  const original=room.scene.children.filter(o=>!o.isLight),background=room.scene.background;
   room.scene.add(art);
+  function syncHouse(){
+    const selected=residentHouse(state);if(selected===houseStyle)return;
+    houseStyle=selected;
+    disposeHouseArt(luxury);luxury=makeLuxuryInterior(selected);
+    if(luxury){
+      for(const part of original)part.removeFromParent();
+      room.scene.background=new THREE.Color(luxuryRoomBackground(selected));
+      room.scene.add(luxury);
+    }else{
+      for(const part of original)room.scene.add(part);
+      room.scene.background=background;
+    }
+  }
+  syncHouse();
   function clear(){
     for(const child of [...art.children]){
       if(child.userData.homeRunner){child.geometry.dispose();child.material.dispose();}
@@ -96,7 +115,7 @@ export function dressResidentRoom(room,state,assets){
     }
   }
   return {scene:room.scene,step(eye,dt,reduced){
-    room.step(eye,dt,reduced);
+    syncHouse();room.step(eye,dt,reduced);
     const props=homeDecor(state,'interior'),key=JSON.stringify(props.map(p=>[p.id,p.slot,p.point]));
     if(key===style)return;
     style=key;clear();
@@ -110,5 +129,5 @@ export function dressResidentRoom(room,state,assets){
         obj.position.set(x,y,z);obj.userData.homeItem=item.id;if(item.support)obj.userData.cabinSupport=item.id;art.add(obj);
       }
     }
-  },dispose(){clear();art.removeFromParent();room.dispose();}};
+  },dispose(){clear();art.removeFromParent();disposeHouseArt(luxury);for(const part of original)room.scene.add(part);room.scene.background=background;room.dispose();}};
 }

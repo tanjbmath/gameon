@@ -1,3 +1,5 @@
+import {validResidentMounts} from './resident-mounts.js';
+import {validResidentHouses} from './resident-home.js';
 import {validFoodSave} from './resident-restaurant.js';
 import {decodeRealm} from './realm.js';
 import {residentJobs,residentSkills,residentWork} from './resident-jobs.js';
@@ -80,6 +82,7 @@ function validateResident(state){
   // Reject malformed container/count fields rather than letting them reset.
   const r=state.realm,w=r.residentWork;
   if(r.residentFood!==undefined&&!validFoodSave(r.residentFood))throw Error('Invalid resident food inventory.');
+  if(!validResidentMounts(r.residentMounts))throw Error('Invalid resident mount collection.');
   const validCounts=o=>record(o)&&Object.values(o).every(nonnegative);
   if(r.residentCreated!==undefined&&typeof r.residentCreated!=='boolean')throw Error('Invalid resident character data.');
   if(w!==undefined&&(!record(w)||!nonnegative(w.gold)||!validCounts(w.skills)
@@ -90,7 +93,7 @@ function validateResident(state){
   }
   const h=r.residentHome;
   if(h&&(!Number.isFinite(h.x)||!Number.isFinite(h.z)||!Array.isArray(h.owned)||!h.owned.every(k=>typeof k==='string')
-      ||!record(h.placed)||h.free!==undefined&&!record(h.free)))throw Error('Invalid resident home data.');
+      ||!record(h.placed)||h.free!==undefined&&!record(h.free)||!validResidentHouses(h)))throw Error('Invalid resident home data.');
   if(r.craftMaterials!=null&&!validCounts(r.craftMaterials)||r.riverFish!=null&&!validCounts(r.riverFish)
     ||r.forage?.bag!=null&&!validCounts(r.forage.bag)||r.forage?.patches!=null&&!record(r.forage.patches))
     throw Error('Invalid resident collection data.');

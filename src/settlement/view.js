@@ -1,4 +1,6 @@
-import {createWaiterWaypointArt} from './restaurant-waypoint-art.js';
+import {makeLuxuryExterior,disposeHouseArt} from './resident-house-art.js';
+import {createResidentMountArt,residentMountEyeHeight} from './resident-mount-art.js';
+import {createTaskTrailRoute,createTaskTrailArt} from './task-trail.js';
 import {makeRestaurantArt} from './resident-restaurant-art.js';
 import {createCozyToon,paintedGround} from './cozy-toon.js';
 import {jobStageArt} from './resident-job-guidance.js';
@@ -142,6 +144,7 @@ export async function createSettlementView(container, state, village, {extension
   // Move the camera/clip/fog together so framing and atmosphere stay the same.
   scene.fog = new THREE.Fog(sky, 53+cameraHeadroom, 155+cameraHeadroom);
   const camera = new THREE.OrthographicCamera(-1,1,1,-1,0.1,200+cameraHeadroom);
+  let residentRideArt=null;
   let eye=null,heroCamera=null,heroHands=null,roomView=null,roomAsset=null,followRaid=null;
   const renderCamera=()=>eye?heroCamera:camera;
   const target = new THREE.Vector3(0,0,0.25);
@@ -246,7 +249,7 @@ export async function createSettlementView(container, state, village, {extension
     decorMarker.renderOrder=5;dirty=true;
   }
   function setCottage(room,space=null){
-    if(roomView!==room||sharedRoom!==space){roomCoop?.set(null);roomCoop=null;waiterWaypointArt?.set(null);if(waiterWaypointArt){scene.add(waiterWaypointArt.arrow,waiterWaypointArt.ghost);}}
+    if(roomView!==room||sharedRoom!==space){roomCoop?.set(null);roomCoop=null;taskTrailArt?.set(null);taskTrailRoute(null);if(taskTrailArt)scene.add(taskTrailArt.group);}
     roomView=room;sharedRoom=room?space:null;
     trimInteriorCache();dirty=true;shadowDirty=true;coopPoint=null;
     syncSharedRoomAvatar();
@@ -305,7 +308,7 @@ export async function createSettlementView(container, state, village, {extension
   const renderExtension = await extension?.create({scene,assets,loader,walkingHeight,renderer});
   const restaurantArt=(residentScenery||visitScenery)?makeRestaurantArt(scene,state,walkingHeight,p=>makeActor(scene,p,assets),object):null;
   let restaurantController=null;
-  const waiterWaypointArt=(residentScenery||visitScenery)?createWaiterWaypointArt(scene,walkingHeight):null;
+  const taskTrailArt=(residentScenery||visitScenery)?createTaskTrailArt(scene,walkingHeight):null,taskTrailRoute=createTaskTrailRoute();
   const laneScenery=new Map(), staticScenery=[], treeBatches=[],resourceBatches=[];
   const fieldNodes=new Map(),resourceCells=new Map(),resourceId=new WeakMap();
   const cell=(x,z)=>Math.floor(x/4)+':'+Math.floor(z/4);
@@ -2064,7 +2067,7 @@ export async function createSettlementView(container, state, village, {extension
   }
 
   const people = village.people.map(person => makeActor(scene, person, assets));
-  const coopAvatar=createCoopAvatar(scene,assets,walkingHeight,reduceMotion);
+  const coopAvatar=createCoopAvatar(scene,assets,walkingHeight,reduceMotion,{extras,wantExtra});
   let coopPoint=null,roomCoop=null,remoteCoop=null,sharedRoom=null;
   function syncSharedRoomAvatar(){
     const pose=sharedRoom&&sharedRoom===remoteCoop?.space?remoteCoop:null;
@@ -2093,6 +2096,31 @@ export async function createSettlementView(container, state, village, {extension
     const actor=residentActor,p=actor.group.position;
     projection.set(p.x,p.y+actor.height+.24,p.z).project(camera);
     return residentMarkerScreen(projection,width,height);
+  }
+  const luxuryImages=new Map();
+  function luxuryPreview(canvas,id,kind){
+    const out=canvas.getContext('2d'),w=canvas.width,h=canvas.height,key=kind+':'+id+':'+w+':'+h+':'+extras.has('horse');
+    if(luxuryImages.has(key)){out.putImageData(luxuryImages.get(key),0,0);return;}
+    const scene=new THREE.Scene();scene.background=new THREE.Color('#e4ecd3');
+    let art=null,model=null,dispose=()=>{};
+    if(kind==='mount'){
+      art=createResidentMountArt(scene,{ground:()=>0,extras,wantExtra});art.sync(id,{x:0,z:0,yaw:0},0,false,true);model=art.group;dispose=()=>art.dispose();
+    }else{
+      model=id==='cottage'?assetObject(assets.cottageBlue,4.65):makeLuxuryExterior(id);
+      if(!model)return;scene.add(model);dispose=()=>id==='cottage'?model.removeFromParent():disposeHouseArt(model);
+    }
+    const box=new THREE.Box3().setFromObject(model),center=box.getCenter(new THREE.Vector3()),size=box.getSize(new THREE.Vector3()),span=Math.max(size.x,size.y,size.z)*1.48;
+    const lens=new THREE.OrthographicCamera(-span*w/h/2,span*w/h/2,span/2,-span/2,.02,50);
+    lens.position.copy(center).add(new THREE.Vector3(span,span*.72,span*1.25));lens.lookAt(center);
+    const keyLight=new THREE.DirectionalLight('#fff0d6',2.6);keyLight.position.set(4,6,3);
+    scene.add(keyLight,new THREE.HemisphereLight('#ffffff','#819c81',2));
+    const buffer=new THREE.WebGLRenderTarget(w,h,{depthBuffer:true}),prior=renderer.getRenderTarget();buffer.texture.colorSpace=THREE.SRGBColorSpace;
+    try{
+      renderer.setRenderTarget(buffer);renderer.render(scene,lens);
+      const pixels=new Uint8Array(w*h*4),image=out.createImageData(w,h);renderer.readRenderTargetPixels(buffer,0,0,w,h,pixels);
+      for(let row=0;row<h;row++)image.data.set(pixels.subarray(row*w*4,(row+1)*w*4),(h-row-1)*w*4);
+      luxuryImages.set(key,image);out.putImageData(image,0,0);
+    }finally{renderer.setRenderTarget(prior);buffer.dispose();dispose();dirty=true;}
   }
   function residentPortrait(canvas,look){
     const output=canvas.getContext('2d');
@@ -2947,6 +2975,10 @@ export async function createSettlementView(container, state, village, {extension
       step={distance,dt:seconds};
     }
     drawResidentFishing();
+    if(eye?.mount&&!eye.spectating&&!roomView){
+      residentRideArt??=createResidentMountArt(scene,{ground:walkingHeight,extras,wantExtra,firstPerson:true});
+      residentRideArt.sync(eye.mount,eye,animationDt,(step?.distance??0)>.002,reduceMotion.matches);
+    }else residentRideArt?.sync(null,null);
     if(toon&&workNow>=nextToonScan){toon.apply(scene);nextToonScan=workNow+750;}
     const drawTown=()=>renderer.render(scene,renderCamera());
     // The controllable hero also has an idle Westwatch rig. Hide the same
@@ -2955,7 +2987,7 @@ export async function createSettlementView(container, state, village, {extension
     else drawTown();
     blossomAudit.calls=renderer.info.render.calls;
     blossomAudit.triangles=renderer.info.render.triangles;
-    if(eye)heroHands?.draw(renderer,heroCamera,step,reduceMotion.matches,raid);
+    if(eye&&!eye.mount)heroHands?.draw(renderer,heroCamera,step,reduceMotion.matches,raid);
 
     // The flower cut is a distance from the camera, so it follows the camera. Rebuilding
     // only when the view has moved a few units keeps it off the per-frame path.
@@ -2970,10 +3002,12 @@ export async function createSettlementView(container, state, village, {extension
     if (!dirty) return;
     if(eye){
       const {x,z,yaw,pitch}=eye;
-      const y=(eye.spectating||eye.resting||eye.seated?eye.eyeY:undefined)??((roomView&&!eye.spectating?0:(eye.footY??viewWalkingHeight(x,z)))+1.62);
-      heroCamera.position.set(x,y,z);
+      const y=(eye.spectating||eye.resting||eye.seated?eye.eyeY:undefined)??((roomView&&!eye.spectating?0:(eye.footY??viewWalkingHeight(x,z)))+(eye.mount?residentMountEyeHeight(eye.mount):1.62));
+      const rideBack=eye.mount?({trailPony:.22,medievalHorse:.24,bicycle:.27,scooter:.39,hoverboard:0}[eye.mount]??0):0;
+      const cx=x-Math.sin(yaw)*rideBack,cz=z-Math.cos(yaw)*rideBack;
+      heroCamera.position.set(cx,y,cz);
       const flat=Math.cos(pitch);
-      heroCamera.lookAt(x+Math.sin(yaw)*flat,y+Math.sin(pitch),z+Math.cos(yaw)*flat);
+      heroCamera.lookAt(cx+Math.sin(yaw)*flat,y+Math.sin(pitch),cz+Math.cos(yaw)*flat);
       heroCamera.updateMatrixWorld();
     }
     const tilt = Math.cos(pitch);
@@ -3196,8 +3230,8 @@ export async function createSettlementView(container, state, village, {extension
     return (blossomPlanSnapshot||[]).map(entry=>({x:entry.item.x,z:entry.item.z,radius:entry.radius,size:entry.size,points:entry.points.length,near:!!entry.near}))
       .sort((a,b)=>b.radius-a.radius);
   }
-  return { restaurantGesture:(cue,point)=>{heroHands?.swingWork(cue.tool,cue.motion);if(point)worldSound(cue.sound,point.x,point.z);dirty=true;}, setRestaurantController:controller=>{restaurantController=controller;dirty=true;}, setTaskWaypoint:(target,pose)=>{if(waiterWaypointArt?.set(target,pose,roomView?.scene??scene,roomView?()=>0:walkingHeight))dirty=true;}, setWaiterWaypoint:(target,pose)=>{if(waiterWaypointArt?.set(target,pose,roomView?.scene??scene,roomView?()=>0:walkingHeight))dirty=true;}, setCraftPreview:preview=>{craftPreview=preview;dirty=true;}, setTraversalRoute:route=>{traversalArt(route);dirty=true;shadowDirty=true;}, nearbyForage, nearbyPublicSeats, setLandingStory, setChapterDecor, setResidentJobStation, flowerPreview:flowersView.preview, blossomCrowns, loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, projectPOV, setCoopAvatar, coopPoint:()=>coopPoint, blossomAudit:()=>({...blossomAudit}), citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
-    resetCamera, lookToOwlcrest, setHeroPOV, setResidentFishing, showResident, residentMarkerPoint, residentPortrait, residentGesture:(cue,point,viewEye)=>{
+  return { restaurantGesture:(cue,point)=>{heroHands?.swingWork(cue.tool,cue.motion);if(point)worldSound(cue.sound,point.x,point.z);dirty=true;}, setRestaurantController:controller=>{restaurantController=controller;dirty=true;}, setTaskWaypoint:(target,pose,nav)=>{if(taskTrailArt?.set(taskTrailRoute(target,pose,nav),roomView?.scene??scene,roomView?()=>0:walkingHeight))dirty=true;}, setWaiterWaypoint:(target,pose,nav)=>{if(taskTrailArt?.set(taskTrailRoute(target,pose,nav),roomView?.scene??scene,roomView?()=>0:walkingHeight))dirty=true;}, setCraftPreview:preview=>{craftPreview=preview;dirty=true;}, setTraversalRoute:route=>{traversalArt(route);dirty=true;shadowDirty=true;}, nearbyForage, nearbyPublicSeats, setLandingStory, setChapterDecor, setResidentJobStation, flowerPreview:flowersView.preview, blossomCrowns, loadUpgradeAsset, render, invalidate:()=>{dirty=true;}, project, projectPOV, setCoopAvatar, coopPoint:()=>coopPoint, blossomAudit:()=>({...blossomAudit}), citizenAt, followCitizen, stopFollowing, groundPoint, pan, orbit, zoom, lookAt,
+    resetCamera, lookToOwlcrest, setHeroPOV, setResidentFishing, showResident, residentMarkerPoint, residentPortrait, luxuryPreview, residentGesture:(cue,point,viewEye)=>{
       heroHands?.swingWork(cue.tool,cue.motion);
       if(cue.visual==='wood')lastChop=performance.now();
       if(point&&viewEye){
