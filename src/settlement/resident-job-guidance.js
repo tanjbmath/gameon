@@ -1,3 +1,4 @@
+import {routedTaskWaypoint} from './task-waypoint.js';
 const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 export function jobStageLift(t){return t.handoff?1.42:t.weedId?.9:t.classSeat?t.indoor?.9:1.45:t.tool==='tool'?1.05:t.tool==='pickaxe'?.82:t.tool==='handSaw'?.82:.95;}
 export function jobStageArt(t){
@@ -47,13 +48,12 @@ export function makeJobRoute(){
 }
 export function jobGuideText(t,eye,next,ready){
  const progress=(t.index+1)+'/'+t.total,dist=gap(eye,t.stand);
- const point=dist<=1.55?t.focus:next??t.stand;
- const theta=Math.atan2(point.x-eye.x,point.z-eye.z)-eye.yaw;
- const arrow=['↑','↗','→','↘','↓','↙','←','↖'][((Math.round(theta/(Math.PI/4))%8)+8)%8];
  if(t.handoff&&!t.recipient&&dist<=1.75)return progress+' · Wait for the lead';
- if(t.classSeat&&!t.indoor&&dist<=1.75)return progress+' · '+arrow+' Open school door';
- if(ready)return progress+' · '+t.label;
- return progress+' · '+arrow+' '+(dist<=1.55?'Look at marker':jobMarkerLabel(t)+' · '+Math.ceil(dist)+' m');
+ if(t.classSeat&&!t.indoor)return progress+' · Open school door';
+ return progress+' · '+(ready?t.label:jobMarkerLabel(t));
+}
+export function jobTaskWaypoint(t,eye,nav,next){
+ return t?routedTaskWaypoint(t.focus,t.stand,next,eye,nav,jobStageLift(t),Boolean(t.indoor)):null;
 }
 export function paintJobMarker(pin,t,eye,nav,project,next,guide){
  if(!pin)return;

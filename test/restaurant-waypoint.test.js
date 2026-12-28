@@ -37,3 +37,20 @@ test('green arrow is a real bevel extruded world mesh, scales, descends and hide
   assert.equal(art.arrow.position.x,layout.dining[1].x);assert.equal(art.arrow.position.z,layout.dining[1].z);assert.equal(art.ghost.material.depthFunc,THREE.GreaterDepth);
   art.set(null);assert(!art.arrow.visible&&!art.ghost.visible);
 });
+
+test('shared job and story markers use exact focus, climb at distance, use a route when blocked, and remain inside room',async()=>{
+  const {taskWaypoint,routedTaskWaypoint}=await import('../src/settlement/task-waypoint.js');
+  const eye={x:0,z:0},focus={x:2,z:3},stand={x:2,z:2},next={x:0,z:2};
+  const direct=routedTaskWaypoint(focus,stand,next,eye,{lineClear:()=>true},1);
+  const indirect=routedTaskWaypoint(focus,stand,next,eye,{lineClear:()=>false},1);
+  assert.equal(direct.x,focus.x);assert.equal(direct.z,focus.z);
+  assert.equal(indirect.x,next.x);assert.equal(indirect.z,next.z);
+  assert(taskWaypoint(focus,{x:0,z:15}).lift>taskWaypoint(focus,eye).lift);
+  assert(taskWaypoint(focus,{x:0,z:15},.9,.15).lift<1.3);
+  assert.equal(taskWaypoint(null,eye),null);
+  const THREE=await import('three');const {createWaiterWaypointArt}=await import('../src/settlement/restaurant-waypoint-art.js');
+  const outside=new THREE.Scene(),inside=new THREE.Scene(),art=createWaiterWaypointArt(outside,()=>4);
+  art.set(direct,eye);assert.equal(art.arrow.position.y,4+direct.lift);
+  art.set(direct,eye,inside,()=>0);assert.equal(art.arrow.parent,inside);assert.equal(art.arrow.position.y,direct.lift);assert.equal(art.ghost.parent,inside);
+  art.set(null);assert(!art.arrow.visible);
+});

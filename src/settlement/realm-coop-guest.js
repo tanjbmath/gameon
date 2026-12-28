@@ -1,4 +1,5 @@
-import {waiterWaypoint,waiterArrowPosition} from './restaurant-waypoint.js';
+import {taskWaypoint,taskTurnMarkup,createTaskTurnCue} from './task-waypoint.js';
+import {waiterWaypoint} from './restaurant-waypoint.js';
 import {serviceTargets,readRestaurantPublic,menu,restaurantLayout} from './resident-restaurant.js';
 import './resident-restaurant.css';
 import {homeBedInReach,homeBedView} from './resident-home.js';
@@ -9,7 +10,7 @@ import {readyFernWeeds,forageInReach,foragePrompt,forageStage,takeForageAction,v
 import {roomSeats,reachableSeats,publicSeats,homeSeats} from './resident-seating.js';
 import {nearestTraversalLadder,walkingHeight} from './resident-traversal.js';
 import {bindPOVTouchAction} from './pov-touch-action.js';
-import {jobActionCandidate,makeJobRoute,jobGuideText,paintJobMarker} from './resident-job-guidance.js';
+import {jobActionCandidate,makeJobRoute,jobGuideText,jobTaskWaypoint} from './resident-job-guidance.js';
 import {fitDirectionGuide} from './direction-guide.js';
 import {handoffCue,residentJobCue,residentJobCarry,forageGesture} from './resident-job-art.js';
 import {abandonResidentJob,canUseJobTarget,finishResidentClass,finishResidentStep,residentDistrictName,residentJobs,residentJobTarget,residentJobUnlocked,residentWage} from './resident-jobs.js';
@@ -79,7 +80,7 @@ document.body.insertAdjacentHTML('beforeend',`
     <p class="plate" id="resident-fishing-guide" role="status" hidden></p>
     <span id="resident-job-pin" aria-hidden="true" hidden></span>
     <section id="restaurant-orders" class="plate" hidden><div class="restaurant-heading"><strong>🍽 Waiter shift</strong><button id="waiter-finish" type="button">Finish</button></div><div id="restaurant-instruction"></div></section>
-    <div id="waiter-target-arrow" hidden aria-hidden="true"><svg viewBox="0 0 64 74" focusable="false"><path d="M22 5 Q22 2 26 2 H38 Q42 2 42 5 V37 H53 Q60 37 56 43 L35 70 Q32 74 29 70 L8 43 Q4 37 11 37 H22 Z" fill="#64df45" stroke="#174b25" stroke-width="4.5" stroke-linejoin="round"/><path d="M26 8 H38 V34" fill="none" stroke="#d5ffbd" stroke-width="3" stroke-linecap="round" opacity=".9"/></svg></div>
+    ${taskTurnMarkup}
     <p class="plate" id="guest-door-note" role="status" hidden></p>
     <span id="guest-door-focus" aria-hidden="true" hidden></span>
     <button id="pov-interact" class="plate" type="button" hidden>Open door</button>
@@ -273,29 +274,17 @@ function waiterSend(action){
   const request=++waiterRequest;if(session.restaurant({request,action})){waiterPending=request;waiterSent=now;}
 }
 el('waiter-finish').onclick=()=>waiterSend('waiter-leave');
-let waiterMarkerBounds=null,waiterMarkerNext=0;
-function paintWaiter(now){
-  const frame=waiterFrame(),panel=el('restaurant-orders'),marker=el('waiter-target-arrow');
+const taskTurn=createTaskTurnCue(hud,el('waiter-target-arrow'));
+function paintWaiter(){
+  const frame=waiterFrame(),panel=el('restaurant-orders');
   panel.hidden=!frame?.waiter||!active||!!inside||settings||!rotate.hidden||workDialog.open||classPanel.dialog.open;
-  if(panel.hidden){marker.hidden=true;waiterMarkerBounds=null;view?.setWaiterWaypoint(null);return;}
+  if(panel.hidden)return null;
   const held=frame.orders.find(o=>o.service==='guest'),pass=frame.orders.find(o=>o.service==='pass'),l=restaurantLayout(state);
   const copy=held?'Take the meal to '+held.customer+'!':pass?'Pick up the meal!':'Wait for the chef.';
-  const instruction=el('restaurant-instruction');if(instruction.textContent!==copy){instruction.textContent=copy;waiterMarkerBounds=null;}
-  const eye=controller?.pose,target=waiterWaypoint(l,frame,eye);
-  view?.setWaiterWaypoint(target,eye);
-  if(!target||!view){marker.hidden=true;return;}
-  if(!waiterMarkerBounds||now>=waiterMarkerNext){
-    const screen=hud.getBoundingClientRect(),head=hud.querySelector('.pov-head').getBoundingClientRect(),p=panel.getBoundingClientRect();
-    waiterMarkerBounds={width:screen.width,height:screen.height,top:head.bottom-screen.top,panel:{left:p.left-screen.left,top:p.top-screen.top,bottom:p.bottom-screen.top}};
-    waiterMarkerNext=now+250;
-  }
-  const pos=waiterArrowPosition(eye,target,view.projectPOV,waiterMarkerBounds);
-  // The down-arrow itself is actual world geometry; the tiny HUD cue is only
-  // for turns when a target isn't within the horizontal camera view.
-  marker.hidden=!pos||pos.rotation===0;if(marker.hidden)return;
-  marker.style.translate=Math.round(pos.x)+'px '+Math.round(pos.y)+'px';
-  marker.style.setProperty('--waiter-turn',pos.rotation+'deg');
+  const instruction=el('restaurant-instruction');if(instruction.textContent!==copy)instruction.textContent=copy;
+  return waiterWaypoint(l,frame,controller?.pose);
 }
+
 function visitorInteract(){
   if(stopVisitRest()||standVisit())return;
   if(visitLine){
@@ -339,15 +328,15 @@ function visitorInteract(){
 const nextVisitorJobPoint=makeJobRoute();
 function updateWorkGuide(eye,nav){
   const guide=el('resident-job-guide'),pin=el('resident-job-pin'),job=visitPurse.job;
-  const suspended=!job||!eye||!nav||visitResting||visitLine||settings||workBusy||workDialog.open||classPanel.dialog.open||!rotate.hidden;
+  const suspended=!job||!eye||!nav||visitResting||visitLine||settings||workBusy||workDialog.open||classPanel.dialog.open||!rotate.hidden||controller?.seated||doorPending;
   const target=suspended?null:inside?classroomJobTarget(job,inside.site,inside.room,nav):residentJobTarget(localWorkState(),nav,visitorRecipient(nav));
   guide.hidden=suspended;pin.hidden=true;view.setResidentJobStation(!inside?target:null);
-  if(!target){nextVisitorJobPoint(null);if(!suspended)guide.textContent='Step outside to continue the job';return;}
+  if(!target){nextVisitorJobPoint(null);if(!suspended&&inside){guide.textContent='Step outside to continue the job';return taskWaypoint(inside.room.door,eye,1.45,.15);}return null;}
   const next=nextVisitorJobPoint(target,eye,nav);
   const use=target.indoor?classroomSeat(inside.site,inside.room,eye,nav):canUseJobTarget(target,eye,nav,localWorkState());
   const ready=Boolean(use&&jobActionCandidate(target,eye,view.projectPOV));
   const copy=jobGuideText(target,eye,next,ready);if(guide.textContent!==copy)guide.textContent=copy;
-  paintJobMarker(pin,target,eye,nav,view.projectPOV,next,guide);
+  return jobTaskWaypoint(target,eye,nav,next);
 }
 function leave(){
   leaving=true;clearTimeout(autoHome);guestAudio.stop();
@@ -483,7 +472,10 @@ function render(now){
   updateVisitFish(dt,now);
   const held=waiterFrame()?.orders.find(o=>o.service==='guest');
   view.setResidentCarry(!inside&&!visitLine?(held?'meal:'+held.food:residentJobCarry(visitPurse.job)):null);
-  paintWaiter(now);view.render(running?dt:0,active,dt,step);
+  const waiterPoint=paintWaiter(),jobPoint=active?updateWorkGuide(controller.pose,controller.navigation):null;
+  const task=active&&!inside&&!settings&&!visitResting&&!visitLine&&!controller.seated&&!doorPending&&!workDialog.open&&!classPanel.dialog.open&&rotate.hidden&&!visitPurse.job?waiterPoint:jobPoint;
+  view.setTaskWaypoint(task,controller.pose);view.render(running?dt:0,active,dt,step);
+  taskTurn(task,controller.pose,view.projectPOV,now,el('restaurant-orders').hidden?null:el('restaurant-orders'));
   if(active){
     const other=view.coopPoint(),eye=controller.pose,nav=controller.navigation;
     const trail=controller.route,canJump=!inside&&!visitResting&&!visitLine&&!settings&&!doorPending&&!classPanel.dialog.open&&!workDialog.open&&rotate.hidden&&!controller.seated;
@@ -497,7 +489,7 @@ function render(now){
     if(fish)view.setResidentFishing(null,true);
     const at=waiter?.at??job?.at??bed?.at??seat?.at??gather?.at??fish?.at??(door&&!doorPending?view.projectPOV(door.focus.x,door.focus.z,door.lift??1.32):null);
     button.textContent=visitLine?'Reel in':visitResting||controller.seated?'Get up':waiter?.label??job?.label??bed?.label??seat?.label??gather?.label??fish?.label??'Open door';
-    updateWorkGuide(eye,nav);
+
     button.hidden=visitLine?visitLine.phase!=='bite':!visitResting&&!controller.seated&&!at?.visible;focus.hidden=visitResting||!!visitLine||!at?.visible||Boolean(job&&!el('resident-job-pin').hidden)||controller.seated;
     if(!focus.hidden)focus.style.translate=Math.round(at.x)+'px '+Math.round(at.y)+'px';
     if(!doorPending&&now>doorNoteUntil)el('guest-door-note').hidden=true;
@@ -523,7 +515,7 @@ const session=createRealmCoop({
     const completed=Boolean(state||spawn);
     stopVisitRest();stopVisitFishing();clearTimeout(doorTimer);doorPending=null;inside=false;view?.setCottage(null);
     if(classPanel.dialog.open)classPanel.dialog.close();if(workDialog.open)workDialog.close();
-    active=false;view?.setWaiterWaypoint(null);controller?.exit();hud.hidden=true;shell.hidden=false;
+    active=false;view?.setTaskWaypoint(null);taskTurn(null);controller?.exit();hud.hidden=true;shell.hidden=false;
     el('guest-start').hidden=true;el('guest-join').hidden=completed;
     message(reason||(completed?'The visit ended. Returning to your town.':'Enter a room code to try again.'));
     if(completed)autoHome=setTimeout(leave,4000);

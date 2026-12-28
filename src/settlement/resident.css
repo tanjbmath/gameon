@@ -194,3 +194,29 @@ button[data-act="find-home"],button[data-act="character"]{min-width:40px;min-hei
 .craft-swatch:has(img)::before{display:none}.craft-swatch img{width:48px;height:48px;border-radius:8px;flex:none}
 
 #hero-pov.pov-sitting #pov-stick,#hero-pov.pov-sitting #pov-jump{display:none}
+
+/* Quest journal: action first; town reports and memories live in People > Town history. */
+.quest-only{display:grid;gap:9px}
+#sheet .quest-active{background:#fff8e5;border:2px solid #c69c55;border-radius:16px;padding:clamp(10px,2.4vw,17px);box-shadow:0 2px 0 #d9ba82}
+.quest-kicker{font-size:11px;font-weight:800;letter-spacing:.04em;color:#557052}
+#sheet .quest-active h2{margin:5px 0 10px;font:600 clamp(20px,4.5vw,25px)/1.12 Fredoka,sans-serif;color:#224639}
+.quest-next-label{margin:0!important;font-size:12px!important;font-weight:800;color:#63744c}
+#sheet .quest-next-action{font:600 clamp(20px,4.8vw,25px)/1.15 Fredoka,sans-serif;color:#183f33;margin:4px 0 7px}
+.quest-location{display:block;color:#5c735c;font-size:14px;margin:2px 0 10px}
+#sheet .quest-follow{display:flex;width:100%;align-items:center;justify-content:center;gap:9px;background:#245e3b;color:#fff8dc;border:2px solid #204c31;border-radius:13px;padding:9px 12px;min-height:53px;font:600 18px/1.1 Fredoka,sans-serif;box-shadow:0 3px 0 #173d29}
+.quest-arrow{width:29px;height:29px;flex:none}
+.quest-active .landing-choices{display:grid;gap:6px;grid-template-columns:1fr}
+.quest-active .landing-choices button{font:600 17px/1.2 Fredoka,sans-serif;min-height:47px;padding:9px 12px;text-align:left}
+.quest-change{margin-top:13px;font-size:13px;color:#476052}
+.quest-change summary{cursor:pointer;font-weight:700;padding:4px 0}
+.quest-change .landing-choices{margin-top:6px}
+#sheet .quest-list-title{font:600 16px/1.2 Fredoka,sans-serif;margin:6px 0 0;color:#365948}
+.quest-list{display:grid;gap:6px}
+#sheet .quest-list-row{width:100%;display:flex;align-items:center;justify-content:space-between;text-align:left;min-height:51px;border:1px solid #d6b77d;background:#fffbef;color:#25453b;border-radius:12px;padding:8px 12px}
+.quest-list-row strong{display:block;font:600 16px/1.2 Fredoka,sans-serif}
+.quest-list-row small{font-size:12px;display:block;color:#61735b;margin-top:3px}
+.quest-list-row b{font-size:26px;color:#507751;margin-left:8px}
+.quest-job-notice{display:flex;align-items:center;justify-content:space-between;gap:7px;background:#e4ecd6;color:#244636;padding:9px 10px;border-radius:11px;font-size:14px}
+.quest-job-notice button{min-height:44px;border-radius:9px;background:#fff8df;padding:6px 9px;color:#234536;font-weight:700}
+#sheet .quest-empty{background:#fff8e5;padding:15px;border:1px solid #d6b77d;border-radius:13px}
+@media (orientation:landscape) and (max-height:480px){.quest-active .landing-choices{grid-template-columns:repeat(3,minmax(0,1fr))}.quest-active .landing-choices button{text-align:center;font-size:15px;padding:5px 7px}.quest-follow{min-height:44px!important}}
