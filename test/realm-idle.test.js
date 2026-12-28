@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {newRealm,townLife,decodeRealm,resumeTown,planSite} from '../src/settlement/realm.js';
-import {chapters,newClock,checkpoint} from '../src/settlement/realm-idle.js';
+import {chapters,newClock,checkpoint,chapterTimeMet} from '../src/settlement/realm-idle.js';
 import {snapshot} from '../preview/modern/fixture.js';
 import {resources} from '../src/settlement/budget.js';
 
@@ -57,19 +57,46 @@ test('boosted simulation does not multiply chapter time',()=>{
   assert.equal(s.realm.clock.active,10);
   assert.equal(s.time,40);
 });
-test('four foreground hours per day plus capped idle: even a fully ready Modern town cannot start Space before 56 hours',()=>{
+test('four foreground hours per day plus capped idle: Space requires exactly 44.8 active hours',()=>{
   const s=snapshot('modern');
   s.realm=newRealm(rng).realm;
   const c=s.realm.clock;
   checkpoint(c,start);
-  for(let day=0;day<14;day++){
-    c.active+=4*3600-1;
-    checkpoint(c,start+(24*day+4)*hour);
+  for(let day=0;c.active<chapters.space;day++){
+    const duration=Math.min(4*3600,chapters.space-c.active);
+    c.active+=duration-1;
+    checkpoint(c,start+24*day*hour+duration*1000);
     assert.notEqual(planSite(s,'education',rng)?.pose.era,'space');
     c.active++;
     assert.equal(checkpoint(c,start+(24*day+24)*hour,true),8*3600);
   }
   assert.equal(c.active,chapters.space);
-  assert.equal(c.active,56*3600);
+  assert.equal(c.active,161280);
   assert.equal(planSite(s,'education',rng).pose.era,'space');
+});
+
+test('all four era time floors are exactly 20% shorter and unlock at the threshold second',()=>{
+  const expected={medieval:25920,industrial:51840,modern:92160,space:161280};
+  assert.deepEqual(chapters,expected);
+  const s=newRealm(rng);
+  for(const [era,floor] of Object.entries(expected)){
+    s.realm.clock.active=floor-1;
+    assert.equal(chapterTimeMet(s,era),false);
+    assert.equal(chapterTimeMet(load(s),era),false);
+    s.realm.clock.active++;
+    assert.equal(chapterTimeMet(load(s),era),true);
+  }
+});
+test('retuning preserves existing real playtime and the historical floors of clockless saves',()=>{
+  const modern=newRealm(rng);modern.buildings.find(p=>p.kind==='school').era='modern';
+  modern.realm.clock.active=25*3600;
+  assert.equal(load(modern).realm.clock.active,25*3600);
+  delete modern.realm.clock;
+  assert.equal(load(modern).realm.clock.active,32*3600);
+  // Existing earned era remains available even if its old save had a low clock.
+  const s=newRealm(rng);s.buildings[0].era='industrial';s.realm.clock.active=3600;
+  const loaded=load(s);
+  assert.equal(loaded.realm.clock.active,3600);
+  assert.equal(chapterTimeMet(loaded,'industrial'),true);
+  assert.equal(chapterTimeMet(loaded,'modern'),false);
 });
