@@ -50,3 +50,5 @@
 #restaurant-instruction{font-size:12px;gap:4px;padding:3px 0 5px}.food-active-order{padding:4px}.food-active-order .order-icon{font-size:23px}.food-action{font-size:12px}
 .food-chip{font-size:11px;min-height:29px;padding:3px 5px}.restaurant-order{min-height:32px}.restaurant-order b{font-size:11px}.restaurant-order small,.food-more-label{font-size:10px}#restaurant-bag{font-size:11px;padding:4px 1px}}
 @media(max-width:400px) and (orientation:portrait){#restaurant-orders{width:46vw}.food-chip{font-size:11px}.restaurant-heading{font-size:13px}.food-active-order .order-icon{font-size:21px}.food-active-order b{font-size:12px}}
+
+.restaurant-board .food-action{color:#76501b;background:#fff0cf;border:1px solid #d9b478;border-radius:8px;padding:8px}

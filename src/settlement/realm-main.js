@@ -1,3 +1,4 @@
+import {createRestaurantGuide} from './restaurant-route.js';
 import {taskWaypoint,routedTaskWaypoint,taskTurnMarkup,createTaskTurnCue} from './task-waypoint.js';
 import {createRestaurant,restaurantLayout,foodBag,ingredients,ingredientIcons,menu,gatherFood,missingIngredients,restaurantStation,supplyGoal} from './resident-restaurant.js';
 import './resident-restaurant.css';
@@ -626,7 +627,7 @@ function currentPOVTarget(){
       if(label)add('forage',label,node,label.startsWith('Collect')?.38:node.type==='tree'?1.05:node.type==='rock'?.4:.27,node);
     }
     for(const p of woolTargets(s))if(sheepInReach(p,eye,nav))add(p.kind,p.kind==='shear'?'Trim fleece':'Collect wool',p,p.kind==='shear'?.62:.21,p);
-    for(const p of restaurant.targets(eye,nav))if(p.id!=='help'||!residentWork(s).job)add('restaurant',p.label,p.point,p.lift,p);
+    for(const p of restaurant.targets(eye,nav))add('restaurant',p.id==='help'&&residentWork(s).job?'Finish current job first':p.label,p.point,p.lift,p);
     const water=riverCastTarget(eye,nav);
     if(water)add('fish','Cast line',water,waterHeight-view.homeTerrainHeight(water.x,water.z)+.12);
     if(market)add('market','Deliver parcel',market,1.35);
@@ -1216,7 +1217,7 @@ function jobBoard(){
   const work=residentWork(s);
   const intro=work.job?'On the job: '+residentJobs[work.job.id].title+'.':'Meet a district lead in first person to take on a job.';
   const bag=foodBag(s);
-  const foodCard='<article class="restaurant-board"><h2>🍳 Hearthside Kitchen</h2><p>Collect supplies, then cook for customers.</p><small>'+Object.entries(bag).map(([k,n])=>ingredientIcons[k]+' '+esc(ingredients[k])+' '+n).join(' · ')+'</small><div class="food-recipes">'+Object.entries(menu).map(([id,d])=>'<div><b>'+d.icon+' '+esc(d.name)+'</b> <small>'+d.gold+' gold</small><div class="food-recipe-chips">'+Object.entries(d.ingredients).map(([k,n])=>'<button type="button" class="food-chip '+(bag[k]>=n?'food-have':'food-need')+'" data-act="find-supply" data-id="'+id+':'+k+'" '+(bag[k]>=n?'disabled':'')+'>'+ingredientIcons[k]+' '+n+' '+esc(ingredients[k])+(bag[k]>=n?' ✓':' ›')+'</button>').join('')+'</div></div>').join('')+'</div><button class="link" data-act="find-food" data-id="farm">Find farm ›</button> <button class="link" data-act="find-food" data-id="kitchen">Find kitchen ›</button></article>';
+  const foodCard='<article class="restaurant-board"><h2>🍳 Hearthside Kitchen</h2><p>Collect supplies, then cook for customers.</p>'+(work.job?'<p class="food-action">Finish your current job before starting chef work or following a supply route.</p>':'')+'<small>'+Object.entries(bag).map(([k,n])=>ingredientIcons[k]+' '+esc(ingredients[k])+' '+n).join(' · ')+'</small><div class="food-recipes">'+Object.entries(menu).map(([id,d])=>'<div><b>'+d.icon+' '+esc(d.name)+'</b> <small>'+d.gold+' gold</small><div class="food-recipe-chips">'+Object.entries(d.ingredients).map(([k,n])=>'<button type="button" class="food-chip '+(bag[k]>=n?'food-have':'food-need')+'" data-act="find-supply" data-id="'+id+':'+k+'" '+(bag[k]>=n||work.job?'disabled':'')+'>'+ingredientIcons[k]+' '+n+' '+esc(ingredients[k])+(bag[k]>=n?' ✓':' ›')+'</button>').join('')+'</div></div>').join('')+'</div><button class="link" data-act="find-food" data-id="farm" '+(work.job?'disabled':'')+'>Find farm ›</button> <button class="link" data-act="find-food" data-id="kitchen" '+(work.job?'disabled':'')+'>Find kitchen ›</button></article>';
   return '<p>'+esc(intro)+'</p>'+foodCard+(work.job?'<button class="link" data-act="leave-job">Leave current job</button>':'')+Object.entries(districts).map(([district,info])=>{
     const lead=r.people[residentLead(s,district)],skill=residentSkill(s,district);
     return '<article><h2>'+icon(info.icon)+esc(info.name)+'</h2><p>'+esc(lead?'Lead: '+lead.name+' · Usually by '+districtMeetingName(district):'No lead on duty yet')+
@@ -1415,20 +1416,21 @@ function updateResidentStar(point){
   const position=Math.round(point.x)+'px '+Math.round(point.y)+'px';
   if(position!==lastStarPosition){lastStarPosition=position;residentStar.style.translate=position;}
 }
-let foodDestination=null,foodSupply=null,restaurantStamp='',foodRouteCache=null;
+let foodDestination=null,foodSupply=null,restaurantStamp='';
+const foodGuide=createRestaurantGuide();
 const foodQueue=$('#restaurant-orders'),queueList=$('#restaurant-queue'),queueInstruction=$('#restaurant-instruction'),queueBag=$('#restaurant-bag'),foodRoute=$('#restaurant-route');
-function clearFoodRoute(){foodDestination=null;foodSupply=null;foodRouteCache=null;foodRoute.hidden=true;}
+function clearFoodRoute(){foodDestination=null;foodSupply=null;foodGuide.clear();foodRoute.hidden=true;}
 function beginSupplyRun(food,ingredient){
-  if(!Object.hasOwn(menu,food)||!Object.hasOwn(menu[food].ingredients,ingredient)||!restaurantLayout(s))return false;
+  if(residentWork(s).job||!Object.hasOwn(menu,food)||!Object.hasOwn(menu[food].ingredients,ingredient)||!restaurantLayout(s))return false;
   // Hand the stove back to the NPC while shopping for personal ingredients.
   // No partially loaded ingredients are debited and no order is reserved.
-  restaurant.stop(s.time);foodSupply={food,ingredient};foodDestination='supplies';foodRouteCache=null;restaurantStamp='';paintRestaurant();view.invalidate();return true;
+  restaurant.stop(s.time);foodSupply={food,ingredient};foodDestination='supplies';foodGuide.clear();restaurantStamp='';paintRestaurant();view.invalidate();return true;
 }
 function paintRestaurant(){
   const visible=!!povHero&&restaurant.chef&&!cottageInside&&!controlsOpen&&!povStatus&&rotatePanel.hidden;
   foodQueue.hidden=!visible;if(!visible)return;
   const bag=foodBag(s),phase=restaurant.phase,orders=restaurant.orders,remaining=phase?.stage==='cooking'?Math.max(0,Math.ceil(phase.readyAt-s.time)):null;
-  const stamp=JSON.stringify([orders.map(o=>[o.id,o.service]),phase?.id,phase?.stage,phase?.loaded,remaining,bag,restaurant.notice]);
+  const stamp=JSON.stringify([orders.map(o=>[o.id,o.service]),phase?.id,phase?.stage,phase?.loaded,remaining,bag,restaurant.notice,restaurant.relocating]);
   if(stamp===restaurantStamp)return;restaurantStamp=stamp;
   const waiting=orders.filter(o=>o.service==='waiting'),others=waiting.filter(o=>o.id!==phase?.id);
   queueList.replaceChildren(...others.map(o=>{
@@ -1439,7 +1441,7 @@ function paintRestaurant(){
   }));
   queueInstruction.replaceChildren();
   const detail=phase?menu[phase.food]:null,nextIngredient=restaurant.nextIngredient();
-  if(!detail){queueInstruction.textContent='Waiting for a customer…';}
+  if(!detail){queueInstruction.textContent=restaurant.relocating?'Kitchen moved! Follow the green arrow.':'Waiting for a customer…';}
   else{
     const customer=orders.find(o=>o.id===phase.id)?.customer??'';
     const active=document.createElement('div');active.className='food-active-order';
@@ -1447,7 +1449,7 @@ function paintRestaurant(){
     queueInstruction.append(active);
     const action=document.createElement('strong');action.className='food-action';
     const absent=nextIngredient&&bag[nextIngredient]<=(phase.loaded[nextIngredient]??0);
-    action.textContent=nextIngredient?(absent?'Find '+ingredients[nextIngredient].toLowerCase()+' first':'Add '+ingredients[nextIngredient].toLowerCase()+' ('+(phase.loaded[nextIngredient]??0)+'/'+detail.ingredients[nextIngredient]+')'):phase.stage==='cooking'?'Cooking · '+remaining+'s':phase.stage==='ready'?'✓ Ready! Pick up the meal.':restaurant.notice.startsWith('Wait for')&&orders.some(o=>o.service==='pass')?'Wait for the counter to clear':'Carry to the SERVE counter';
+    action.textContent=restaurant.relocating?'Kitchen moved! Follow the green arrow.':nextIngredient?(absent?'Find '+ingredients[nextIngredient].toLowerCase()+' first':'Add '+ingredients[nextIngredient].toLowerCase()+' ('+(phase.loaded[nextIngredient]??0)+'/'+detail.ingredients[nextIngredient]+')'):phase.stage==='cooking'?'Cooking · '+remaining+'s':phase.stage==='ready'?'✓ Ready! Pick up the meal.':restaurant.notice.startsWith('Wait for')&&orders.some(o=>o.service==='pass')?'Wait for the counter to clear':'Carry to the SERVE counter';
     queueInstruction.append(action);
     if(nextIngredient){
       const chips=document.createElement('div');chips.className='food-recipe-chips';
@@ -1476,7 +1478,7 @@ function useRestaurant(target){
   const id=target.resident.id,now=performance.now();if(now-lastJobStep<350)return;
   if(!restaurant.targets(heroPOV.pose,heroPOV.navigation).some(p=>p.id===id))return;
   let result=null;
-  if(id==='help'){if(residentWork(s).job||!restaurant.help(s.time))return;clearFoodRoute();restaurantStamp='';paintRestaurant();view.invalidate();return;}
+  if(id==='help'){if(residentWork(s).job){sayInPOV('Hearthside Kitchen','Finish your current job first, then help as a chef.',2600);return;}if(!restaurant.help(s.time))return;clearFoodRoute();restaurantStamp='';paintRestaurant();view.invalidate();return;}
   const ingredient=id==='insert'?restaurant.nextIngredient():id==='eggs'?'egg':id==='mill'?'flour':id;
   if(id==='insert'&&ingredient&&foodBag(s)[ingredient]<=(restaurant.phase.loaded[ingredient]??0)){beginSupplyRun(restaurant.phase.food,ingredient);return;}
   if(['insert','pickup','serve'].includes(id))result=restaurant.perform(id,s.time);
@@ -1494,20 +1496,14 @@ function useRestaurant(target){
   if(result.motion||result.gold)void save();paintRestaurant();view.invalidate();
 }
 function foodWaypoint(goal,eye){
-  if(!goal)return null;const nav=heroPOV.navigation,stand=goal.stand,focus=goal.point;
-  if(!nav||nav.lineClear(eye,stand))return taskWaypoint(focus,eye,goal.lift);
-  const old=foodRouteCache,key=stand.x+','+stand.z;
-  if(!old||old.nav!==nav||old.key!==key||Math.hypot(eye.x-old.x,eye.z-old.z)>1.5){
-    foodRouteCache={nav,key,x:eye.x,z:eye.z,route:nav.route(eye,stand)??[]};
-  }
-  const next=foodRouteCache.route.find(p=>Math.hypot(p.x-eye.x,p.z-eye.z)>1.1);
-  return routedTaskWaypoint(focus,stand,next,eye,nav,goal.lift);
+  return foodGuide.waypoint(goal,eye,heroPOV.navigation);
 }
 function updateFoodRoute(){
   const l=restaurantLayout(s),eye=heroPOV.pose;
   foodRoute.hidden=true;$('#restaurant-arrow').hidden=true;
   if(!l||!eye||controlsOpen||povStatus||!rotatePanel.hidden||residentWork(s).job)return null;
   if(restaurant.chef&&!cottageInside){
+    if(restaurant.relocating){const id=restaurant.phase?.stage==='carrying'?'serve':restaurant.phase?.stage==='ready'||restaurant.nextIngredient()?'pan':'help';return foodWaypoint(restaurantStation(l,id),eye);}
     const ingredient=restaurant.nextIngredient();
     if(ingredient&&foodBag(s)[ingredient]<=(restaurant.phase.loaded[ingredient]??0))return null;
     if(ingredient||restaurant.phase?.stage==='ready')return foodWaypoint(restaurantStation(l,'pan'),eye);
@@ -1555,8 +1551,7 @@ function frame(now) {
   }
   if(delta&&makeTownDecisions())void save();
   if(delta&&r.residentCreated){const before=restaurant.phase?.stage;restaurant.tick(s.time,!!restaurantLayout(s));if(before==='cooking'&&restaurant.phase?.stage==='ready'&&restaurant.chef)worldSounds.play('foodReady',{volume:.78});}
-  const kitchenLocation=restaurant.chef&&restaurantLayout(s)?.kitchen;
-  if(restaurant.chef&&(!povHero||cottageInside||povStatus||!kitchenLocation||!heroPOV.pose||Math.hypot(heroPOV.pose.x-kitchenLocation.x,heroPOV.pose.z-kitchenLocation.z)>9)){restaurant.stop(s.time);view.invalidate();}
+  if(restaurant.chef&&restaurant.syncChefLocation(s.time,heroPOV.pose,!!povHero&&!cottageInside&&!povStatus&&!residentWork(s).job))view.invalidate();
   paintRestaurant();
   const chapterPhase=landingPhase(s);
   if(chapterPhase!==drawnLandingPhase){
