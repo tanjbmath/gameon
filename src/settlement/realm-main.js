@@ -274,7 +274,8 @@ function syncSoundButtons(){
 function unlockAudio(){
   if(soundMuted||!window.AudioContext)return;
   audioCtx??=new AudioContext();
-  if(audioCtx.state==='suspended')void audioCtx.resume().catch(()=>{});
+  if(audioCtx.state==='suspended')void audioCtx.resume().then(()=>worldSounds.prepare()).catch(()=>{});
+  else void worldSounds.prepare();
 }
 function toggleSound(){
   soundMuted=!soundMuted;
@@ -282,7 +283,7 @@ function toggleSound(){
   if(soundMuted){worldSounds.stop();riverAmbience.stop();oceanAmbience.stop();}
   else if(window.AudioContext){
     audioCtx??=new AudioContext();
-    void audioCtx.resume().then(()=>worldSounds.play('gift',{volume:.5})).catch(()=>{});
+    void audioCtx.resume().then(()=>{void worldSounds.prepare();worldSounds.play('gift',{volume:.5});}).catch(()=>{});
   }
   syncSoundButtons();
 }

@@ -1,3 +1,4 @@
+import {createGeneratedSoundBank} from './generated-world-sounds.js';
 import { duckQuack } from './duck-quack.js';
 import {landmarkSoundNames,landmarkSoundSamples} from './landmark-sounds.js';
 
@@ -358,11 +359,18 @@ export function createMomentCue(){
 export function createWorldSounds(getContext,enabled){
   const buffers=new Map(), voices=new Set(), recent=new Map(), scoped=new Map();
   let context,last=-Infinity,variation=0;
+  const generated=createGeneratedSoundBank();
+  function prepare(){
+    if(!enabled())return Promise.resolve();
+    const ctx=getContext();
+    if(!ctx||ctx.state!=='running')return Promise.resolve();
+    return generated.preload(ctx);
+  }
   function play(kind,{volume=1,pan=0,tag,rate}={}){
     if(!enabled()||!soundNames.includes(kind)||!Number.isFinite(volume)||volume<=0)return false;
     const next=getContext();
     if(!next||next.state!=='running')return false;
-    if(context!==next){stop();buffers.clear();recent.clear();last=-Infinity;context=next;}
+    if(context!==next){stop();buffers.clear();recent.clear();last=-Infinity;context=next;generated.reset(next);void prepare();}
     const now=context.currentTime;
     if(tag!=null&&scoped.has(tag))return false;
     if(voices.size>=3||now-last<.095||now-(recent.get(kind)??-Infinity)<(kind==='saw'?.31:.24))return false;
@@ -373,7 +381,7 @@ export function createWorldSounds(getContext,enabled){
       buffers.set(kind,buffer);
     }
     const source=context.createBufferSource(),gain=context.createGain();
-    source.buffer=buffers.get(kind);
+    source.buffer=generated.get(kind)??buffers.get(kind);
     if(source.playbackRate){
       const subtle=['chop','mine','hammer','till','step','saw','paving','crate'].includes(kind);
       const stepJitter=subtle?1+((variation++%5)-2)*.03:1;
@@ -420,5 +428,5 @@ export function createWorldSounds(getContext,enabled){
     for(const voice of voices)voice.stop();
     voices.clear();scoped.clear();
   }
-  return {play,stop,track};
+  return {play,stop,track,prepare};
 }
