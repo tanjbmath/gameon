@@ -26,7 +26,8 @@ export function createGuestAudio({allowed=()=>true,outdoors=()=>true,getStorage=
     try{
       if(!context||context.state==='closed')context=makeContext();
       if(!context)return Promise.resolve(false);
-      if(context.state!=='running')return Promise.resolve(context.resume()).then(()=>context?.state==='running',()=>false);
+      if(context.state!=='running')return Promise.resolve(context.resume()).then(()=>{if(context?.state==='running')void world.prepare();return context?.state==='running';},()=>false);
+      void world.prepare();
       return Promise.resolve(true);
     }catch{return Promise.resolve(false);}
   }

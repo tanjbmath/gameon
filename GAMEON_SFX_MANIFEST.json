@@ -1,0 +1,202 @@
+{
+  "project": "GameOn / Alderbrook",
+  "source": "ElevenLabs Sound Effects v2",
+  "generated": "2026-12-31",
+  "base_commit": "cc08bcc09e99bbab770460b66342d2dd7b1c76f1",
+  "license": "Owner-authorized paid ElevenLabs account output for in-game use. Not CC0 and not a standalone redistribution pack. Original takes and credit ledger retained privately by project owner.",
+  "original_take_count": 86,
+  "recorded_credits": 98.0,
+  "estimate_credits": 260,
+  "selected": [
+    {
+      "key": "foodFlour",
+      "file": "foodFlour.mp3",
+      "duration_seconds": 0.493,
+      "bytes": 3548,
+      "sha256": "d71b5e40c7fad56161965544eb81d54a36796c3538d345908dc338436a732165"
+    },
+    {
+      "key": "foodPour",
+      "file": "foodPour.mp3",
+      "duration_seconds": 0.593,
+      "bytes": 4124,
+      "sha256": "53148a6a3958445b77a2b1d457b2e881a66c3420bf1f01c9eae2361baaf60468"
+    },
+    {
+      "key": "foodEggCrack",
+      "file": "foodEggCrack.mp3",
+      "duration_seconds": 0.223,
+      "bytes": 1964,
+      "sha256": "4a8953e2c1213e2dfeeb71bd35982b453c71f8784b2a91ecae2d6ddb9a31e523"
+    },
+    {
+      "key": "foodCarrot",
+      "file": "foodCarrot.mp3",
+      "duration_seconds": 0.233,
+      "bytes": 1964,
+      "sha256": "4b15b0057e527ad29c0e9bb4d5aca451e461c88d7086232e396bd486a3abf5c0"
+    },
+    {
+      "key": "foodSizzle",
+      "file": "foodSizzle.mp3",
+      "duration_seconds": 0.253,
+      "bytes": 2108,
+      "sha256": "2a1ff5f37d7f5ed2444becf35273cbf9fbaf25b5ef760f8c59eb277d4c1d09f9"
+    },
+    {
+      "key": "foodReady",
+      "file": "foodReady.mp3",
+      "duration_seconds": 0.363,
+      "bytes": 2828,
+      "sha256": "078ab5bc0f3a5772b28fc0e7f0fb1a04b031c1fcf69b5b832807df1aafcc2310"
+    },
+    {
+      "key": "foodPlate",
+      "file": "foodPlate.mp3",
+      "duration_seconds": 0.233,
+      "bytes": 1964,
+      "sha256": "91ec75d3c85f1aebbbf3537c31883cb54507248ba526a703ee28da98f3673ef6"
+    },
+    {
+      "key": "cropPlant",
+      "file": "cropPlant.mp3",
+      "duration_seconds": 0.543,
+      "bytes": 3836,
+      "sha256": "329e57701e742718b471d84451b73ae2f0a06641445669292ced794098a8355c"
+    },
+    {
+      "key": "cropHarvest",
+      "file": "cropHarvest.mp3",
+      "duration_seconds": 0.413,
+      "bytes": 3116,
+      "sha256": "347a4a212f31f7d438b04af39adf06092c94a2882096f547e9d827402df5cbb1"
+    },
+    {
+      "key": "eggCollect",
+      "file": "eggCollect.mp3",
+      "duration_seconds": 0.333,
+      "bytes": 2540,
+      "sha256": "13d9c29a1809e7cb0bde7c5d50ce72d7075593172a46eb85f3490565a822a49e"
+    },
+    {
+      "key": "millGrind",
+      "file": "millGrind.mp3",
+      "duration_seconds": 0.763,
+      "bytes": 5132,
+      "sha256": "ce9f604603be0a5ce1d3d3f048378ea0e21513fc8efee5480e4fc82b17e14261"
+    },
+    {
+      "key": "foodWaterFill",
+      "file": "foodWaterFill.mp3",
+      "duration_seconds": 0.203,
+      "bytes": 1820,
+      "sha256": "9430ccd5b094ace3201b615506073b7c3ffac4e49dc0f634112f7245fd17cb05"
+    },
+    {
+      "key": "chop",
+      "file": "chop.mp3",
+      "duration_seconds": 0.393,
+      "bytes": 2972,
+      "sha256": "dd71f68b311c5b815056657ec68069ecbed8cbafb609bdc4af5e8e0cef37cefd"
+    },
+    {
+      "key": "mine",
+      "file": "mine.mp3",
+      "duration_seconds": 0.263,
+      "bytes": 2108,
+      "sha256": "d5a3b9ae17d1e2b32a47a505e0b4610bd174c0f8b29a7dbabf2bb2f2bd19c5af"
+    },
+    {
+      "key": "hammer",
+      "file": "hammer.mp3",
+      "duration_seconds": 0.38,
+      "bytes": 2828,
+      "sha256": "e9970b61b3bd05fb140b0a89075dba2a832370e98042e9c14ab05c0c0059bd24"
+    },
+    {
+      "key": "till",
+      "file": "till.mp3",
+      "duration_seconds": 0.213,
+      "bytes": 1820,
+      "sha256": "3b5f9be80d40949a86ce1b63d6b3024e7eb4c6577fd12ad88333d4acfbb79b84"
+    },
+    {
+      "key": "water",
+      "file": "water.mp3",
+      "duration_seconds": 0.623,
+      "bytes": 4268,
+      "sha256": "31fb50e8d265aeb837c3135e6adc9a5a43477f573696686790238c70ac8a8a2b"
+    },
+    {
+      "key": "saw",
+      "file": "saw.mp3",
+      "duration_seconds": 0.483,
+      "bytes": 3548,
+      "sha256": "41c7287377b95b985ee7baf879206f21fd66fd016d9173e50665c5ac147f4f92"
+    },
+    {
+      "key": "paving",
+      "file": "paving.mp3",
+      "duration_seconds": 0.323,
+      "bytes": 2540,
+      "sha256": "af5bfe2a96b228c49b401ced9e68a794da9f2438811acd443838b2451dac6e55"
+    },
+    {
+      "key": "crate",
+      "file": "crate.mp3",
+      "duration_seconds": 0.283,
+      "bytes": 2252,
+      "sha256": "718f1477b34a745f135abfd8230332fcb620a77b0eeafc0a20531c00e6857438"
+    },
+    {
+      "key": "step",
+      "file": "step.mp3",
+      "duration_seconds": 0.28,
+      "bytes": 2252,
+      "sha256": "6e739d5a2f1ed56838dc63f029809b658c459ea7eb40966f39536b393d4eb5fa"
+    },
+    {
+      "key": "shear",
+      "file": "shear.mp3",
+      "duration_seconds": 0.473,
+      "bytes": 3404,
+      "sha256": "edf908b6baceb7b4c6c63ec1a8854d0ba8bcf843cfc1b6223c347b4dd7572c29"
+    },
+    {
+      "key": "door",
+      "file": "door.mp3",
+      "duration_seconds": 0.213,
+      "bytes": 1820,
+      "sha256": "f2b9dc03a606d5538db77f1e396af37812103336ea259391076a23b5e4595b78"
+    },
+    {
+      "key": "splash",
+      "file": "splash.mp3",
+      "duration_seconds": 0.503,
+      "bytes": 3548,
+      "sha256": "a3d7aa0efef0bb098cd1596c2d1e83e8a68d66b325d0cecf5f7b308482595ce7"
+    },
+    {
+      "key": "bobber",
+      "file": "bobber.mp3",
+      "duration_seconds": 0.273,
+      "bytes": 2252,
+      "sha256": "a6131c5a520cbd8104b77d8d430fa44fdfb3e380fc83f3174d0f50dd837f7b51"
+    },
+    {
+      "key": "wagon",
+      "file": "wagon.mp3",
+      "duration_seconds": 0.593,
+      "bytes": 4124,
+      "sha256": "e7a212b493ebd89cdfc3705bff9e2e19ba55e09064b1b9221af4cf7d651936d1"
+    },
+    {
+      "key": "train",
+      "file": "train.mp3",
+      "duration_seconds": 0.613,
+      "bytes": 4268,
+      "sha256": "4995fa5525650cb8920b7b59b68f859dea3fbd353ddca1b0a616c039687c0bd9"
+    }
+  ],
+  "integration": "Generated clips are embedded mono MP3 assets decoded after audio unlock; existing procedural effects fallback; all cue IDs unchanged. Existing level music, terrain ambience, duck, gift and landmark cues deliberately unchanged."
+}
