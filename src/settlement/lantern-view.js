@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {assetObject} from '../view/models.js';
-import {lanternPickup,lanternPost,lanternPhase,lanternIsLit} from './lantern-favor.js';
+import {lanternPickup,lanternPost} from './lantern-favor.js';
+import {tuning} from './definitions.js';
 
 export function createLanternFavorView(scene,ground,asset){
   function station(point,height){
@@ -36,12 +37,12 @@ export function createLanternFavorView(scene,ground,asset){
   scene.add(glow);
   let strength=0,last=null;
   function draw(state,reduced,lightingAge){
-    const now=performance.now(),lit=lanternIsLit(state)&&(reduced||lightingAge==null||lightingAge>=1.25);
+    const now=performance.now(),dayPhase=(state.time/tuning.dayLength)%1,lit=dayPhase>=.55||dayPhase<.13;
     const dt=last==null?0:Math.min(.08,Math.max(0,(now-last)/1000));
     if(last==null||reduced)strength=lit?1:0;
     else strength+=(Number(lit)-strength)*Math.min(1,dt*5);
     last=now;
-    if(pickup.shade)pickup.shade.visible=lanternPhase(state)==='available';
+    if(pickup.shade)pickup.shade.visible=true;
     glow.visible=strength>.025;
     glow.material.opacity=strength*.92;
     glow.scale.setScalar(.5+strength*.75);
