@@ -32,7 +32,7 @@ export function makeRestaurantArt(scene,state,ground,actorFactory,prop){
     const canvas=document.createElement('canvas');canvas.width=512;canvas.height=128;
     const ctx=canvas.getContext('2d');ctx.fillStyle='#315a45';ctx.fillRect(0,0,512,128);ctx.strokeStyle='#efc684';ctx.lineWidth=10;ctx.strokeRect(6,6,500,116);ctx.font='bold 56px sans-serif';ctx.fillStyle='#fff1cf';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(label,256,67,480);
     const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
-    const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide}));m.position.set(x,y,z);g.add(m);
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide}));m.position.set(x,y,z);g.add(m);return m;
   };
   // Open timber pavilion; no walls between the player and the working stations.
   b(kitchen,'#c7a276',0,.035,0,5.4,.07,4.12);
@@ -106,6 +106,8 @@ export function makeRestaurantArt(scene,state,ground,actorFactory,prop){
   const sizzle=Array.from({length:5},()=>{const p=ball(pan,'#ffe8a6',0,.12,0,.025,.025,.025);p.castShadow=p.receiveShadow=false;return p;});
   const sparks=Array.from({length:4},(_,i)=>{const p=mesh(kitchen,coneGeo,'#ffe5a2',0,1.8,-1.48,.045,.12,.045);p.castShadow=p.receiveShadow=false;p.rotation.z=i*Math.PI/4;return p;});
   const diningTables=[],tableMeals=[];
+  // Fixed, local serving signs replace the removed navigation trail.
+  const diningLabels=[1,2].map(i=>txt(dining,String(i),0,0,0,.32,.22));
   for(let i=0;i<2;i++){const table=new THREE.Group();dining.add(table);diningTables.push(table);
     for(const x of [-.4,.4])for(const z of [-.31,.31])b(table,dark,x,.36,z,.1,.72,.1);
     b(table,wood,0,.75,0,1.05,.10,.85);b(table,cream,0,.81,0,.85,.035,.62);
@@ -246,7 +248,7 @@ export function makeRestaurantArt(scene,state,ground,actorFactory,prop){
     for(let i=0;i<sizzle.length;i++){const p=sizzle[i],u=(now*1.9+i*.19)%1,a=i*1.89;p.visible=cooking&&!still&&u<.6;p.position.set(Math.cos(a)*.25,.07+Math.sin(Math.PI*u)*.17,Math.sin(a)*.25);p.scale.setScalar(.023+.018*Math.sin(Math.PI*u));}
     const food=orders.find(o=>o.service==='pass')?.food??null;
     served.visible=!!food;bread.visible=food==='flatbread'||food==='eggToast';soup.visible=food==='soup';egg.visible=yolk.visible=food==='eggToast';
-    for(let i=0;i<2;i++){const t=l.dining[i];diningTables[i].visible=!l.compact;diningTables[i].position.set(t.x,ground(t.x,t.z),t.z);}
+    for(let i=0;i<2;i++){const t=l.dining[i],y=ground(t.x,t.z);diningTables[i].visible=!l.compact;diningTables[i].position.set(t.x,y,t.z);diningLabels[i].position.set(t.x,y+.98,t.z-.23);}
     for(let i=0;i<3;i++){
       const o=orders.find(o=>o.slot===i),meal=tableMeals[i];
       meal.group.visible=false;
