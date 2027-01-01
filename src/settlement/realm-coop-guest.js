@@ -1,6 +1,4 @@
 import {readVisitMount,isResidentMount,mountCatalog} from './resident-mounts.js';
-import {taskWaypoint} from './task-waypoint.js';
-import {createRestaurantGuide,waiterRestaurantGoal} from './restaurant-route.js';
 import {serviceTargets,readRestaurantPublic,menu,restaurantLayout} from './resident-restaurant.js';
 import './resident-restaurant.css';
 import {homeBedInReach,homeBedView} from './resident-home.js';
@@ -11,7 +9,7 @@ import {readyFernWeeds,forageInReach,foragePrompt,forageStage,takeForageAction,v
 import {roomSeats,reachableSeats,publicSeats,homeSeats} from './resident-seating.js';
 import {nearestTraversalLadder,walkingHeight} from './resident-traversal.js';
 import {bindPOVTouchAction} from './pov-touch-action.js';
-import {jobActionCandidate,makeJobRoute,jobGuideText,jobTaskWaypoint} from './resident-job-guidance.js';
+import {jobActionCandidate,jobGuideText} from './resident-job-guidance.js';
 import {fitDirectionGuide} from './direction-guide.js';
 import {handoffCue,residentJobCue,residentJobCarry,forageGesture} from './resident-job-art.js';
 import {abandonResidentJob,canUseJobTarget,finishResidentClass,finishResidentStep,residentDistrictName,residentJobs,residentJobTarget,residentJobUnlocked,residentWage} from './resident-jobs.js';
@@ -168,7 +166,7 @@ function showWork(){
       visitPurse.job={id,index:0};
       if(id==='weeding'){readyFernWeeds(localWorkState());paintVisitWeeds();}
       if(id==='mine')view.resetMiningVisual();
-      workDialog.close();doorNotice('Follow the job marker.');
+      workDialog.close();doorNotice('Work at the district station; interact when close.');
     };
     row.append(text,cost,action);board.append(row);
   }
@@ -263,7 +261,6 @@ function visitBedTarget(){
 }
 function stopVisitRest(){if(!visitResting)return false;visitResting=false;view.setHeroPOV(controller.pose);return true;}
 let waiterRequest=0,waiterPending=null,waiterSent=0;
-const waiterGuide=createRestaurantGuide();
 const waiterSeen=new Set(),waiterFrame=()=>state?.realm?.visitRestaurant;
 function waiterTarget(){
   if(!active||inside||visitResting||settings||doorPending||workDialog.open||classPanel.dialog.open||!rotate.hidden||controller?.seated||visitorAboveGround()||visitPurse.job||visitLine||!waiterFrame())return null;
@@ -280,9 +277,9 @@ function paintWaiter(){
   panel.hidden=!frame?.waiter||!active||!!inside||settings||!rotate.hidden||workDialog.open||classPanel.dialog.open;
   if(panel.hidden)return null;
   const held=frame.orders.find(o=>o.service==='guest'),pass=frame.orders.find(o=>o.service==='pass'),l=restaurantLayout(state);
-  const copy=held?'Take the meal to '+held.customer+'!':pass?'Pick up the meal!':'Wait for the chef.';
+  const copy=held?'Serve '+held.customer+' at '+(l?.compact?'serving spot ':'table ')+(held.slot===2?'2':'1')+'!':pass?'Pick up the meal!':'Wait for the chef.';
   const instruction=el('restaurant-instruction');if(instruction.textContent!==copy)instruction.textContent=copy;
-  return waiterGuide.waypoint(waiterRestaurantGoal(l,frame),controller?.pose,controller?.navigation);
+
 }
 
 function dismountGuest(){if(!controller?.pose?.mount)return false;delete controller.pose.mount;view?.invalidate();return true;}
@@ -342,18 +339,15 @@ function visitorInteract(){
     if(result.wage)void payVisit(step.id);
   }
 }
-const nextVisitorJobPoint=makeJobRoute();
 function updateWorkGuide(eye,nav){
   const guide=el('resident-job-guide'),pin=el('resident-job-pin'),job=visitPurse.job;
   const suspended=!job||!eye||!nav||visitResting||visitLine||settings||workBusy||workDialog.open||classPanel.dialog.open||!rotate.hidden||controller?.seated||doorPending;
   const target=suspended?null:inside?classroomJobTarget(job,inside.site,inside.room,nav):residentJobTarget(localWorkState(),nav,visitorRecipient(nav));
   guide.hidden=suspended;pin.hidden=true;view.setResidentJobStation(!inside?target:null);
-  if(!target){nextVisitorJobPoint(null);if(!suspended&&inside){guide.textContent='Step outside to continue the job';return taskWaypoint(inside.room.door,eye,1.45,.15);}return null;}
-  const next=nextVisitorJobPoint(target,eye,nav);
+  if(!target){if(!suspended&&inside)guide.textContent='Step outside to continue the job';return;}
   const use=target.indoor?classroomSeat(inside.site,inside.room,eye,nav):canUseJobTarget(target,eye,nav,localWorkState());
   const ready=Boolean(use&&jobActionCandidate(target,eye,view.projectPOV));
-  const copy=jobGuideText(target,eye,next,ready);if(guide.textContent!==copy)guide.textContent=copy;
-  return jobTaskWaypoint(target,eye,nav,next);
+  const copy=jobGuideText(target,eye,target.stand,ready)+(ready?'':' · '+(target.spot||target.title));if(guide.textContent!==copy)guide.textContent=copy;
 }
 function leave(){
   leaving=true;clearTimeout(autoHome);guestAudio.stop();
@@ -489,9 +483,8 @@ function render(now){
   updateVisitFish(dt,now);
   const held=waiterFrame()?.orders.find(o=>o.service==='guest');
   view.setResidentCarry(!inside&&!visitLine?(held?'meal:'+held.food:residentJobCarry(visitPurse.job)):null);
-  const waiterPoint=paintWaiter(),jobPoint=active?updateWorkGuide(controller.pose,controller.navigation):null;
-  const task=active&&!inside&&!settings&&!visitResting&&!visitLine&&!controller.seated&&!doorPending&&!workDialog.open&&!classPanel.dialog.open&&rotate.hidden&&!visitPurse.job?waiterPoint:jobPoint;
-  view.setTaskWaypoint(task,controller.pose,controller.navigation);view.render(running?dt:0,active,dt,step);
+  paintWaiter();if(active)updateWorkGuide(controller.pose,controller.navigation);
+  view.render(running?dt:0,active,dt,step);
 
   if(active){
     const other=view.coopPoint(),eye=controller.pose,nav=controller.navigation;
@@ -533,7 +526,7 @@ const session=createRealmCoop({
     const completed=Boolean(state||spawn);
     stopVisitRest();stopVisitFishing();clearTimeout(doorTimer);doorPending=null;inside=false;view?.setCottage(null);
     if(classPanel.dialog.open)classPanel.dialog.close();if(workDialog.open)workDialog.close();
-    active=false;view?.setTaskWaypoint(null);controller?.exit();hud.hidden=true;shell.hidden=false;
+    active=false;controller?.exit();hud.hidden=true;shell.hidden=false;
     el('guest-start').hidden=true;el('guest-join').hidden=completed;
     message(reason||(completed?'The visit ended. Returning to your town.':'Enter a room code to try again.'));
     if(completed)autoHome=setTimeout(leave,4000);

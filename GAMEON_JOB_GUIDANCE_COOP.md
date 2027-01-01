@@ -1,5 +1,7 @@
 # Resident job targeting and town visit parity
 
+**Superseded guidance (1 Jan 2027):** Resident play removes quest navigation/ribbons and the Journal; station markers and short contextual work labels remain. This page documents the previous implementation. See [quest-free resident campaign](QUEST_FREE_RESIDENT_2027-01-01.md).
+
 ## Job guidance
 
 The existing 48 jobs / 247 indexed stages retain their stored IDs, payouts and skill advancement. The objective uses one active marker, a ground ring, real task props where needed, and a compact step counter. Approaches and actual targets are separate, the weed interaction uses the same facing/reach predicate as the action, and classroom guidance continues inside the school. The visitor uses the same route-aware guide. A moving district lead is marked while on duty; missing leads point toward the meeting post, and the guest fallback visitor desk has a visible prop. Misleading higher-level location descriptions are corrected. No additional backend traffic is required.

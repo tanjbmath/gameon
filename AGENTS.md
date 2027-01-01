@@ -409,3 +409,13 @@ Keep the autonomous town, nine existing skills, 48 job IDs, chapters, buildings,
 - Await explicit JB approval before merging/deploying main. Preview gold is synthetic and private; never upload demo saves or personal backup files. Local first preview verified five purchases/rooms, décor returned to storage, actual mobile joystick riding, and 734 tests (733 pass, one pre-existing skip); revised appearance targeted tests and final QA in progress.
 
 Final V2 verification: production build passed; full suite 735 tests, 734 pass, one existing skip, zero failures. Mobile viewport 844×390 actual browser: purchases and all five real room entries passed, wardrobe/personal inventory preserved, three placed items returned, rider joystick moved 1.85m, final demo wallet 144,700 exact; real rig hips aligned and distinct mounted arm/leg poses, local riding controls and route screenshot verified. Physical device and live two-device audio/remote pose not verified. Screenshots delivered for review. Await JB approval. Main unchanged.
+
+### 31 December 2026 — quest-free resident sandbox (JB-approved direction)
+
+GameOn resident play and co-op visits are a free-form sandbox. No story quests, mandatory missions, quest Journal/mailbox button, automatic parcel/lantern favors, or green route ribbons/quest arrows. The legacy quest modules and saved story/keepsake records may remain for backwards compatibility and existing scenery; never offer, activate, progress, or automatically create them in resident play. Earned inventory, gold, personal homes, furniture, skills, and world development must remain intact. Town history is a read-only log under People rather than a quest list.
+
+Keep autonomous NPC activities and monster raids, era development, and optional player-chosen activities including paid district jobs, gardening/farming, animal care, fishing, restaurant cooking and co-op waiting, crafting, home decoration and mounts. Short contextual interaction prompts and local work-station props are allowed; they are not quests. Do not reintroduce expensive route guides in an activities menu or co-op. Keep these rules in future revisions.
+
+### 1 January 2027 — renewed owner approval to remove quests
+
+JB confirmed the quest-free resident scope again after noticing that the 31 December branch never went live. Reapply it to the current installable release, keep `/gameon/` manifest identity, retain all legacy save data, and test mobile/desktop entry. See `QUEST_FREE_RESIDENT_2027-01-01.md`. Do not resurrect story quest navigation in future updates. Await explicit shipping approval before main deployment.
