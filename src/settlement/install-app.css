@@ -1,0 +1,9 @@
+
+[data-app-installed="true"] [data-install-app]{display:none!important}
+.resident-install-app{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;width:100%}
+.install-help{width:min(420px,calc(100vw - 24px));max-height:80dvh;overflow:auto;background:#fff5dc;border:2px solid #d4b57b;border-radius:17px;padding:20px;color:#284539;box-sizing:border-box}
+.install-help::backdrop{background:#182d27a8}
+.install-help h2{font:var(--round);margin:0 0 12px}
+.install-help p{line-height:1.5}
+.install-help form{display:flex;justify-content:flex-end}
+.install-help button{min-height:44px;min-width:94px;background:#ead091;color:#4c3524;border-radius:9px;font:var(--round);padding:8px 14px}

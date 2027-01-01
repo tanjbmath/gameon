@@ -1,3 +1,4 @@
+import './install-app.js';
 import {localEntryRoute} from './entry-routing.js';
 
 const route=localEntryRoute(location.search);

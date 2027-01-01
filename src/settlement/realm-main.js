@@ -237,6 +237,7 @@ document.body.insertAdjacentHTML('beforeend',`<dialog id="personal-store" aria-l
   <figure class="resident-portrait"><canvas width="168" height="198" aria-label="Your equipped character"></canvas></figure>
   <div><h3>Equipment</h3><div class="equipment-fields"></div></div></div>
   <div class="player-actions"><button data-customize>Customize character</button><button data-shop>Open Store</button></div>
+  <button type="button" class="resident-install-app" data-install-app><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg> Install app</button>
   <details class="resident-save-transfer"><summary>Save &amp; transfer</summary>
     <p>Save locally. Download a save file to move your town and character to another device.</p>
     <div class="player-actions"><button type="button" id="resident-save-export">Download save</button><label class="save-file-label" for="resident-save-file">Choose save file</label><input id="resident-save-file" type="file" accept=".json,application/json" aria-label="Choose GameOn save file"></div>
